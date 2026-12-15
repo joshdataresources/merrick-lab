@@ -184,6 +184,39 @@ input:focus-visible {
   opacity: 0.45;
   cursor: default;
 }
+.btns {
+  display: flex;
+  gap: 8px;
+}
+/* Floors: less, the number, more */
+.step {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.step output {
+  min-width: 32px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.step button {
+  width: 40px;
+  height: 36px;
+  border: 1px solid var(--hair2);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--ink);
+  font:
+    500 18px/1 Inter,
+    sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.step button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .ihead {
   display: flex;
   align-items: center;

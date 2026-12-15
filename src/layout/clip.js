@@ -28,3 +28,23 @@ export const ringArea = (r) => {
 };
 
 export const polyArea = (p) => p.reduce((a, r, i) => a + (i ? -1 : 1) * Math.abs(ringArea(r)), 0);
+
+// whole tenths of a foot, so edges that touch are exactly the same
+const tenths = (p) => p.map((r) => r.map(([x, y]) => [Math.round(x * 10), Math.round(y * 10)]));
+/** Corners that turn. Points along a straight wall would draw as extra vertical lines. */
+const corners = (r) =>
+  r.filter(([x, y], i) => {
+    const [x0, y0] = r[(i + r.length - 1) % r.length],
+      [x1, y1] = r[(i + 1) % r.length],
+      l = Math.hypot(x1 - x0, y1 - y0);
+    return l < 0.01 || Math.abs((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) / l > 0.25;
+  });
+
+/** Polygons that touch or overlap, joined into as few as possible. Holes under 25 sq ft close up. */
+export const join = (polys) =>
+  pc
+    .union(...polys.map((p) => [tenths(p)]))
+    .map((p) => p.map((r) => corners(r.slice(0, -1).map(([x, y]) => [x / 10, y / 10]))).filter((r, i) => r.length > 2 && (!i || Math.abs(ringArea(r)) > 25)));
+
+/** True when a polygon overlaps any of the others. */
+export const meets = (poly, others) => others.length > 0 && pc.intersection([tenths(poly)], others.map(tenths)).length > 0;

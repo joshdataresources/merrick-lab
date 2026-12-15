@@ -5,14 +5,15 @@ import { readDesign } from '../../src/layout/design.js';
 const plan = readDesign(data);
 
 describe('the design from the Blender model', () => {
-  it('has the buildings and the three parking decks, and no rings', () => {
-    expect(plan.filter((b) => !b.deck)).toHaveLength(97);
+  it('has the buildings, the three parking decks and the seven surface lots, and no rings', () => {
+    expect(plan.filter((b) => !b.deck && !b.lot)).toHaveLength(97);
+    expect(plan.filter((b) => b.lot)).toHaveLength(7);
     expect(plan.filter((b) => b.deck).map((b) => b.name)).toEqual(['Two-level parking deck', 'Parking deck with homes', 'Long garage']);
     for (const b of data.buildings) expect(b, b.n).not.toHaveProperty('ring');
   });
 
   it('stacks floors with no gaps and nothing above the building height', () => {
-    for (const b of plan) {
+    for (const b of plan.filter((p) => !p.lot)) {
       expect(Math.min(...b.layers.map((l) => l.y0)), b.name).toBe(0);
       expect(Math.max(...b.layers.map((l) => l.y1)), b.name).toBeCloseTo(b.H, 5);
       for (const l of b.layers) {

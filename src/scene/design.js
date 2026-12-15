@@ -3,6 +3,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
+import { treesLeft } from '../layout/edits.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex } from './materials.js';
 import { scene } from './renderer.js';
@@ -26,7 +27,25 @@ export function onMap([px, py]) {
   return ground([Math.cos(a) * px - Math.sin(a) * py + x, Math.sin(a) * px + Math.cos(a) * py + y]);
 }
 
-/** What stays the same when the rules change. */
+/** The design's trees, without the ones on parking that is now a building. */
+function plant() {
+  const D = app.design,
+    all = [];
+  for (let i = 0; i < D.trees.length; i += 5) all.push([D.trees[i], D.trees[i + 1], D.trees[i + 2], D.trees[i + 3] / 10, D.trees[i + 4] / 10]);
+  const t = treesLeft(all, app.P),
+    old = app.designTrees;
+  if (old && old.parent === app.designG && old.userData.n === t.length) return;
+  if (old) {
+    clearGroup(old);
+    if (old.parent) old.parent.remove(old);
+  }
+  app.designTrees = treeGroup(t);
+  app.designTrees.userData.n = t.length;
+  app.designTrees.visible = app.S.trees;
+  app.designG.add(app.designTrees);
+}
+
+/** What stays the same when buildings change. */
 export function buildDesignContext() {
   const D = app.design;
   if (app.designG) {
@@ -81,21 +100,22 @@ export function buildDesignContext() {
   for (const [k, color] of [['rail', 'rail3d'], ['stay', 'now'], ['grass', 'grass'], ['paving', 'paving']])
     G.add(mesh(solid[k], lambert(C[color], { side: THREE.DoubleSide }), { cast: true }));
 
-  const t = [];
-  for (let i = 0; i < D.trees.length; i += 5) t.push([D.trees[i], D.trees[i + 1], D.trees[i + 2], D.trees[i + 3] / 10, D.trees[i + 4] / 10]);
-  app.designTrees = treeGroup(t);
-  G.add(app.designTrees);
+  plant();
 }
 
-/** The design's buildings, floor by floor. Parking decks have their own color. */
+/** The design's buildings, floor by floor. Parking has its own color, and so do buildings that were changed. */
 export function buildDesignScene(G) {
-  const by = { g0: acc(), deck: acc() },
+  plant();
+  const by = { g0: acc(), g1: acc(), deck: acc() },
     edges = [];
-  for (const b of app.P)
+  for (const b of app.P) {
+    if (b.lot) for (const p of b.foot) pushFlat(by.deck, inScene(p), 0.9, b.id);
     for (const l of b.layers)
-      for (const p of l.polys) pushPrism(by[b.deck ? 'deck' : 'g0'], inScene(p), l.y0, l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+      for (const p of l.polys) pushPrism(by[b.deck ? 'deck' : b.changed ? 'g1' : 'g0'], inScene(p), l.y0, l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+  }
   const T = placed();
   for (const k in by) {
+    if (!by[k].ix.length) continue;
     const m = mesh(by[k], lambert(C[k], { map: floorTex }), { cast: true });
     app.pick.push(m);
     T.add(m);
@@ -106,11 +126,12 @@ export function buildDesignScene(G) {
   G.add(T);
 }
 
-/** The selected building's outline. */
-export function designOutline(b) {
+/** The outline of a building or a parking lot. */
+export function designOutline(b, color = C.meas, px = 2) {
   const E = [],
     T = placed();
+  if (b.lot) for (const p of b.foot) pushPrism(acc(), inScene(p), 0.9, 2, { E });
   for (const l of b.layers) for (const p of l.polys) pushPrism(acc(), inScene(p), l.y0, l.y1, { E, roof: l.roof });
-  T.add(fatLines(E, C.meas, 2));
+  T.add(fatLines(E, color, px));
   return T;
 }

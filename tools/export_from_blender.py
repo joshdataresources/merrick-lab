@@ -131,6 +131,18 @@ for o in seen:
             if nz > 0.9 and "marking" in mat:
                 paint["yellow" if "amber" in mat else "white"].append([c for q in f for c in (round(q.x, 2), round(q.y, 2))])
 
+# --- surface parking: the paved lots with painted stalls next to downtown buildings ---
+LOTS = {
+    "Courtyard | main parking": "Courtyard parking",
+    "Courtyard | west annex parking": "West annex parking",
+    "Firehouse v12 | south parking": "Firehouse parking",
+    "Office v12 | north frontage": "Office parking, north",
+    "Office v12 | west lot": "Office parking, west",
+    "Office v12 | south lot": "Office parking, south",
+    "Office v12 | east frontage": "Office parking, east",
+}
+parking = [{"name": title, "plates": plates([by_name[n]])} for n, title in LOTS.items()]
+
 # --- houses: four walls and a hip roof each ---
 wall, roof = [], []
 for f, nz, a, mat in faces(by_name["suburb homes"]):
@@ -169,6 +181,7 @@ out = {
     "buildings": buildings,
     "land": land,
     "paint": paint,
+    "parking": parking,
     "walls": [[[r1(c) for c in p] for p in f] for f in wall],
     "roofs": [[[r1(c) for c in p] for p in f] for f in roof],
     "solids": solids,

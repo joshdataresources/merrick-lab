@@ -2,6 +2,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
+import { neighbors } from '../layout/edits.js';
 import { buildDowntown, toMap } from '../layout/lots.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushPrism } from './geometry.js';
 import { C, floorTex, PTS_GLASS } from './materials.js';
@@ -58,6 +59,7 @@ export function drawSelection() {
   if (app.sel == null) return;
   if (app.S.view === 'design') {
     app.selG = designOutline(app.P[app.sel]);
+    if (app.joining) for (const i of neighbors(app.P, app.design.links, app.sel)) app.selG.add(...designOutline(app.P[i], C.com, 3).children);
     scene.add(app.selG);
     return;
   }

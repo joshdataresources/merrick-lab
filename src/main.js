@@ -19,6 +19,7 @@ import { buildDowntownScene } from './scene/downtown.js';
 import * as panel from './ui/panel.js';
 import * as info from './ui/info.js';
 import * as rail from './ui/rail.js';
+import * as changes from './changes.js';
 import * as debug from './debug.js';
 
 const at = (flat) => ground(pairs(flat)[0]);
@@ -28,7 +29,7 @@ app.sel = null;
 app.half = data.half / 10;
 app.lots = readLots(data);
 app.design = design;
-app.P = readDesign(design);
+app.plan = readDesign(design);
 app.station = at(data.station);
 app.onSunrise = at(data.names.sunrise);
 app.onMerrick = at(data.names.merrick);
@@ -36,6 +37,7 @@ app.onMerrick = at(data.names.merrick);
 app.designNames = { sunrise: onMap([-450, -490]), merrick: onMap([-23, 560]) };
 app.shadows = () => (renderer.renderer.shadowMap.needsUpdate = true);
 
+changes.init();
 renderer.init();
 materials.init();
 cameras.init();

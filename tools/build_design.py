@@ -8,6 +8,7 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from itertools import combinations
 
 from shapely import affinity, set_precision
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, box
@@ -31,6 +32,9 @@ OWN = [(-735, -545), (-735, -150), (-400, 770), (-60, 770), (-60, 1400), (700, 1
 STRIP = [(-1258, 1243.5), (-30, 1243.5)]
 JOIN = 25             # ft. A real street this close to one of the design's roads is that road, or runs into it
 PAINT_EXTRA = 0.35    # ft added around painted lines so they show from above
+RAMP = 36             # ft. Openings in a deck up to this wide are for its ramp, and close when the deck is converted
+ALLEY = 15            # ft. Lots this close or closer can be combined. Their buildings fill the gap
+SIDE_BY_SIDE = 10     # ft. Two lots must face each other for at least this long to be combined
 # -------------------------------------------------------------------------------------------------
 
 D = json.loads((ROOT / "data/merrick-design.json").read_text())
@@ -38,6 +42,8 @@ t = lambda v: round(v * 10)
 pairs = lambda f: list(zip(f[::2], f[1::2]))
 polys = lambda g: [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and not p.is_empty]
 solid = lambda pts: Polygon(pts).buffer(0)
+# fills gaps up to twice r wide, and any hole left inside (a ramp opening)
+closed = lambda g, r: unary_union([Polygon(q.exterior) for q in polys(g.buffer(r, join_style=2, mitre_limit=20).buffer(-r, join_style=2, mitre_limit=20))])
 
 
 def rings(g, least=SLIVER, smooth=0.15):
@@ -200,10 +206,22 @@ def title(p):
     return next((n for k, n in NAMES if k in p["name"]), "Building")
 
 
-out, check = [], Counter()
+def whole_floors(cs):
+    """A thin layer right on a floor with the same outline is the top of that floor, not a floor of its own."""
+    out = []
+    for z0, z1, q in sorted(cs, key=lambda c: (c[0], c[1])):
+        under = next((c for c in out if abs(c[1] - z0) < 0.3 and c[2].symmetric_difference(q).area < 0.01 * q.area), None)
+        if z1 - z0 < REAL_FLOOR and under:
+            under[1] = z1
+        else:
+            out.append([z0, z1, q])
+    return out
+
+
+out, feet, check = [], [], Counter()
 for p in low:
     grade = p["z0"]
-    cs = [c for c in p["cells"] if c[2].area > SLIVER]
+    cs = whole_floors([c for c in p["cells"] if c[2].area > SLIVER])
     # floors at the tallest point: the layers stacked over one spot
     best = 0
     for c in (c for c in cs if c[1] > p["z1"] - 0.3):
@@ -237,8 +255,33 @@ for p in low:
         if stalls:
             rec["stalls"] = sum(stalls)
             rec["fl"] = 2  # a covered level and an open one on its roof
-    out.append(rec)
-out.sort(key=lambda r: (r.get("deck", 0), r["min"], r["n"]))
+        # what a converted deck fills: its outline, with the car ramp's slot closed
+        others = unary_union([q["foot"] for q in low if q is not p])
+        rec["foot"] = rings(closed(unary_union([c[2] for c in cs]), RAMP / 2).difference(others), SLIVER, 1)
+    out.append((rec, unary_union([c[2] for c in cs])))
+out.sort(key=lambda r: (r[0].get("deck", 0), r[0]["min"], r[0]["n"]))
+feet = [f for _, f in out]
+out = [r for r, _ in out]
+
+# --- surface parking next to downtown, and which lots sit side by side ---
+built = unary_union(feet)
+for l in D["parking"]:
+    f = unary_union([solid(pairs(q)) for _, q in l["plates"]]).difference(built.buffer(2, join_style=2))
+    c = place(f.centroid.coords[0])
+    out.append({"n": l["name"], "lot": 1, "min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "h": 0, "fl": 0, "s": [], "foot": rings(f)})
+    feet.append(f)
+links = []
+for i, j in combinations(range(len(out)), 2):
+    gap = feet[i].distance(feet[j])
+    if gap <= ALLEY and feet[i].buffer(gap + 1).intersection(feet[j]).area >= SIDE_BY_SIDE:
+        # the strip between them, running a little into both so the two join cleanly
+        r = gap + 0.6
+        strip = feet[i].buffer(r, join_style=2).intersection(feet[j].buffer(r, join_style=2))
+        strip = strip.intersection(closed(feet[i].union(feet[j]), gap / 2 + 0.3))
+        if not any(strip.intersection(f).area > SLIVER for k, f in enumerate(feet) if k not in (i, j)):
+            links.append([i, j, rings(strip, 1, 0)])
+            if gap > 3:
+                print(f'  {gap:4.1f} ft between {out[i]["n"]} and {out[j]["n"]}')
 
 # --- the ground, painted from the lowest surface up so each spot keeps what is on top ---
 order = ["grass", "road", "paving", "brick", "bike"]
@@ -281,7 +324,7 @@ for l in streets:
             k = 1 + 8 / end.distance(road)
             joins.append(LineString([end, (end.x + (road.x - end.x) * k, end.y + (road.y - end.y) * k)]))
 net = unary_union(streets + joins)
-built = unary_union([p["foot"] for p in low]).buffer(2)
+built = built.buffer(2)
 street = net.buffer(STREET_FT / 2, join_style=1).intersection(frame).difference(built)
 walks = net.buffer(WALKS_FT / 2, join_style=1).intersection(frame).difference(built)
 land["road"] = own.union(street)
@@ -301,6 +344,7 @@ data = {
     "turn": {"a": round(a, 5), "x": round(tx, 1), "y": round(ty, 1)},
     "base": [t(c) for c in base],
     "buildings": out,
+    "links": links,
     "houses": [c for h in houses for c in h],
     "land": {k: rings(g, 40, 0.5) for k, g in land.items()},
     "paint": {k: rings(g, 1, 0.25) for k, g in paint.items()},
@@ -310,7 +354,7 @@ data = {
 (ROOT / "src/data/design.json").write_text(json.dumps(data, separators=(",", ":")))
 
 print(f"fit: turned {math.degrees(a):.2f} degrees, {sum(g < 15 for g in gaps)} of {len(gaps)} houses within 15 ft, middle gap {gaps[len(gaps) // 2]:.1f} ft")
-print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(trees), "| buildings", sum(1 for r in out if not r.get("deck")), "| decks", sum(1 for r in out if r.get("deck")))
+print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(trees), "| buildings", sum(1 for r in out if not r.get("deck") and not r.get("lot")), "| decks", sum(1 for r in out if r.get("deck")), "| surface lots", len(D["parking"]), "| side by side", len(links))
 print("floor counts against the model:", dict(check))
 print("sizes KB", {k: round(len(json.dumps(v, separators=(",", ":"))) / 1024) for k, v in data.items()})
 for r in out:

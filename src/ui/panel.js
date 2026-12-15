@@ -1,4 +1,5 @@
 import { app } from '../app.js';
+import { change, changed, onChange, undo } from '../changes.js';
 import { PTS_GLASS } from '../scene/materials.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import { DEFAULTS, fresh, LIMITS } from '../state.js';
@@ -33,6 +34,13 @@ const rules = () => `
     <p class="note">One set of rules for every lot. Starting numbers are floor counts in the Merrick vision model. Shops are 15 ft tall and homes 10 ft. Points floors go to the lots closest to the station.</p>
     <button class="btn" id="reset">Reset rules</button>`;
 
+/** The design can be changed building by building, from the card that opens on a tap. */
+const tools = () => `
+    <h2>Change it</h2>
+    <p class="note" style="margin-top:0">Tap a building to add or remove floors, or to combine it with the one next to it. Tap parking to turn it into a building.</p>
+    <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Start over</button></div>`;
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 export function draw() {
   const S = app.S;
   $('panel').innerHTML = `
@@ -42,7 +50,7 @@ export function draw() {
       ${VIEWS.map(([v, l]) => `<button data-view="${v}" aria-pressed="${S.view === v}">${l}</button>`).join('')}
     </div>
     <p class="note" id="sum"></p>
-    ${S.view === 'hub' ? rules() : ''}
+    ${S.view === 'hub' ? rules() : S.view === 'design' ? tools() : ''}
     <h2>Show</h2>
     ${SHOW.map(([k, l]) => `<label class="row"><span>${l}</span><input type="checkbox" data-show="${k}" ${S[k] ? 'checked' : ''} /></label>`).join('')}`;
   readouts();
@@ -53,10 +61,12 @@ function readouts() {
   const S = app.S,
     replaced = app.lots.reduce((a, l) => a + l.n, 0),
     design = S.view === 'design',
-    decks = app.P.filter((b) => b.deck).length,
+    all = app.P.filter((b) => b.into === undefined),
+    decks = all.filter((b) => b.deck).length,
+    lots = all.filter((b) => b.lot).length,
     tall = (design ? app.P : app.B).reduce((a, b) => (b.H > a.H ? b : a));
   $('sum').textContent = design
-    ? `${app.P.length - decks} buildings and ${decks} parking decks. The tallest is ${fmt(tall.H)} ft, ${tall.floors} floors.`
+    ? `${count(all.length - decks - lots, 'building')}, ${count(decks, 'parking deck')} and ${count(lots, 'parking lot')}. The tallest is ${fmt(tall.H)} ft, ${tall.floors} floors.${changed() ? ` ${count(changed(), 'building')} changed.` : ''}`
     : S.view === 'now'
       ? `${replaced} downtown buildings today. The tallest is ${fmt(Math.max(...app.lots.map((l) => l.was)))} ft.`
       : `${replaced} buildings replaced on ${app.lots.length} lots. The tallest is ${fmt(tall.H)} ft, ${tall.floors} floors.`;
@@ -64,11 +74,16 @@ function readouts() {
     $('top').textContent = `${fmt(S.cap + S.pts * 10)} ft`;
     $('reset').disabled = RULES.every(([k]) => S[k] === DEFAULTS[k]);
   }
+  if (design) {
+    $('undo').disabled = !app.changes.length;
+    $('over').disabled = !changed();
+  }
   const key = (c, l, o = '') => `<span><i style="background:var(--${c});${o}"></i>${l}</span>`;
   $('legend').innerHTML =
     (S.view !== 'now' ? key('g0', 'New buildings') : '') +
     (S.view === 'hub' ? key('pts', 'Points floors', `opacity:${PTS_GLASS}`) : '') +
-    (design ? key('deck', 'Parking deck') : '') +
+    (design && changed() ? key('g1', 'Changed') : '') +
+    (design ? key('deck', 'Parking') : '') +
     key('now', S.view === 'now' ? 'Other buildings' : 'Stays as it is') +
     key('roof', 'Houses');
 }
@@ -127,6 +142,8 @@ export function init() {
       info();
       el.querySelector(`[data-view="${view}"]`).focus();
     }
+    if (e.target.id === 'undo') undo();
+    if (e.target.id === 'over') change({ do: 'reset' });
     if (e.target.id === 'reset') {
       const d = fresh();
       for (const [k] of RULES) app.S[k] = d[k];
@@ -135,5 +152,6 @@ export function init() {
       info();
     }
   });
+  onChange(apply);
   draw();
 }

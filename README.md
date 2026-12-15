@@ -2,9 +2,19 @@
 
 A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside the single-family neighborhood around it. Three views share one map:
 
-- **Design** (opens first): the proposed downtown from the Blender working model, with its parking decks, homes and straight streets. Buildings are shown as drawn, with no height rules.
+- **Design** (opens first): the proposed downtown from the Blender working model, with its parking decks, homes and straight streets. Buildings start as drawn, with no height rules. Tap one to change it (below).
 - **Hub massing**: today's downtown buildings replaced with hub massing on their own lots, under one set of rules.
 - **Today**: downtown as it is, from the Rhino model.
+
+## Change the design
+
+In the Design view, tap a building or parking:
+
+- **Floors.** Add or remove one at a time, down to one. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. Removed floors come back exactly as drawn.
+- **Combine lots.** Tap Combine with a neighbor, then a building or parking outlined in orange. The new building fills the gap between the lots and gets the first one's number of floors and floor heights. If the neighbor is parking, it is converted too.
+- **Convert parking.** A deck becomes a building with the same outline and levels, with the car ramp's slot filled in. A surface lot becomes a building with one ground floor on the whole lot. Trees that stood on it go.
+
+Undo steps back one change at a time, and can undo Start over too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
 
 ## Run it
 
@@ -29,10 +39,15 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 | Walking | 3 mph along the streets, from the station label | Hub Massing Lab speed, model streets |
 | Buildings with points 20%, shortest building 55% | | Hub Massing Lab defaults |
 | Design buildings, floors, decks, parking spaces, transect zones | as drawn | `Merrick-Working-Model.blend` |
+| Floors added on a one-floor building | 11.6 ft | the middle height of all upper floors in the Blender model. On taller buildings a new floor is as tall as the one it copies |
+| Ground floor on a converted surface lot | 14 ft | the middle height of all ground floors in the Blender model |
+| Parking spaces | 367 in the two-level deck | the Blender model. It gives no count for the other decks and lots, so the app says that |
 | Where the design sits on the real map | turned 17.08 degrees, not stretched | best fit between its houses and the same houses in the Rhino model. 582 of 790 land within 15 ft |
 
 ## Choices made
 
+- **Side by side** means lots at most 15 ft apart that face each other for at least 10 ft.
+- **Surface parking** is the seven paved lots with painted stalls next to downtown buildings. House driveways and the library's parking are left out.
 - **No rings.** Buildings go on their lots and heights are worked out there, not by distance from the station (decided by the user on 2026-12-15). Walking times are shown as plain facts.
 - **Lots.** The model has no lot lines and Nassau County is not in the state's public parcel data. Each downtown building's outline is its lot. Small buildings side by side join until they reach the smallest lot area. The ones that can't stay as they are.
 - **Downtown.** Flat-roofed buildings on and near Merrick Ave, north of the tracks. The school stays.
@@ -50,6 +65,6 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 - `tools/build_design.py` turns that into `src/data/design.json`: the map fit, floors and the ground. `npm run data` runs both data steps.
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
 - `src/rules/` is copied from Hub Massing Lab at commit 345dc23. `src/layout/lots.js` applies it to each lot.
-- `src/layout/design.js` reads the design. `src/scene/design.js` draws the design.
+- `src/layout/design.js` reads the design. `src/layout/edits.js` applies the changes to it, `src/changes.js` keeps the list of them, and `src/saved.js` stores it in the browser. `src/scene/design.js` draws the design.
 - `src/scene/context.js` draws what stays, `src/scene/downtown.js` what changes, `src/ui/panel.js` the rules.
 - `src/state.js` holds the starting rules for hub massing.

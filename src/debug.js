@@ -31,7 +31,8 @@ export function init() {
     /** Screen point on the roof of a lot's building. */
     roof(id) {
       if (app.S.view === 'design') {
-        const l = app.P[id].layers.filter((s) => s.roof).pop(),
+        const b = app.P[id],
+          l = b.lot ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
           r = l.polys[0][0],
           [x, z] = onMap([0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length));
         return onScreen(x, l.y1, z);
