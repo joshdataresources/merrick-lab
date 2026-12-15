@@ -3,9 +3,8 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
-import { checkDesign } from '../layout/design.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
-import { C, floorTex, PTS_GLASS } from './materials.js';
+import { C, floorTex } from './materials.js';
 import { scene } from './renderer.js';
 
 const lambert = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
@@ -88,23 +87,22 @@ export function buildDesignContext() {
   G.add(app.designTrees);
 }
 
-/** The design's buildings, floor by floor, in the color the rules give each floor. */
+/** The design's buildings, floor by floor. Parking decks have their own color. */
 export function buildDesignScene(G) {
-  app.P = checkDesign(app.S, app.plan);
-  const by = { g0: acc(), g1: acc(), deck: acc(), pts: acc(), over: acc() },
+  const by = { g0: acc(), deck: acc() },
     edges = [];
   for (const b of app.P)
     for (const l of b.layers)
-      for (const p of l.polys) pushPrism(by[l.kind], inScene(p), l.y0, l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+      for (const p of l.polys) pushPrism(by[b.deck ? 'deck' : 'g0'], inScene(p), l.y0, l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
   const T = placed();
   for (const k in by) {
-    if (!by[k].ix.length) continue;
-    const glass = k === 'pts' || k === 'over';
-    const m = mesh(by[k], lambert(C[k], { map: floorTex, ...(glass ? { transparent: true, opacity: PTS_GLASS } : {}) }), { cast: !glass, receive: !glass });
+    const m = mesh(by[k], lambert(C[k], { map: floorTex }), { cast: true });
     app.pick.push(m);
     T.add(m);
   }
   T.add(lines(edges, C.edge, 0.45));
+  // put the buildings in place now, so a tap before the next frame finds them
+  T.updateMatrixWorld(true);
   G.add(T);
 }
 

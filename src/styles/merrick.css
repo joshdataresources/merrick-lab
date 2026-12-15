@@ -12,14 +12,11 @@
   --trunk: light-dark(#b09c8a, #3d332b);
   --now: light-dark(#7c8798, #5a6270);
   --rail3d: light-dark(#9aa3af, #62676e);
-  --over: #ea580c;
   --deck: light-dark(#e3c48b, #8a7347);
   --brick: light-dark(#dcb9a6, #5b4237);
   --bike: light-dark(#8fd6cf, #1f5f5a);
   --paint-white: light-dark(#ffffff, #a8adb3);
   --paint-yellow: light-dark(#f5c542, #a8842a);
-  --w5: #f43f5e;
-  --w10: #8b5cf6;
 }
 .glass {
   background: var(--surface);
@@ -111,39 +108,6 @@ input:focus-visible {
   background: var(--brand);
   color: #fff;
 }
-.rules {
-  width: 100%;
-  margin-top: 4px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.rules th {
-  padding: 4px 0 4px 8px;
-  text-align: right;
-  font:
-    600 12px/16px Inter,
-    sans-serif;
-}
-.rules th small {
-  display: block;
-  font-weight: 500;
-  color: var(--mute);
-}
-.rules td {
-  padding: 4px 0 4px 8px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.rules td:first-child {
-  padding-left: 0;
-  text-align: left;
-  line-height: 17px;
-}
-.rules .out td {
-  padding-top: 6px;
-  color: var(--mute);
-}
-.rules input,
 .row input[type='number'] {
   width: 64px;
   height: 34px;
@@ -167,12 +131,9 @@ input:focus-visible {
   font-size: 13px;
   line-height: 17px;
 }
-.row .u {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.row.out {
   color: var(--mute);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .row input[type='number'] {
   flex: none;
@@ -293,11 +254,6 @@ input:focus-visible {
   border: 1px solid light-dark(rgba(15, 23, 42, 0.2), rgba(255, 255, 255, 0.2));
   border-radius: 4px;
   vertical-align: -2px;
-}
-.legend i.line {
-  height: 4px;
-  border: 0;
-  vertical-align: 2px;
 }
 #names {
   position: absolute;

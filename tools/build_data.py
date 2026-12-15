@@ -10,14 +10,14 @@ import math
 from collections import Counter
 
 from shapely import affinity
-from shapely.geometry import LineString, MultiLineString, Point, Polygon
-from shapely.ops import linemerge, unary_union
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
-from walking import FT, ROOT, dist, edges, graph, minutes, raw, ring_at, start, station, walk
+from walking import FT, ROOT, dist, graph, raw, start, station, walk
 
 # --- choices, all in one place -------------------------------------------------------------------
-MIN_LOT_SF = {1: 6000, 2: 4000}  # smallest lot area in Ring 1 and Ring 2, from Hub Massing Lab
+MIN_LOT_SF = 4000                # smallest lot area anywhere in downtown, the lower of the two sizes in Hub Massing Lab
 MERRICK_AVE_FT = 77              # building to building on Merrick Ave, measured in the model, picked by the user
 OTHER_STREET_FT = 60             # the rules never count a street as less than 60 ft. The model draws these at 41 to 43
 DOWNTOWN = (-300, 45, 170, 620)  # meters. Group A: flat roofs on and near Merrick Ave, north of the tracks
@@ -38,17 +38,6 @@ def rings(shape):
             continue
         out.append([flat(list(r.coords)[:-1]) for r in [g.exterior, *g.interiors]])
     return out
-
-
-# --- walking distance along the streets ---
-def walk_lines(lo, hi):
-    seg = [
-        LineString([a, b])
-        for a, b, kind in edges
-        if kind != "Service" and a in dist and b in dist and lo < minutes(max(dist[a], dist[b])) <= hi
-    ]
-    merged = linemerge(MultiLineString(seg)).simplify(0.3)
-    return [flat(g.coords) for g in getattr(merged, "geoms", [merged]) if g.length > 6]
 
 
 # --- buildings, roofs ---
@@ -99,7 +88,7 @@ service = [("Service", LineString(c)) for c in raw["clService"]]
 main += [("Merrick Ave" if l in avenue else "Secondary", l) for l in secondary]
 
 
-# --- downtown lots: each building's outline, and small neighbors joined up to the ring's smallest lot ---
+# --- downtown lots: each building's outline, and small neighbors joined up to the smallest lot ---
 def frame(shape, long_side=False):
     """The lot's box turned to its street: front corner, unit vector along the street, unit vector into the lot."""
     box = list(shape.minimum_rotated_rectangle.exterior.coords)[:4]
@@ -182,6 +171,7 @@ def front_steps(shape, w):
     return [[round(c * 10) for c in r] for r in runs]
 
 
+big = lambda g: sum(B[j].area for j in g) * FT * FT >= MIN_LOT_SF
 join = lambda ids: unary_union([B[i].buffer(TOUCH / 2, join_style=2) for i in ids]).buffer(-TOUCH / 2, join_style=2)
 near = {i: [j for j in core if j != i and B[i].distance(B[j]) < TOUCH] for i in core}
 seen, lots, stay = set(), [], []
@@ -206,15 +196,11 @@ for first in core:
             groups.append(cur)
             cur = []
         cur.append(i)
-        ring = ring_at(walk(unary_union([B[j] for j in cur]).centroid))
-        if sum(B[j].area for j in cur) * FT * FT >= MIN_LOT_SF.get(ring, 0):
+        if big(cur):
             groups.append(cur)
             cur = []
     if cur:
         groups.append(cur)
-    big = lambda g: sum(B[j].area for j in g) * FT * FT >= MIN_LOT_SF.get(
-        ring_at(walk(unary_union([B[j] for j in g]).centroid)), 0
-    )
     done = []
     for g in groups:
         touching = next((h for h in done if any(j in near[i] for i in g for j in h)), None)
@@ -259,7 +245,6 @@ for g in lots:
     )
     out_lots.append(
         {
-            "ring": ring_at(m),
             "min": round(m, 1),
             "street": "Merrick Ave" if wide else "station drive" if f["street"] == "Service" else "side street",
             "W": MERRICK_AVE_FT if wide else OTHER_STREET_FT,
@@ -304,8 +289,6 @@ data = {
     "waterway": [flat(l) for l in raw["waterway"]],
     "rail": [flat(l) for l in raw["rail"]],
     "trees": [c for x, y, _, s, h in raw["trees"] for c in (round(x * FT), round(y * FT), t(s), t(h))],
-    "walk5": walk_lines(-1, 5),
-    "walk10": walk_lines(5, 10),
     "station3d": {k: solids(k) for k in ("viaduct", "platform", "canopy", "headhouse", "track")},
 }
 (ROOT / "src/data/merrick.json").write_text(json.dumps(data, separators=(",", ":")))
@@ -313,7 +296,7 @@ data = {
 area = [l["sf"] for l in out_lots]
 print("houses", len(data["houses"]), "| other buildings", len(data["others"]), "| trees", len(data["trees"]) // 4)
 print("downtown buildings", len(core), "| on lots", len(replaced), "| stay", sum(map(len, stay)), "| school kept")
-print("lots", len(out_lots), "by ring", dict(Counter(l["ring"] for l in out_lots)), "by street", dict(Counter(l["street"] for l in out_lots)))
+print("lots", len(out_lots), "by street", dict(Counter(l["street"] for l in out_lots)))
 print("lot sf", min(area), sorted(area)[len(area) // 2], max(area))
 print("depths ft", sorted(l["d"] // 10 for l in out_lots))
 print("widths ft", sorted(l["w"] // 10 for l in out_lots))

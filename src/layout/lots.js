@@ -8,7 +8,6 @@ import { clip, pairs, polyArea } from './clip.js';
 export const readLots = (data) =>
   data.lots.map((l, id) => ({
     id,
-    ring: l.ring,
     min: l.min,
     street: l.street,
     W: l.W,
@@ -25,32 +24,31 @@ export const readLots = (data) =>
     n: l.b.length,
   }));
 
-/** Lots that use points: the share of each ring's lots closest to the station on foot. */
-export function pointsLots(S, lots) {
-  const out = new Set();
-  for (const ring of [1, 2]) {
-    const ls = lots.filter((l) => l.ring === ring).sort((a, b) => a.min - b.min);
-    ls.slice(0, Math.round((S.share / 100) * ls.length)).forEach((l) => out.add(l.id));
-  }
-  return out;
-}
+/** Lots that use points: the share of lots closest to the station on foot. */
+export const pointsLots = (S, lots) =>
+  new Set(
+    [...lots]
+      .sort((a, b) => a.min - b.min)
+      .slice(0, Math.round((S.share / 100) * lots.length))
+      .map((l) => l.id),
+  );
 
 /** One lot under the rules: its floors, height, and the shapes to draw, each a polygon in lot feet with a height range. */
 export function buildLot(S, lot, usesPoints) {
-  const r = lot.ring - 1,
-    back = Math.max(0, lot.d - UPPER_DEPTH),
+  const back = Math.max(0, lot.d - UPPER_DEPTH),
     cfg = {
       ...HUB,
-      capN: S.cap,
-      capW: S.cap,
-      mN: S.wall,
-      mW: S.wall,
-      pts: S.pts[r],
+      // the rules take one number per ring. Merrick has no rings, so every lot uses the first
+      capN: [S.cap],
+      capW: [S.cap],
+      mN: [S.wall],
+      mW: [S.wall],
+      pts: S.pts,
       lotD: lot.d,
-      rearR: [back, back],
+      rearR: [back],
     },
     b = {
-      r,
+      r: 0,
       type: 'mixed',
       wide: lot.W >= 75,
       W: lot.W,
@@ -58,11 +56,11 @@ export function buildLot(S, lot, usesPoints) {
       u1: lot.w,
       endA: lot.ends[0],
       endB: lot.ends[1],
-      pts: usesPoints && S.pts[r] > 0,
+      pts: usesPoints && S.pts > 0,
       frac: usesPoints ? 1 : (S.shortest + hash(1, lot.id, 0, 0, 0, 15) * (100 - S.shortest)) / 100,
     };
   // the street wall never rises past the cap, as in the Hub Massing Lab envelope, so every points floor sets back
-  b.swFrac = Math.min(1, S.cap[r] / wallOf(cfg, b).swA);
+  b.swFrac = Math.min(1, S.cap / wallOf(cfg, b).swA);
   massing(cfg, b);
   const shapes = [];
   let gfa = 0;

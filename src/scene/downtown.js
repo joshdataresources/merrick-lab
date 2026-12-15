@@ -29,10 +29,10 @@ export function buildDowntownScene() {
           pushPrism(A, rings.map((r) => pairs(r).map(ground)), 0, o.h / 10, { id: o.lot, E: edges });
     app.pick.push(mesh(A, new THREE.MeshLambertMaterial({ color: C.now }), { cast: true }));
   } else {
-    const by = { g0: acc(), g1: acc(), pts: acc() };
+    const by = { g0: acc(), pts: acc() };
     for (const b of app.B)
       for (const s of b.shapes)
-        pushPrism(by[s.kind === 'pts' ? 'pts' : 'g' + (b.lot.ring - 1)], inScene(b.lot, s.p), s.y0, s.y1, {
+        pushPrism(by[s.kind === 'pts' ? 'pts' : 'g0'], inScene(b.lot, s.p), s.y0, s.y1, {
           fh: s.fh,
           id: b.lot.id,
           E: edges,

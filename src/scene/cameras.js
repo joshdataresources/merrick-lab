@@ -67,7 +67,7 @@ export function fit(what) {
     };
   if (what === 'downtown') {
     if (app.S.view === 'design') {
-      for (const b of app.plan)
+      for (const b of app.P)
         for (const p of b.layers[0].polys)
           for (const c of p[0]) if (Math.abs(c[0]) < CORE) add(onMap(c), 60, b.H);
     } else for (const l of app.lots) for (const u of [0, l.w]) for (const v of [0, l.d]) add(ground(toMap(l, [u, v])), 60, 120);

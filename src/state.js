@@ -1,20 +1,18 @@
 /**
- * Downtown rules. Where each number comes from:
- * cap and pts: floors counted in the user's Merrick vision (joshua-butler.com/merrick-tod). Ring 1 is 6 floors
- * with a few at 10, Ring 2 is 4 floors with a few at 6. The user confirmed these on 2026-12-15. Shops are 15 ft and homes 10 ft, as in Hub Massing Lab.
- * wall: the lowest street wall multiple in Hub Massing Lab (Ring 3).
+ * Hub massing rules, one set for all of downtown. Merrick has no rings. Where each number comes from:
+ * cap and pts: 6 floors with a few at 10, counted in the user's Merrick vision (joshua-butler.com/merrick-tod) and
+ * confirmed by the user on 2026-12-15 for the lots by the station. Shops are 15 ft and homes 10 ft, as in Hub Massing Lab.
+ * wall: the lowest street wall multiple in Hub Massing Lab.
  * share and shortest: the Hub Massing Lab defaults.
- * Each list is [Ring 1, Ring 2].
  */
 export const DEFAULTS = {
-  cap: [65, 45],
-  pts: [4, 2],
-  wall: [1, 1],
+  cap: 65,
+  pts: 4,
+  wall: 1,
   share: 20,
   shortest: 55,
   view: 'design',
   trees: true,
-  rings: true,
   names: true,
 };
 
@@ -26,7 +24,7 @@ export const LIMITS = {
   shortest: { min: 20, max: 100, step: 5 },
 };
 
-/** Hub Massing Lab rules that Merrick keeps as they are. Heights and lengths in ft. */
+/** Hub Massing Lab rules that Merrick keeps as they are. Heights and lengths in ft. The lists have one number per ring there, and one here. */
 export const HUB = {
   swMode: 'mult',
   slopeFrom: 'built',
@@ -36,12 +34,12 @@ export const HUB = {
   minAreaUp: 0,
   comMode: 'floors',
   comWhere: 'all',
-  comFl: [1, 1],
+  comFl: [1],
   comH: 15,
   resH: 10,
-  rearFromR: [1, 1],
-  stepMinR: [10, 10],
-  minWallR: [30, 30],
+  rearFromR: [1],
+  stepMinR: [10],
+  minWallR: [30],
   bayW: 20,
 };
 

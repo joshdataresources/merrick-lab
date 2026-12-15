@@ -83,13 +83,4 @@ export function buildContext() {
   for (let i = 0; i < D.trees.length; i += 4) trees.push([D.trees[i], D.trees[i + 1], 0, D.trees[i + 2] / 10, D.trees[i + 3] / 10]);
   app.treeG = treeGroup(trees);
   G.add(app.treeG);
-
-  // the walk from the station along the streets
-  app.ringG = new THREE.Group();
-  for (const [key, color] of [['walk10', 'w10'], ['walk5', 'w5']]) {
-    const A = acc();
-    for (const l of D[key]) pushRibbon(A, pairs(l).map(ground), 7, key === 'walk5' ? 3.2 : 2.8);
-    app.ringG.add(mesh(A, new THREE.MeshBasicMaterial({ color: C[color], transparent: true, opacity: key === 'walk5' ? 0.6 : 0.35 }), { receive: false }));
-  }
-  G.add(app.ringG);
 }

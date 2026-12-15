@@ -10,16 +10,9 @@ const floors = (n) => `${n} ${n === 1 ? 'floor' : 'floors'}`;
 const row = (t, d) => `<dt>${t}</dt><dd>${d}</dd>`;
 
 function designInfo(el, b) {
-  const rule = {
-    fits: 'Fits under the cap',
-    points: `Needs ${b.needs} points ${b.needs === 1 ? 'floor' : 'floors'}`,
-    over: `${fmt(b.H - b.limit) || 'Under 1'} ft above the limit`,
-  }[b.verdict];
   el.innerHTML = `<div class="ihead"><h2>${b.name}</h2><button id="infoX" aria-label="Close">×</button></div><dl>
-    ${row('Walk to the station', `${b.min.toFixed(1)} min, Ring ${b.ring}`)}
     ${row('Height', `${fmt(b.H)} ft, ${b.deck ? b.floors + ' levels' : floors(b.floors)}`)}
-    ${row('Cap', `${fmt(b.cap)} ft, ${fmt(b.limit)} ft with points`)}
-    ${row('Height rule', rule)}
+    ${row('Walk to the station', `${fmt(b.min)} min`)}
     ${b.stalls ? row('Parking spaces', fmt(b.stalls)) : ''}
     ${b.transect ? row('Transect zone', b.transect) : ''}</dl>`;
   document.getElementById('infoX').onclick = () => select(null);
@@ -34,7 +27,7 @@ export function info() {
     l = b.lot,
     where = l.street === 'Merrick Ave' ? 'On Merrick Ave' : l.street === 'station drive' ? 'On the station drive' : 'On a side street';
   el.innerHTML = `<div class="ihead"><h2>${where}</h2><button id="infoX" aria-label="Close">×</button></div><dl>
-    ${row('Walk to the station', `${fmt(l.min)} min, Ring ${l.ring}`)}
+    ${row('Walk to the station', `${fmt(l.min)} min`)}
     ${row('Lot', `${fmt(l.sf)} sq ft`)}
     ${row('Today', `${l.n === 1 ? '1 building' : l.n + ' buildings'}, ${fmt(l.was)} ft`)}
     ${row('Hub massing', `${floors(b.floors)}, ${fmt(b.H)} ft`)}

@@ -7,7 +7,7 @@ import { fresh } from '../../src/state.js';
 const data = JSON.parse(readFileSync('src/data/merrick.json', 'utf8'));
 const lots = readLots(data);
 const box = (o = {}) => ({
-  id: 0, ring: 1, min: 2, street: 'Merrick Ave', W: 77, o: [0, 0], U: [1, 0], V: [0, 1], w: 100, d: 100,
+  id: 0, min: 2, street: 'Merrick Ave', W: 77, o: [0, 0], U: [1, 0], V: [0, 1], w: 100, d: 100,
   ends: [false, false], poly: [[[0, 0], [100, 0], [100, 100], [0, 100]]], steps: [[0, 100, 0]], sf: 10000, was: 21, n: 1, ...o,
 });
 
@@ -37,7 +37,7 @@ describe('the rules on one lot', () => {
     expect(Math.min(...blue[0].p[0].map((p) => p[1]))).toBeCloseTo((105 - 65) / 2);
   });
   test('a street wall lower than the cap sets the floors above it back', () => {
-    const S = { ...fresh(), shortest: 100, wall: [0.5, 0.5] };
+    const S = { ...fresh(), shortest: 100, wall: 0.5 };
     const b = buildLot(S, box(), false);
     expect(b.wall).toBe(35); // half of 77 ft fits 35 ft of floors
     expect(b.setback).toBeCloseTo((65 - 35) / 1);
@@ -54,12 +54,11 @@ describe('the rules on one lot', () => {
 describe('downtown Merrick', () => {
   const S = fresh();
   const B = buildDowntown(S, lots);
-  test('every lot gets a building that fits its ring', () => {
+  test('every lot gets a building that fits the one set of rules', () => {
     expect(B).toHaveLength(data.lots.length);
     for (const b of B) {
-      const r = b.lot.ring - 1;
       expect(b.floors).toBeGreaterThan(0);
-      expect(b.H).toBeLessThanOrEqual(S.cap[r] + (b.usesPoints ? S.pts[r] * 10 : 0));
+      expect(b.H).toBeLessThanOrEqual(S.cap + (b.usesPoints ? S.pts * 10 : 0));
     }
   });
   test('no shape leaves its lot', () => {
@@ -72,15 +71,12 @@ describe('downtown Merrick', () => {
       }
     }
   });
-  test('points go to the lots closest to the station in each ring', () => {
+  test('points go to the lots closest to the station', () => {
     const p = pointsLots(S, lots);
-    for (const ring of [1, 2]) {
-      const inRing = lots.filter((l) => l.ring === ring);
-      const used = inRing.filter((l) => p.has(l.id)).map((l) => l.min);
-      const rest = inRing.filter((l) => !p.has(l.id)).map((l) => l.min);
-      expect(used).toHaveLength(Math.round(inRing.length * 0.2));
-      expect(Math.max(...used)).toBeLessThanOrEqual(Math.min(...rest));
-    }
+    const used = lots.filter((l) => p.has(l.id)).map((l) => l.min);
+    const rest = lots.filter((l) => !p.has(l.id)).map((l) => l.min);
+    expect(used).toHaveLength(Math.round(lots.length * 0.2));
+    expect(Math.max(...used)).toBeLessThanOrEqual(Math.min(...rest));
   });
   test('each lot sits on the buildings it replaces', () => {
     for (const l of lots) {
@@ -89,8 +85,9 @@ describe('downtown Merrick', () => {
       expect(near).toBe(true);
     }
   });
-  test('rings match walking minutes, and all of downtown is within 10', () => {
-    for (const l of lots) expect(l.ring).toBe(l.min <= 5 ? 1 : 2);
+  test('lots are at least 4,000 sq ft of buildings, with no rings, and all within a 10 minute walk', () => {
+    for (const l of data.lots) expect(l).not.toHaveProperty('ring');
+    expect(Math.min(...lots.map((l) => l.sf))).toBeGreaterThanOrEqual(4000);
     expect(Math.max(...lots.map((l) => l.min))).toBeLessThanOrEqual(10);
   });
 });

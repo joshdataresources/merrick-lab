@@ -19,31 +19,33 @@ const tallest = (page) => page.evaluate(() => Math.max(...window.__merrick.B.map
 test('opens on the design from the Blender model', async ({ page }) => {
   await expect(page.locator('#load')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#sum')).toHaveText(
-    '97 buildings and 3 parking decks. The tallest is 128 ft, 11 floors. At these heights 41 buildings fit under the cap, 45 need points and 11 go above the limit.',
-  );
+  await expect(page.locator('#sum')).toHaveText('97 buildings and 3 parking decks. The tallest is 128 ft, 11 floors.');
   await expect(page.locator('#legend')).toContainText('Parking deck');
-  // the design's shapes are fixed, so rules that shape new buildings are not offered
-  await expect(page.getByLabel('Street wall, times the street width, Ring 1')).toHaveCount(0);
+  // the design is shown as drawn, with no rules to pass or fail
+  await expect(page.locator('#panel input[type="number"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__merrick.info().triangles)).toBeGreaterThan(100_000);
 });
 
-test('raising the caps makes the whole design fit', async ({ page }) => {
-  await page.getByLabel('Height cap, ft, Ring 1').fill('130');
-  await page.getByLabel('Height cap, ft, Ring 2').fill('100');
-  await expect(page.locator('#sum')).toContainText('97 buildings fit under the cap, 0 need points and 0 go above the limit.');
-  // the same caps carry over to hub massing
-  await hub(page);
-  await expect(page.getByLabel('Height cap, ft, Ring 1')).toHaveValue('130');
+test('no view mentions rings', async ({ page }) => {
+  for (const name of ['Design', 'Hub massing', 'Today']) {
+    await page.getByRole('button', { name }).click();
+    if (name !== 'Today') {
+      // today's view keeps the lot picked in hub massing
+      const p = await page.evaluate(() => window.__merrick.roof(0));
+      await page.mouse.click(p.x, p.y);
+    }
+    await expect(page.locator('#info')).toContainText('Walk to the station');
+    await expect(page.locator('body')).not.toContainText(/\bring\b/i);
+  }
 });
 
-test('tapping a building in the design shows how it does against the rules', async ({ page }) => {
+test('tapping a building in the design shows its numbers', async ({ page }) => {
   const id = await page.evaluate(() => window.__merrick.P.findIndex((b) => b.name === 'Grocery building'));
   const p = await page.evaluate((i) => window.__merrick.roof(i), id);
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('#info')).toContainText('Grocery building');
   await expect(page.locator('#info')).toContainText('96 ft, 7 floors');
-  await expect(page.locator('#info')).toContainText('31 ft above the limit');
+  await expect(page.locator('#info')).not.toContainText('limit');
   // a selection in the design does not carry over to the other buildings
   await hub(page);
   await expect(page.locator('#info')).toBeHidden();
@@ -51,7 +53,7 @@ test('tapping a building in the design shows how it does against the rules', asy
 
 test('loads the Merrick model with hub massing downtown', async ({ page }) => {
   await hub(page);
-  await expect(page.locator('#sum')).toHaveText('57 buildings replaced on 32 lots. The tallest is 105 ft, 10 floors.');
+  await expect(page.locator('#sum')).toHaveText('57 buildings replaced on 36 lots. The tallest is 105 ft, 10 floors.');
   await expect(page.locator('.name.pin')).toHaveText('Merrick station');
   // houses, trees and streets are all in the scene
   await expect.poll(() => page.evaluate(() => window.__merrick.info().triangles)).toBeGreaterThan(500_000);
@@ -69,11 +71,11 @@ test('the rules panel changes the massing, refuses bad numbers and resets', asyn
   await hub(page);
   const reset = page.getByRole('button', { name: 'Reset rules' });
   await expect(reset).toBeDisabled();
-  const cap = page.getByLabel('Height cap, ft, Ring 1');
+  const cap = page.getByLabel('Height cap, ft');
   await cap.fill('85');
-  await expect(page.locator('#top0')).toHaveText('125 ft');
+  await expect(page.locator('#top')).toHaveText('125 ft');
   expect(await tallest(page)).toBe(125);
-  await page.getByLabel('Points floors above the cap, Ring 1').fill('0');
+  await page.getByLabel('Points floors above the cap').fill('0');
   expect(await tallest(page)).toBeLessThanOrEqual(85);
   await cap.fill('');
   await cap.blur();

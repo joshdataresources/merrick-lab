@@ -14,7 +14,7 @@ from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, P
 from shapely.ops import linemerge, nearest_points, unary_union
 from shapely.strtree import STRtree
 
-from walking import FT, ROOT, raw as rhino, ring_at, walk
+from walking import FT, ROOT, raw as rhino, walk
 
 # --- choices, all in one place -------------------------------------------------------------------
 FIT_START = (math.radians(17), (-23, -328), (-54, 177))  # a first guess, then fitted: turn, design point, map point
@@ -215,8 +215,7 @@ for p in low:
     m = walk(Point(c[0] / FT, c[1] / FT))
     rec = {
         "n": title(p),
-        "min": math.ceil(m * 10) / 10,  # rounded up, so a walk just over 5 minutes never reads as 5.0
-        "ring": ring_at(m),
+        "min": round(m, 1),
         "h": t(p["z1"] - grade),
         "fl": best,
         # each floor: bottom, top, outline, and 1 where its roof shows
@@ -313,7 +312,6 @@ data = {
 print(f"fit: turned {math.degrees(a):.2f} degrees, {sum(g < 15 for g in gaps)} of {len(gaps)} houses within 15 ft, middle gap {gaps[len(gaps) // 2]:.1f} ft")
 print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(trees), "| buildings", sum(1 for r in out if not r.get("deck")), "| decks", sum(1 for r in out if r.get("deck")))
 print("floor counts against the model:", dict(check))
-print("rings", dict(Counter((r["ring"], "deck" if r.get("deck") else "building") for r in out)))
 print("sizes KB", {k: round(len(json.dumps(v, separators=(",", ":"))) / 1024) for k, v in data.items()})
 for r in out:
-    print(f'  {r["n"]:28} ring {r["ring"]} {r["min"]:5} min  {r["h"] / 10:6} ft  {r["fl"]} floors', "deck" if r.get("deck") else "", r.get("stalls", ""))
+    print(f'  {r["n"]:28} {r["min"]:5} min  {r["h"] / 10:6} ft  {r["fl"]} floors', "deck" if r.get("deck") else "", r.get("stalls", ""))

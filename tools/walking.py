@@ -15,7 +15,6 @@ raw = json.loads((ROOT / "data/merrick-rhino.json").read_text())
 
 graph = defaultdict(list)
 node = lambda p: (round(p[0], 1), round(p[1], 1))
-edges = []
 for kind in ("Highway", "Secondary", "Local", "Service"):
     for line in raw["cl" + kind]:
         L = LineString(line)
@@ -27,7 +26,6 @@ for kind in ("Highway", "Secondary", "Local", "Service"):
                 w = math.dist(a, b)
                 graph[na].append((nb, w))
                 graph[nb].append((na, w))
-                edges.append((na, nb, kind))
 
 station = next(m["p"] for m in raw["markers"] if "Station" in m["text"])
 start = min(graph, key=lambda n: math.dist(n, station))
@@ -50,6 +48,3 @@ def walk(p):
     """Minutes on foot from the station to a point given in the Rhino model's meters."""
     i = int(tree.nearest(p))
     return minutes(dist[reached[i]] + p.distance(Point(reached[i])))
-
-
-ring_at = lambda m: 1 if m <= 5 else 2 if m <= 10 else 3
