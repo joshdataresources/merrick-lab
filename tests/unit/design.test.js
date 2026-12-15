@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import data from '../../src/data/design.json';
+import { polyArea } from '../../src/layout/clip.js';
 import { readDesign } from '../../src/layout/design.js';
 
 const plan = readDesign(data);
@@ -27,6 +28,59 @@ describe('the design from the Blender model', () => {
     const tallest = plan.reduce((a, b) => (b.H > a.H ? b : a));
     expect([tallest.name, tallest.H, tallest.floors]).toEqual(['T-5', 128.2, 11]);
     expect(plan.find((b) => b.name === 'Park West, lot 1').floors).toBe(8);
+  });
+});
+
+describe('simple boxes', () => {
+  const edges = (p) => p[0].map((a, i) => [a, p[0][(i + 1) % p[0].length]]);
+  const homes = plan.filter((b) => !b.deck && !b.lot);
+
+  it('has no cut corners, window bays or small jogs', () => {
+    for (const b of homes)
+      for (const l of b.layers)
+        for (const p of l.polys) {
+          for (const [[x0, y0], [x1, y1]] of edges(p)) {
+            const long = Math.hypot(x1 - x0, y1 - y0),
+              off = Math.min(Math.abs(x1 - x0), Math.abs(y1 - y0)) / long;
+            expect(long, b.name).toBeGreaterThan(4);
+            // a wall at about 45 degrees and shorter than a building front is a cut corner
+            if (long > 11 && long < 50) expect(off, `${b.name}, ${long.toFixed(0)} ft wall`).toBeLessThan(0.5);
+          }
+        }
+  });
+
+  it('gives every small building the same floor all the way up', () => {
+    for (const b of homes.filter((h) => polyArea(h.layers[0].polys[0]) < 6000 && h.layers[0].polys.length === 1)) {
+      expect(b.layers, b.name).toHaveLength(b.floors);
+      for (const l of b.layers) expect(l.polys, b.name).toEqual(b.layers[0].polys);
+      expect(b.layers[0].polys[0][0].length, b.name).toBeLessThan(6);
+    }
+  });
+
+  it('still steps the bigger buildings in height', () => {
+    const t5 = plan.find((b) => b.name === 'T-5');
+    expect(new Set(t5.layers.filter((l) => l.roof).map((l) => l.y1))).toEqual(new Set([105.6, 117, 128.2]));
+  });
+});
+
+describe('the original lots, from the regulating plan', () => {
+  it('has the whole plan, by zone', () => {
+    const n = (z) => data.lots.filter((l) => l.z === z).length;
+    expect(data.lots.length).toBeGreaterThan(550);
+    // nothing past the edge of the model
+    const [x0, y0, x1, y1] = data.base;
+    for (const l of data.lots) for (let i = 0; i < l.p.length; i += 2) expect(l.p[i] > x0 - 15 && l.p[i] < x1 + 15 && l.p[i + 1] > y0 - 15 && l.p[i + 1] < y1 + 15).toBe(true);
+    expect([n('T3') > 45, n('T4') > 30, n('T5') > 55, n('deck')]).toEqual([true, true, true, 4]);
+  });
+
+  it('puts every building on the plan on at least one lot', () => {
+    const off = plan.filter((b) => !b.on.length).map((b) => b.name);
+    expect(off).toEqual([]);
+  });
+
+  it('agrees with the model about which zone the main blocks are in', () => {
+    const zones = (name) => new Set(plan.filter((b) => b.name.startsWith(name)).map((b) => b.on.some((i) => data.lots[i].z === 'T5')));
+    for (const name of ['Park East', 'Park Central', 'Park West', 'Station West', 'Boulevard', 'Grocery', 'T-5']) expect(zones(name), name).toEqual(new Set([true]));
   });
 });
 

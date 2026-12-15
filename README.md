@@ -2,7 +2,7 @@
 
 A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside the single-family neighborhood around it. Three views share one map:
 
-- **Design** (opens first): the proposed downtown from the Blender working model, with its parking decks, homes and straight streets. Buildings start as drawn, with no height rules. Tap one to change it (below).
+- **Design** (opens first): the proposed downtown from the Blender working model, with its parking decks, homes and straight streets. Its buildings are simple boxes at the heights in the model, with no height rules, over the original lots. Tap one to change it (below).
 - **Hub massing**: today's downtown buildings replaced with hub massing on their own lots, under one set of rules.
 - **Today**: downtown as it is, from the Rhino model.
 
@@ -10,9 +10,9 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 
 In the Design view, tap a building or parking:
 
-- **Floors.** Add or remove one at a time, down to one. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. Removed floors come back exactly as drawn.
+- **Floors.** Add or remove one at a time, down to one. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. Removed floors come back exactly as they were.
 - **Combine lots.** Tap Combine with a neighbor, then a building or parking outlined in orange. The new building fills the gap between the lots and gets the first one's number of floors and floor heights. If the neighbor is parking, it is converted too.
-- **Convert parking.** A deck becomes a building with the same outline and levels, with the car ramp's slot filled in. A surface lot becomes a building with one ground floor on the whole lot. Trees that stood on it go.
+- **Convert parking.** A deck becomes a building with the same outline and levels. A surface lot becomes a building with one ground floor on the whole lot. Trees that stood on it go.
 
 Undo steps back one change at a time, and can undo Start over too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
 
@@ -38,7 +38,8 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 | Side streets | 60 ft | the least the Hub Massing Lab rule counts. The model draws them at 41 to 43 ft with sidewalks |
 | Walking | 3 mph along the streets, from the station label | Hub Massing Lab speed, model streets |
 | Buildings with points 20%, shortest building 55% | | Hub Massing Lab defaults |
-| Design buildings, floors, decks, parking spaces, transect zones | as drawn | `Merrick-Working-Model.blend` |
+| Design buildings, floors, decks, parking spaces, transect zones | heights and floors as drawn, outlines as simple boxes | `Merrick-Working-Model.blend` |
+| Original lots | 582 lots, traced | the user's Merrick Downtown Regulating Plan |
 | Floors added on a one-floor building | 11.6 ft | the middle height of all upper floors in the Blender model. On taller buildings a new floor is as tall as the one it copies |
 | Ground floor on a converted surface lot | 14 ft | the middle height of all ground floors in the Blender model |
 | Parking spaces | 367 in the two-level deck | the Blender model. It gives no count for the other decks and lots, so the app says that |
@@ -46,6 +47,10 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 
 ## Choices made
 
+- **Simple boxes.** Corner detail belongs in a dynamic massing tool (the user, 2026-12-15). So cut corners are squared, window bays and jogs up to 6 ft are drawn straight, and a building under 6,000 sq ft has the same floor all the way up. Four corner lots had a top cut on the diagonal, which is now full floors. Heights and floor counts did not change. Bigger buildings keep their steps in height. Decks are drawn without their ramp openings. The ground covered goes from 835,000 to 844,000 sq ft.
+- **Original lots** are traced from the user's Merrick Downtown Regulating Plan (`data/regulating-plan.png`, one pixel is about 1.3 ft). They are a drawing, not a survey. The plan has the same straight streets as the design but slightly different widths: Merrick Ave is about 60 ft wider in the model. So all lots are stretched a little along each axis, fitted so each house sits on one lot and the downtown buildings sit on theirs. Half the houses are at least 98% on one lot. Lots cut off by the edge of the plan are left out.
+- **Standing on a lot** means covering at least a fifth of it, or having at least a fifth of the building there.
+- **Zones.** A building's transect zone comes from the Blender model. The regulating plan sometimes says something else: the Boulevard lots are T4 in the model and T5 in the plan.
 - **Side by side** means lots at most 15 ft apart that face each other for at least 10 ft.
 - **Surface parking** is the seven paved lots with painted stalls next to downtown buildings. House driveways and the library's parking are left out.
 - **No rings.** Buildings go on their lots and heights are worked out there, not by distance from the station (decided by the user on 2026-12-15). Walking times are shown as plain facts.
@@ -55,7 +60,7 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - **Design heights** are measured from each building's ground floor to its roof, without the parapet.
 - **Design streets.** The Blender model has the main roads, drawn straight, with their paint. It has no streets between the houses. Those come from the Rhino model (26 ft wide, 41 ft with sidewalks), turned to fit and joined to the design's roads. They run through the gaps between the design's own houses. 143 yard trees that would stand in them are left out, and 7 of 790 houses touch one.
 - **Design walking times** follow the real streets to each building's center, since the straight streets are a drawing choice.
-- **Parking decks** have their own color. Ramps and ramp openings are left out of the decks on Merrick Ave's west side.
+- **Parking decks** have their own color.
 - **Units.** The Rhino file is labeled millimeters but drawn in meters. The app uses feet.
 
 ## How it fits together
@@ -63,6 +68,7 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - `tools/export_from_rhino.py` reads the open model into `data/merrick-rhino.json`. It never changes the model.
 - `tools/export_from_blender.py` reads a copy of the Blender model into `data/merrick-design.json`. The command is at the top of the file. It never saves the model.
 - `tools/build_design.py` turns that into `src/data/design.json`: the map fit, floors and the ground. `npm run data` runs both data steps.
+- `tools/trace_lots.py` traces the lots into `data/merrick-lots.json`. `npm run lots` runs it and rebuilds the design. It needs numpy, scipy and pillow as well as shapely 2.1.
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
 - `src/rules/` is copied from Hub Massing Lab at commit 345dc23. `src/layout/lots.js` applies it to each lot.
 - `src/layout/design.js` reads the design. `src/layout/edits.js` applies the changes to it, `src/changes.js` keeps the list of them, and `src/saved.js` stores it in the browser. `src/scene/design.js` draws the design.

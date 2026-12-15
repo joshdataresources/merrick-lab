@@ -58,8 +58,8 @@ export function drawSelection() {
   }
   if (app.sel == null) return;
   if (app.S.view === 'design') {
-    app.selG = designOutline(app.P[app.sel]);
-    if (app.joining) for (const i of neighbors(app.P, app.design.links, app.sel)) app.selG.add(...designOutline(app.P[i], C.com, 3).children);
+    app.selG = designOutline(app.P[app.sel], { lots: !app.joining });
+    if (app.joining) for (const i of neighbors(app.P, app.design.links, app.sel)) app.selG.add(...designOutline(app.P[i], { color: C.com, px: 3 }).children);
     scene.add(app.selG);
     return;
   }

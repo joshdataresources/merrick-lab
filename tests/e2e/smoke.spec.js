@@ -52,6 +52,12 @@ test('tapping a building in the design shows its numbers', async ({ page }) => {
   await expect(page.locator('#info')).toBeHidden();
 });
 
+/** Hub massing still draws and can be tapped. */
+const tap2 = async (page) => {
+  const p = await page.evaluate(() => window.__merrick.roof(0));
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#info')).toContainText('Hub massing');
+};
 const tap = async (page, name) => {
   const p = await page.evaluate((n) => window.__merrick.roof(window.__merrick.P.findIndex((b) => b.name === n)), name);
   await page.mouse.click(p.x, p.y);
@@ -92,6 +98,29 @@ test('the floor buttons work from the keyboard and stop at one floor', async ({ 
   await expect(page.locator('#floors')).toHaveText('1');
   // focus moves to the button that still works
   await expect(page.getByRole('button', { name: 'Add a floor' })).toBeFocused();
+});
+
+test('shows the original lots, and which ones a building stands on', async ({ page }) => {
+  const lots = page.getByLabel('Original lots');
+  await expect(lots).toBeChecked();
+  const lines = () => page.evaluate(() => window.__merrick.info().lines);
+  const on = await lines();
+  await lots.uncheck();
+  await expect.poll(lines).toBeLessThan(on - 2000);
+  await tap(page, 'T-5');
+  await expect(page.locator('#info')).toContainText(/Original lots\d/);
+  // with the new buildings hidden the lots are bare, and there is nothing to tap
+  await lots.check();
+  const p = await page.evaluate(() => window.__merrick.roof(window.__merrick.P.findIndex((b) => b.name === 'T-5')));
+  await page.getByLabel('New buildings').uncheck();
+  await expect(page.locator('#info')).toBeHidden();
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#info')).toBeHidden();
+  // the lots are drawn on the design's straight streets, so the other views don't offer them
+  await hub(page);
+  await expect(page.getByLabel('Original lots')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__merrick.B.length)).toBe(36);
+  await tap2(page);
 });
 
 test('turns parking into a building', async ({ page }) => {

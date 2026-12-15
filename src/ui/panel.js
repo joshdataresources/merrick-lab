@@ -1,7 +1,7 @@
 import { app } from '../app.js';
 import { change, changed, onChange, undo } from '../changes.js';
 import { PTS_GLASS } from '../scene/materials.js';
-import { buildDowntownScene } from '../scene/downtown.js';
+import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
 import { DEFAULTS, fresh, LIMITS } from '../state.js';
 import { info, select } from './info.js';
 
@@ -16,13 +16,15 @@ const RULES = [
   ['shortest', 'Shortest new building, % of its cap'],
 ];
 const SHOW = [
+  ['built', 'New buildings'],
   ['trees', 'Trees'],
+  ['lots', 'Original lots'],
   ['names', 'Street names'],
 ];
 const VIEWS = [
   ['now', 'Today', 'Downtown Merrick as it is now.'],
   ['hub', 'Hub massing', "Hub massing on today's building lots."],
-  ['design', 'Design', 'The proposed downtown, from the Blender model. Its main streets are straighter than the real ones.'],
+  ['design', 'Design', 'The proposed downtown as simple boxes, from the Blender model. Its main streets are straighter than the real ones.'],
 ];
 const rule = ([k, label]) =>
   `<label class="row"><span>${label}</span><input type="number" inputmode="decimal" data-k="${k}" min="${LIMITS[k].min}" max="${LIMITS[k].max}" step="${LIMITS[k].step}" value="${app.S[k]}" /></label>`;
@@ -52,7 +54,7 @@ export function draw() {
     <p class="note" id="sum"></p>
     ${S.view === 'hub' ? rules() : S.view === 'design' ? tools() : ''}
     <h2>Show</h2>
-    ${SHOW.map(([k, l]) => `<label class="row"><span>${l}</span><input type="checkbox" data-show="${k}" ${S[k] ? 'checked' : ''} /></label>`).join('')}`;
+    ${SHOW.filter(([k]) => S.view === 'design' || (k !== 'lots' && k !== 'built')).map(([k, l]) => `<label class="row"><span>${l}</span><input type="checkbox" data-show="${k}" ${S[k] ? 'checked' : ''} /></label>`).join('')}`;
   readouts();
 }
 
@@ -85,11 +87,13 @@ function readouts() {
     (design && changed() ? key('g1', 'Changed') : '') +
     (design ? key('deck', 'Parking') : '') +
     key('now', S.view === 'now' ? 'Other buildings' : 'Stays as it is') +
-    key('roof', 'Houses');
+    key('roof', 'Houses') +
+    (design && S.lots ? '<span><i class="line" style="background:var(--lot)"></i>Original lots</span>' : '');
 }
 
 export function apply() {
   buildDowntownScene();
+  show();
   readouts();
   info();
 }
@@ -99,6 +103,8 @@ export function show() {
   app.context.visible = !design;
   app.designG.visible = design;
   app.treeG.visible = app.designTrees.visible = app.S.trees;
+  app.lotG.visible = app.S.lots;
+  app.town.visible = !design || app.S.built;
 }
 
 export function init() {
@@ -117,7 +123,13 @@ export function init() {
     const { k, show: s } = e.target.dataset;
     if (s) {
       app.S[s] = e.target.checked;
+      // hidden buildings can't be picked
+      if (s === 'built') {
+        select(null);
+        buildDowntownScene();
+      }
       show();
+      drawSelection();
       readouts();
       app.shadows();
     }
@@ -136,8 +148,8 @@ export function init() {
       // the design has its own buildings, so a selection doesn't carry over to it or back
       if ((view === 'design') !== (app.S.view === 'design')) select(null);
       app.S.view = view;
-      show();
       buildDowntownScene();
+      show();
       draw();
       info();
       el.querySelector(`[data-view="${view}"]`).focus();

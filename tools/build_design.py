@@ -33,6 +33,11 @@ STRIP = [(-1258, 1243.5), (-30, 1243.5)]
 JOIN = 25             # ft. A real street this close to one of the design's roads is that road, or runs into it
 PAINT_EXTRA = 0.35    # ft added around painted lines so they show from above
 RAMP = 36             # ft. Openings in a deck up to this wide are for its ramp, and close when the deck is converted
+# Buildings are drawn as simple boxes. The detail belongs in a dynamic massing tool
+JOG = 3               # ft. Window bays, piers and steps in a wall up to twice this deep are drawn straight
+CUT = 50              # ft. A corner cut off at an angle, up to this long, is squared
+SMALL = 6000          # sq ft. A building this small has full floors all the way up, with no partial top floors
+ON_LOT = 0.2          # share of a lot, or of a building, that counts as standing on it
 ALLEY = 15            # ft. Lots this close or closer can be combined. Their buildings fill the gap
 SIDE_BY_SIDE = 10     # ft. Two lots must face each other for at least this long to be combined
 # -------------------------------------------------------------------------------------------------
@@ -191,6 +196,88 @@ for p in [p for p in parts if p["z0"] >= 3]:
     q["foot"] = q["foot"].union(p["foot"])
     q["z1"] = max(q["z1"], p["z1"])
 
+def whole_floors(cs):
+    """A thin layer right on a floor with the same outline is the top of that floor, not a floor of its own."""
+    out = []
+    for z0, z1, q in sorted(cs, key=lambda c: (c[0], c[1])):
+        under = next((c for c in out if abs(c[1] - z0) < 0.3 and c[2].symmetric_difference(q).area < 0.01 * q.area), None)
+        if z1 - z0 < REAL_FLOOR and under:
+            under[1] = z1
+        else:
+            out.append([z0, z1, q])
+    return out
+
+
+# --- simple boxes: straight walls, square corners, whole floors ---
+def square(g):
+    """Corners that are cut off at an angle, squared. Streets in the design run straight, so walls do too."""
+    out = []
+    for q in polys(g):
+        c = list(q.exterior.coords)[:-1]
+        i = 0
+        while len(c) > 4 and i < len(c):
+            a, b, d, e = (c[(i + k) % len(c)] for k in range(4))
+            u, v, w = (b[0] - a[0], b[1] - a[1]), (d[0] - b[0], d[1] - b[1]), (e[0] - d[0], e[1] - d[1])
+            off = lambda s: min(abs(s[0]), abs(s[1])) / (math.hypot(*s) or 1)  # 0 along a street, 0.71 halfway between
+            cross = u[0] * w[1] - u[1] * w[0]
+            if math.hypot(*v) <= CUT and off(v) > 0.17 and off(u) < 0.17 and off(w) < 0.17 and abs(cross) > 0.9 * math.hypot(*u) * math.hypot(*w):
+                k = ((d[0] - a[0]) * w[1] - (d[1] - a[1]) * w[0]) / cross
+                c[(i + 1) % len(c)] = (a[0] + u[0] * k, a[1] + u[1] * k)
+                del c[(i + 2) % len(c)]
+                i = 0
+            else:
+                i += 1
+        out.append(Polygon(c).buffer(0))
+    return unary_union(out)
+
+
+def plain(g):
+    m = dict(join_style=2, mitre_limit=20)
+    g = unary_union([Polygon(q.exterior) if Polygon(q.exterior).area - q.area < 0.02 * q.area else q for q in polys(g)])
+    g = g.buffer(JOG, **m).buffer(-2 * JOG, **m).buffer(JOG, **m)
+    if g.area < SMALL and g.convex_hull.area < 1.15 * g.area:
+        g = g.convex_hull.simplify(2)
+    return square(g.simplify(1.5))
+
+
+before = {id(p): p["foot"] for p in low}
+for p in low:
+    others = unary_union([f for k, f in before.items() if k != id(p)])
+    # squared corners never run into the building next door
+    tidy = lambda g: plain(plain(g).difference(others.difference(before[id(p)]).buffer(-0.5, join_style=2)))
+    # each height once, and exactly as drawn
+    tops = [max(c[1] for c in p["cells"] if round(c[1], 1) == z) for z in sorted({round(c[1], 1) for c in p["cells"]})]
+    if p["deck"]:
+        # a deck is its outline on every level, with the car ramp's slot closed
+        whole = unary_union([q for q in polys(closed(p["foot"], RAMP / 2).difference(others)) if q.area > SLIVER]).simplify(1)
+        p["cells"] = [[z0, z1, whole] for z0, z1 in zip([p["z0"], *tops], tops)]
+    elif p["foot"].area < SMALL:
+        # the floors under the highest point, each on the whole footprint
+        z, floors = p["z1"], []
+        while z > p["z0"] + 0.5:
+            under = [c[0] for c in p["cells"] if abs(c[1] - z) < 0.3 and c[0] < z - 0.5]
+            low_z = max([u for u in under if z - u >= REAL_FLOOR] or under)
+            floors.insert(0, [low_z, z])
+            z = low_z
+        p["cells"] = [[z0, z1, tidy(p["foot"])] for z0, z1 in floors]
+    else:
+        # bigger buildings keep their steps in height, without roof steps lower than a floor
+        cs = whole_floors([c for c in p["cells"] if c[2].area > SLIVER])
+        by = []
+        for z0, z1, q in cs:
+            if z1 - z0 >= REAL_FLOOR:
+                same = next((b for b in by if abs(b[0][0] - z0) < 0.1 and abs(b[0][1] - z1) < 0.1), None)
+                same[1].append(q) if same else by.append(((z0, z1), [q]))
+        p["cells"] = [[z0, z1, tidy(unary_union(q).buffer(0.3, join_style=2).buffer(-0.3, join_style=2))] for (z0, z1), q in by]
+    p["foot"] = unary_union([c[2] for c in p["cells"]])
+# where the model runs one building into another, the bigger one gives way
+for p, q in combinations(sorted(low, key=lambda p: -p["foot"].area), 2):
+    if p["foot"].intersection(q["foot"]).area > 15:
+        p["cells"] = [[z0, z1, plain(c.difference(q["foot"]))] for z0, z1, c in p["cells"]]
+        p["foot"] = unary_union([c[2] for c in p["cells"]])
+print("boxes: corners in all outlines", sum(len(q.exterior.coords) - 1 for p in low for q in polys(before[id(p)])), "->", sum(len(q.exterior.coords) - 1 for p in low for q in polys(p["foot"])))
+print("boxes: ground covered", round(sum(f.area for f in before.values())), "->", round(sum(p["foot"].area for p in low)), "sq ft")
+
 NAMES = [("T-5", "T-5"), ("Commerial", "Commercial"), ("Corner Orange", "Corner building"), ("Residential row", "Residential row"), ("Unit_", "Residential row"), ("Homes along", "Homes along the deck"), ("Parking 1", "Long garage"), ("Parking 2", "Parking deck with homes"), ("Two-level", "Two-level parking deck")]  # fmt: skip
 
 
@@ -204,18 +291,6 @@ def title(p):
     if m:
         return f"{m[1]}, lot {int(m[2])}"
     return next((n for k, n in NAMES if k in p["name"]), "Building")
-
-
-def whole_floors(cs):
-    """A thin layer right on a floor with the same outline is the top of that floor, not a floor of its own."""
-    out = []
-    for z0, z1, q in sorted(cs, key=lambda c: (c[0], c[1])):
-        under = next((c for c in out if abs(c[1] - z0) < 0.3 and c[2].symmetric_difference(q).area < 0.01 * q.area), None)
-        if z1 - z0 < REAL_FLOOR and under:
-            under[1] = z1
-        else:
-            out.append([z0, z1, q])
-    return out
 
 
 out, feet, check = [], [], Counter()
@@ -255,9 +330,7 @@ for p in low:
         if stalls:
             rec["stalls"] = sum(stalls)
             rec["fl"] = 2  # a covered level and an open one on its roof
-        # what a converted deck fills: its outline, with the car ramp's slot closed
-        others = unary_union([q["foot"] for q in low if q is not p])
-        rec["foot"] = rings(closed(unary_union([c[2] for c in cs]), RAMP / 2).difference(others), SLIVER, 1)
+        rec["foot"] = rings(p["foot"])
     out.append((rec, unary_union([c[2] for c in cs])))
 out.sort(key=lambda r: (r[0].get("deck", 0), r[0]["min"], r[0]["n"]))
 feet = [f for _, f in out]
@@ -270,6 +343,18 @@ for l in D["parking"]:
     c = place(f.centroid.coords[0])
     out.append({"n": l["name"], "lot": 1, "min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "h": 0, "fl": 0, "s": [], "foot": rings(f)})
     feet.append(f)
+
+# --- the original lots, traced from the user's regulating plan by trace_lots.py ---
+ground = box(*D["base"])
+lots = [(l["zone"], Polygon(l["p"])) for l in json.loads((ROOT / "data/merrick-lots.json").read_text())]
+# the plan runs a little past the north edge of the model, so the lots there end at the edge
+lots = [(z, max(polys(g.intersection(ground)), key=lambda q: q.area)) for z, g in lots if g.intersection(ground).area > 300]
+for rec, f in zip(out, feet):
+    # a building stands on a lot when it covers a fair part of it, or when a fair part of the building is there
+    share = [(f.intersection(g).area, k) for k, (_, g) in enumerate(lots) if f.intersects(g)]
+    rec["on"] = [k for a, k in share if a > ON_LOT * min(f.area, lots[k][1].area)] or [k for a, k in sorted(share)[-1:]]
+print("original lots", len(lots), "| off the plan:", [r["n"] for r in out if not r["on"]], "| lots under each:", dict(Counter(len(r["on"]) for r in out)))
+
 links = []
 for i, j in combinations(range(len(out)), 2):
     gap = feet[i].distance(feet[j])
@@ -336,6 +421,8 @@ print(f"neighborhood streets: {round(sum(l.length for l in streets))} ft in {len
 print("houses touching a street:", sum(1 for h in home if h.intersection(street).area > 20), "of", len(home), "| deepest overlap sq ft", round(max(h.intersection(street).area for h in home)))
 # the model's yard trees were placed without these streets, so the ones standing in a street are left out
 trees = [x for x in D["trees"] if not street.contains(Point(x[0], x[1]))]
+print("trees left out under squared corners:", sum(1 for x in trees if x[2] < 3 and built.buffer(-2).contains(Point(x[0], x[1]))))
+trees = [x for x in trees if x[2] >= 3 or not built.buffer(-2).contains(Point(x[0], x[1]))]
 print("trees left out of the new streets:", len(D["trees"]) - len(trees))
 paint = {k: unary_union([solid(pairs(f)).buffer(PAINT_EXTRA, join_style=2) for f in fs]) for k, fs in D["paint"].items()}
 
@@ -345,6 +432,7 @@ data = {
     "base": [t(c) for c in base],
     "buildings": out,
     "links": links,
+    "lots": [{"z": z, "p": [t(c) for q in g.exterior.coords[:-1] for c in q]} for z, g in lots],
     "houses": [c for h in houses for c in h],
     "land": {k: rings(g, 40, 0.5) for k, g in land.items()},
     "paint": {k: rings(g, 1, 0.25) for k, g in paint.items()},

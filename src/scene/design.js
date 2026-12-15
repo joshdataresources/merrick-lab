@@ -9,6 +9,7 @@ import { C, floorTex } from './materials.js';
 import { scene } from './renderer.js';
 
 const lambert = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
+const LOT_Y = 1.7; // just above the paving
 const inScene = (poly) => poly.map((r) => r.map(ground));
 
 /** A group in the design's axes, placed on the real map. */
@@ -32,7 +33,7 @@ function plant() {
   const D = app.design,
     all = [];
   for (let i = 0; i < D.trees.length; i += 5) all.push([D.trees[i], D.trees[i + 1], D.trees[i + 2], D.trees[i + 3] / 10, D.trees[i + 4] / 10]);
-  const t = treesLeft(all, app.P),
+  const t = treesLeft(all, app.P, !app.S.built),
     old = app.designTrees;
   if (old && old.parent === app.designG && old.userData.n === t.length) return;
   if (old) {
@@ -100,6 +101,21 @@ export function buildDesignContext() {
   for (const [k, color] of [['rail', 'rail3d'], ['stay', 'now'], ['grass', 'grass'], ['paving', 'paving']])
     G.add(mesh(solid[k], lambert(C[color], { side: THREE.DoubleSide }), { cast: true }));
 
+  // the original lots, darker where the regulating plan changes the zoning
+  const near = [],
+    far = [];
+  for (const l of D.lots) {
+    const p = pairs(l.p).map(ground);
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length];
+      (l.z === 'T2' ? far : near).push(a[0], LOT_Y, a[1], b[0], LOT_Y, b[1]);
+    });
+  }
+  app.lotG = new THREE.Group();
+  app.lotG.add(lines(far, C.lot, 0.35), lines(near, C.lot, 0.9));
+  app.lotG.visible = app.S.lots;
+  G.add(app.lotG);
+
   plant();
 }
 
@@ -126,12 +142,24 @@ export function buildDesignScene(G) {
   G.add(T);
 }
 
-/** The outline of a building or a parking lot. */
-export function designOutline(b, color = C.meas, px = 2) {
+/** The outline of a building or a parking lot, and of the original lots it stands on. */
+export function designOutline(b, { color = C.meas, px = 2, lots = false } = {}) {
   const E = [],
     T = placed();
   if (b.lot) for (const p of b.foot) pushPrism(acc(), inScene(p), 0.9, 2, { E });
   for (const l of b.layers) for (const p of l.polys) pushPrism(acc(), inScene(p), l.y0, l.y1, { E, roof: l.roof });
   T.add(fatLines(E, color, px));
+  if (lots && app.S.lots) {
+    const L = [];
+    for (const k of b.on) {
+      const p = pairs(app.design.lots[k].p).map(ground);
+      p.forEach((a, i) => L.push(a[0], LOT_Y + 0.4, a[1], p[(i + 1) % p.length][0], LOT_Y + 0.4, p[(i + 1) % p.length][1]));
+    }
+    if (L.length) {
+      const under = fatLines(L, C.com, px);
+      under.material.depthTest = false; // seen through the building that stands on them
+      T.add(under);
+    }
+  }
   return T;
 }

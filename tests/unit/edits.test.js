@@ -97,9 +97,9 @@ describe('converting parking', () => {
 
   it('fills the slot where the car ramp was', () => {
     const b = plan[id('Two-level parking deck')];
-    // the model leaves a slot 29 ft wide and 192 ft long in the deck
-    expect(polyArea(b.foot[0]) - areaAt(b, 5)).toBeGreaterThan(29 * 192 - 60);
-    expect(polyArea(b.foot[0]) - areaAt(b, 5)).toBeLessThan(29 * 192 + 60);
+    // the model leaves a slot 29 ft wide and 192 ft long in a deck of 119,703 sq ft
+    expect(polyArea(b.foot[0])).toBeGreaterThan(119_703 + 29 * 192 - 500);
+    expect(areaAt(b, 5)).toBeCloseTo(polyArea(b.foot[0]), 0);
   });
 
   it('starts a building on a surface lot with one ground floor, as tall as most in the design', () => {
@@ -127,6 +127,8 @@ describe('converting parking', () => {
     for (let k = 0; k < data.trees.length; k += 5) trees.push([data.trees[k], data.trees[k + 1]]);
     expect(treesLeft(trees, run())).toHaveLength(trees.length);
     expect(treesLeft(trees, run({ do: 'convert', id: id('Two-level parking deck') }))).toHaveLength(trees.length - 12);
+    // with the new buildings hidden, only the 12 on the deck's roof go. The raised park keeps its trees
+    expect(treesLeft(trees, run(), true)).toHaveLength(trees.length - 12);
   });
 });
 
@@ -150,6 +152,12 @@ describe('combining lots', () => {
       expect(l.flatMap((m) => m.polys), 'one shape').toHaveLength(1);
       expect(areaAt(c, y)).toBeCloseTo(areaAt(plan[a], 5) + areaAt(plan[b], 5), -2);
     }
+  });
+
+  it('stands on the original lots of both', () => {
+    const c = run({ do: 'combine', id: a, with: b })[a];
+    expect(new Set(c.on)).toEqual(new Set([...plan[a].on, ...plan[b].on]));
+    expect(c.on).toHaveLength(new Set(c.on).size);
   });
 
   it('keeps going: a combined building has both sets of neighbors and can take more floors', () => {

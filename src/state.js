@@ -12,7 +12,9 @@ export const DEFAULTS = {
   share: 20,
   shortest: 55,
   view: 'design',
+  built: true,
   trees: true,
+  lots: true,
   names: true,
 };
 

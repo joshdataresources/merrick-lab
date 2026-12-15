@@ -31,7 +31,8 @@ function designInfo(el, b) {
     ${parking ? row('Parking', spaces(b.stalls)) : ''}
     ${b.lost === undefined ? '' : row('Parking removed', spaces(b.lost))}
     ${row('Walk to the station', `${fmt(b.min)} min`)}
-    ${b.transect ? row('Transect zone', b.transect) : ''}</dl>
+    ${b.transect ? row('Transect zone', b.transect) : ''}
+    ${row('Original lots', b.on.length)}</dl>
     ${
       parking
         ? '<button class="btn" id="convert">Convert to a building</button>'
@@ -95,7 +96,7 @@ export function init() {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
     const r = c.getBoundingClientRect();
     ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 }, app.cam);
-    const hit = ray.intersectObjects(app.pick)[0];
+    const hit = app.town.visible && ray.intersectObjects(app.pick)[0];
     const id = hit ? hit.object.userData.own[hit.faceIndex] : null;
     if (!app.joining) select(id);
     else if (neighbors(app.P, app.design.links, app.sel).includes(id)) change({ do: 'combine', id: app.sel, with: id });

@@ -129,7 +129,7 @@ export function combine(a, b, strips, usual) {
       return { y0, y1, polys: join([...p, ...q, ...between]).filter((s) => polyArea(s) > SLIVER), roof: true };
     });
   const lost = [a, b].some((x) => x.lost === null || (isParking(x) && x.stalls === undefined)) ? null : (a.lost || 0) + (b.lost || 0) + (b.stalls || 0) || undefined;
-  return { ...a, name: nameOf(a, b), min: Math.min(a.min, b.min), ids: [...a.ids, ...b.ids], layers: roofs(layers), was: undefined, base: undefined, lost, combined: true, converted: a.converted || c.converted };
+  return { ...a, name: nameOf(a, b), min: Math.min(a.min, b.min), ids: [...a.ids, ...b.ids], on: [...new Set([...a.on, ...b.on])], layers: roofs(layers), was: undefined, base: undefined, lost, combined: true, converted: a.converted || c.converted };
 }
 
 const strips = (links, a, b) =>
@@ -184,8 +184,11 @@ const inside = (poly, [x, y]) =>
     return odd;
   }, false);
 
-/** The trees, without the ones that stood on parking that is now a building. Each tree starts with x and y in ft. */
-export function treesLeft(trees, P) {
-  const gone = P.filter((b) => b.foot && (b.converted || b.into !== undefined)).flatMap((b) => b.foot);
+/**
+ * The trees, without the ones that stood on parking that is now a building. Each tree starts with x and y in ft.
+ * hidden: the new buildings are not shown, so trees on a deck's roof go too.
+ */
+export function treesLeft(trees, P, hidden = false) {
+  const gone = P.filter((b) => b.foot && (b.converted || b.into !== undefined || (hidden && b.deck))).flatMap((b) => b.foot);
   return gone.length ? trees.filter((t) => !gone.some((p) => inside(p, t))) : trees;
 }

@@ -17,6 +17,7 @@
   --bike: light-dark(#8fd6cf, #1f5f5a);
   --paint-white: light-dark(#ffffff, #a8adb3);
   --paint-yellow: light-dark(#f5c542, #a8842a);
+  --lot: light-dark(#1e293b, #e2e8f0);
 }
 .glass {
   background: var(--surface);
@@ -287,6 +288,12 @@ input:focus-visible {
   border: 1px solid light-dark(rgba(15, 23, 42, 0.2), rgba(255, 255, 255, 0.2));
   border-radius: 4px;
   vertical-align: -2px;
+}
+.legend i.line {
+  height: 2px;
+  border: 0;
+  border-radius: 0;
+  vertical-align: 3px;
 }
 #names {
   position: absolute;
