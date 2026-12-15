@@ -1,6 +1,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { ringArea } from '../layout/clip.js';
+import { C } from './materials.js';
 
 /** Triangles being collected for one mesh. own: which lot each triangle belongs to, for tapping. */
 export const acc = () => ({ p: [], n: [], uv: [], ix: [], own: [] });
@@ -28,8 +29,11 @@ export function pushFlat(A, poly, y, id) {
   }
 }
 
-/** A polygon raised from y0 to y1. fh is the floor height for the floor lines. E collects its edges. */
-export function pushPrism(A, poly, y0, y1, { fh, id = -1, E } = {}) {
+/**
+ * A polygon raised from y0 to y1. fh is the floor height for the floor lines. E collects its edges.
+ * roof: false leaves the top open, for a floor with another floor on it.
+ */
+export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true } = {}) {
   const t = fh ? (y1 - y0) / fh : 0.5;
   poly.forEach((ring, h) => {
     // outer ring one way round, holes the other, so every wall faces out
@@ -49,10 +53,11 @@ export function pushPrism(A, poly, y0, y1, { fh, id = -1, E } = {}) {
         ];
       A.ix.push(v[0], v[2], v[1], v[0], v[3], v[2]);
       A.own.push(id, id);
-      if (E) E.push(a[0], y1, a[1], b[0], y1, b[1], a[0], y0, a[1], a[0], y1, a[1]);
+      if (E) E.push(a[0], y0, a[1], a[0], y1, a[1]);
+      if (E && roof) E.push(a[0], y1, a[1], b[0], y1, b[1]);
     });
   });
-  pushFlat(A, poly, y1, id);
+  if (roof) pushFlat(A, poly, y1, id);
 }
 
 /** A flat face anywhere in space, as drawn in the model: [x, y, z] corners, z up. */
@@ -115,6 +120,30 @@ export function fatLines(arr, color, px) {
   const o = new THREE.LineSegments2(g, m);
   o.renderOrder = 7;
   return o;
+}
+
+/** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
+export function treeGroup(list) {
+  const n = list.length,
+    lambert = (color) => new THREE.MeshLambertMaterial({ color }),
+    crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), lambert(C.crown), n),
+    trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lambert(C.trunk), n),
+    o = new THREE.Object3D();
+  list.forEach(([x, y, z, r, t], i) => {
+    // in the Rhino model a crown fills 0.38 to 1.02 of the height and 0.975 of the width
+    o.position.set(x, z + t * 0.7, -y);
+    o.scale.set(r * 0.975, t * 0.32, r * 0.975);
+    o.updateMatrix();
+    crowns.setMatrixAt(i, o.matrix);
+    o.position.set(x, z + t * 0.26, -y);
+    o.scale.set(r * 0.1, t * 0.52, r * 0.1);
+    o.updateMatrix();
+    trunks.setMatrixAt(i, o.matrix);
+  });
+  crowns.castShadow = crowns.receiveShadow = true;
+  const g = new THREE.Group();
+  g.add(crowns, trunks);
+  return g;
 }
 
 export function clearGroup(g) {

@@ -1,10 +1,11 @@
-// The part that changes: today's downtown buildings, or hub massing on their lots.
+// The part that changes: today's downtown buildings, hub massing on their lots, or the proposed design.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { buildDowntown, toMap } from '../layout/lots.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushPrism } from './geometry.js';
 import { C, floorTex, PTS_GLASS } from './materials.js';
+import { buildDesignScene, designOutline } from './design.js';
 import { renderer, scene } from './renderer.js';
 
 const inScene = (lot, poly) => poly.map((r) => r.map((p) => ground(toMap(lot, p))));
@@ -19,7 +20,8 @@ export function buildDowntownScene() {
   scene.add(G);
   app.pick = [];
   const edges = [];
-  if (app.S.view === 'now') {
+  if (app.S.view === 'design') buildDesignScene(G);
+  else if (app.S.view === 'now') {
     const A = acc();
     for (const o of app.data.others)
       if (o.lot >= 0)
@@ -42,7 +44,7 @@ export function buildDowntownScene() {
       app.pick.push(mesh(by[k], new THREE.MeshLambertMaterial({ color: C[k], map: floorTex, ...glass }), { cast: k !== 'pts', receive: k !== 'pts' }));
     }
   }
-  G.add(...app.pick, lines(edges, C.edge, 0.45));
+  if (app.S.view !== 'design') G.add(...app.pick, lines(edges, C.edge, 0.45));
   drawSelection();
   renderer.shadowMap.needsUpdate = true;
 }
@@ -54,6 +56,11 @@ export function drawSelection() {
     app.selG = null;
   }
   if (app.sel == null) return;
+  if (app.S.view === 'design') {
+    app.selG = designOutline(app.P[app.sel]);
+    scene.add(app.selG);
+    return;
+  }
   const b = app.B[app.sel],
     E = [],
     A = acc();

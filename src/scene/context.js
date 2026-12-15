@@ -2,7 +2,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
-import { acc, clearGroup, ground, lines, mesh, pushFace, pushFlat, pushPrism, pushRibbon } from './geometry.js';
+import { acc, clearGroup, ground, lines, mesh, pushFace, pushFlat, pushPrism, pushRibbon, treeGroup } from './geometry.js';
 import { C } from './materials.js';
 import { scene } from './renderer.js';
 
@@ -79,27 +79,9 @@ export function buildContext() {
   G.add(mesh(st, lambert(C.rail3d, { side: THREE.DoubleSide }), { cast: true }));
 
   // trees, placed and sized as in the model
-  const n = D.trees.length / 4,
-    crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), lambert(C.crown), n),
-    trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lambert(C.trunk), n),
-    o = new THREE.Object3D();
-  for (let i = 0; i < n; i++) {
-    const [x, y, s, h] = D.trees.slice(i * 4, i * 4 + 4),
-      r = s / 10,
-      t = h / 10;
-    // in the model a crown fills 0.38 to 1.02 of the height and 0.975 of the width
-    o.position.set(x, t * 0.7, -y);
-    o.scale.set(r * 0.975, t * 0.32, r * 0.975);
-    o.updateMatrix();
-    crowns.setMatrixAt(i, o.matrix);
-    o.position.set(x, t * 0.26, -y);
-    o.scale.set(r * 0.1, t * 0.52, r * 0.1);
-    o.updateMatrix();
-    trunks.setMatrixAt(i, o.matrix);
-  }
-  crowns.castShadow = crowns.receiveShadow = true;
-  app.treeG = new THREE.Group();
-  app.treeG.add(crowns, trunks);
+  const trees = [];
+  for (let i = 0; i < D.trees.length; i += 4) trees.push([D.trees[i], D.trees[i + 1], 0, D.trees[i + 2] / 10, D.trees[i + 3] / 10]);
+  app.treeG = treeGroup(trees);
   G.add(app.treeG);
 
   // the walk from the station along the streets

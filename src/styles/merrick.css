@@ -12,6 +12,10 @@
   --trunk: light-dark(#b09c8a, #3d332b);
   --now: light-dark(#7c8798, #5a6270);
   --rail3d: light-dark(#9aa3af, #62676e);
+  --over: #ea580c;
+  --deck: light-dark(#e3c48b, #8a7347);
+  --brick: light-dark(#dcb9a6, #5b4237);
+  --bike: light-dark(#8fd6cf, #1f5f5a);
   --w5: #f43f5e;
   --w10: #8b5cf6;
 }
@@ -80,7 +84,7 @@ input:focus-visible {
 }
 .seg {
   display: grid;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: auto;
   grid-auto-flow: column;
   gap: 2px;
   padding: 3px;

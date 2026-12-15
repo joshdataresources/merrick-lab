@@ -5,22 +5,18 @@ Lengths are whole tenths of a foot to keep the single file small. x runs east an
 model's own origin, Sunrise Hwy x Merrick Ave. Every number here is either read from the model or named
 as a choice below.
 """
-import heapq
 import json
 import math
-from collections import Counter, defaultdict
-from pathlib import Path
+from collections import Counter
 
 from shapely import affinity
 from shapely.geometry import LineString, MultiLineString, Point, Polygon
 from shapely.ops import linemerge, unary_union
 from shapely.strtree import STRtree
 
-ROOT = Path(__file__).resolve().parent.parent
-FT = 3.280839895013123
+from walking import FT, ROOT, dist, edges, graph, minutes, raw, ring_at, start, station, walk
 
 # --- choices, all in one place -------------------------------------------------------------------
-WALK_FT_PER_MIN = 264            # 3 mph, the walking speed in Hub Massing Lab
 MIN_LOT_SF = {1: 6000, 2: 4000}  # smallest lot area in Ring 1 and Ring 2, from Hub Massing Lab
 MERRICK_AVE_FT = 77              # building to building on Merrick Ave, measured in the model, picked by the user
 OTHER_STREET_FT = 60             # the rules never count a street as less than 60 ft. The model draws these at 41 to 43
@@ -30,7 +26,6 @@ STEP_FT, NARROW_FT = 8, 15       # steps in a building line smaller than this ar
 TOUCH = 1.5                      # meters. Buildings this close count as side by side
 # -------------------------------------------------------------------------------------------------
 
-raw = json.loads((ROOT / "data/merrick-rhino.json").read_text())
 poly = lambda loops: Polygon(loops[0], loops[1:]).buffer(0)
 t = lambda m: round(m * FT * 10)
 flat = lambda pts: [c for p in pts for c in (t(p[0]), t(p[1]))]
@@ -46,44 +41,6 @@ def rings(shape):
 
 
 # --- walking distance along the streets ---
-graph = defaultdict(list)
-node = lambda p: (round(p[0], 1), round(p[1], 1))
-edges = []
-for kind in ("Highway", "Secondary", "Local", "Service"):
-    for line in raw["cl" + kind]:
-        L = LineString(line)
-        stops = sorted({0, L.length, *(L.project(Point(p)) for p in line), *range(5, int(L.length), 5)})
-        pts = [L.interpolate(s).coords[0] for s in stops]
-        for a, b in zip(pts, pts[1:]):
-            na, nb = node(a), node(b)
-            if na != nb:
-                w = math.dist(a, b)
-                graph[na].append((nb, w))
-                graph[nb].append((na, w))
-                edges.append((na, nb, kind))
-
-station = next(m["p"] for m in raw["markers"] if "Station" in m["text"])
-start = min(graph, key=lambda n: math.dist(n, station))
-dist = {start: math.dist(start, station)}
-heap = [(dist[start], start)]
-while heap:
-    d, n = heapq.heappop(heap)
-    if d > dist[n]:
-        continue
-    for m, w in graph[n]:
-        if d + w < dist.get(m, 1e12):
-            dist[m] = d + w
-            heapq.heappush(heap, (d + w, m))
-reached = list(dist)
-tree = STRtree([Point(n) for n in reached])
-minutes = lambda meters: meters * FT / WALK_FT_PER_MIN
-
-
-def walk(p):
-    i = int(tree.nearest(p))
-    return minutes(dist[reached[i]] + p.distance(Point(reached[i])))
-
-
 def walk_lines(lo, hi):
     seg = [
         LineString([a, b])
@@ -225,7 +182,6 @@ def front_steps(shape, w):
     return [[round(c * 10) for c in r] for r in runs]
 
 
-ring_at = lambda m: 1 if m <= 5 else 2 if m <= 10 else 3
 join = lambda ids: unary_union([B[i].buffer(TOUCH / 2, join_style=2) for i in ids]).buffer(-TOUCH / 2, join_style=2)
 near = {i: [j for j in core if j != i and B[i].distance(B[j]) < TOUCH] for i in core}
 seen, lots, stay = set(), [], []

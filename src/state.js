@@ -12,7 +12,7 @@ export const DEFAULTS = {
   wall: [1, 1],
   share: 20,
   shortest: 55,
-  view: 'hub',
+  view: 'design',
   trees: true,
   rings: true,
   names: true,

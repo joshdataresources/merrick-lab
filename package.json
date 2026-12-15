@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "data": "python3 tools/build_data.py",
+    "data": "python3 tools/build_data.py && python3 tools/build_design.py",
     "test": "vitest run",
     "e2e": "playwright test",
     "check": "npm run build && vitest run && playwright test"

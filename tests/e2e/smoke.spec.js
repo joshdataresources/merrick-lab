@@ -13,14 +13,48 @@ const test = base.extend({
     expect(errors, 'console or page errors').toEqual([]);
   },
 });
+const hub = (page) => page.getByRole('button', { name: 'Hub massing' }).click();
 const tallest = (page) => page.evaluate(() => Math.max(...window.__merrick.B.map((b) => b.H)));
 
-test('loads the Merrick model with hub massing downtown', async ({ page }) => {
+test('opens on the design from the Blender model', async ({ page }) => {
   await expect(page.locator('#load')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sum')).toHaveText(
+    '97 buildings and 3 parking decks. The tallest is 128 ft, 11 floors. At these heights 41 buildings fit under the cap, 45 need points and 11 go above the limit.',
+  );
+  await expect(page.locator('#legend')).toContainText('Parking deck');
+  // the design's shapes are fixed, so rules that shape new buildings are not offered
+  await expect(page.getByLabel('Street wall, times the street width, Ring 1')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__merrick.info().triangles)).toBeGreaterThan(100_000);
+});
+
+test('raising the caps makes the whole design fit', async ({ page }) => {
+  await page.getByLabel('Height cap, ft, Ring 1').fill('130');
+  await page.getByLabel('Height cap, ft, Ring 2').fill('100');
+  await expect(page.locator('#sum')).toContainText('97 buildings fit under the cap, 0 need points and 0 go above the limit.');
+  // the same caps carry over to hub massing
+  await hub(page);
+  await expect(page.getByLabel('Height cap, ft, Ring 1')).toHaveValue('130');
+});
+
+test('tapping a building in the design shows how it does against the rules', async ({ page }) => {
+  const id = await page.evaluate(() => window.__merrick.P.findIndex((b) => b.name === 'Grocery building'));
+  const p = await page.evaluate((i) => window.__merrick.roof(i), id);
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#info')).toContainText('Grocery building');
+  await expect(page.locator('#info')).toContainText('96 ft, 7 floors');
+  await expect(page.locator('#info')).toContainText('31 ft above the limit');
+  // a selection in the design does not carry over to the other buildings
+  await hub(page);
+  await expect(page.locator('#info')).toBeHidden();
+});
+
+test('loads the Merrick model with hub massing downtown', async ({ page }) => {
+  await hub(page);
   await expect(page.locator('#sum')).toHaveText('57 buildings replaced on 32 lots. The tallest is 105 ft, 10 floors.');
   await expect(page.locator('.name.pin')).toHaveText('Merrick station');
   // houses, trees and streets are all in the scene
-  expect(await page.evaluate(() => window.__merrick.info().triangles)).toBeGreaterThan(500_000);
+  await expect.poll(() => page.evaluate(() => window.__merrick.info().triangles)).toBeGreaterThan(500_000);
 });
 
 test('switches between today and hub massing', async ({ page }) => {
@@ -32,6 +66,7 @@ test('switches between today and hub massing', async ({ page }) => {
 });
 
 test('the rules panel changes the massing, refuses bad numbers and resets', async ({ page }) => {
+  await hub(page);
   const reset = page.getByRole('button', { name: 'Reset rules' });
   await expect(reset).toBeDisabled();
   const cap = page.getByLabel('Height cap, ft, Ring 1');
@@ -52,6 +87,7 @@ test('the rules panel changes the massing, refuses bad numbers and resets', asyn
 });
 
 test('tapping a building shows its numbers', async ({ page }) => {
+  await hub(page);
   const p = await page.evaluate(() => window.__merrick.roof(0));
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('#info')).toContainText('10 floors, 105 ft');

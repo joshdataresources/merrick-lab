@@ -1,0 +1,274 @@
+"""Turns data/merrick-design.json (the raw export from the Blender working model, in feet) into
+src/data/design.json (what the app loads). Run it with: npm run data
+
+The design keeps its own axes, where the streets run straight, in tenths of a foot. "turn" places it on the
+real map: the best fit between its houses and the same houses in the Rhino model.
+"""
+import json
+import math
+import re
+from collections import Counter, defaultdict
+
+from shapely import affinity, set_precision
+from shapely.geometry import MultiPolygon, Point, Polygon, box
+from shapely.ops import unary_union
+from shapely.strtree import STRtree
+
+from walking import FT, ROOT, raw as rhino, ring_at, walk
+
+# --- choices, all in one place -------------------------------------------------------------------
+FIT_START = (math.radians(17), (-23, -328), (-54, 177))  # a first guess, then fitted: turn, design point, map point
+REAL_FLOOR = 7        # ft. A layer lower than this is a roof step or an attic, not a floor to count
+SLIVER = 25           # sq ft. Smaller leftovers between two floor outlines are dropped
+STACK_GAP = 3.5       # ft. A building this close above another stands on it
+MIN_HOUSE = 120       # sq ft. Smaller boxes are porches and sheds
+# -------------------------------------------------------------------------------------------------
+
+D = json.loads((ROOT / "data/merrick-design.json").read_text())
+t = lambda v: round(v * 10)
+pairs = lambda f: list(zip(f[::2], f[1::2]))
+polys = lambda g: [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and not p.is_empty]
+solid = lambda pts: Polygon(pts).buffer(0)
+
+
+def rings(g, least=SLIVER, smooth=0.15):
+    out = []
+    for p in polys(g):
+        p = p.simplify(smooth)
+        if p.area < least:
+            continue
+        out.append([[c for q in list(r.coords)[:-1] for c in (t(q[0]), t(q[1]))] for r in [p.exterior, *(i for i in p.interiors if Polygon(i).area > least)]])
+    return out
+
+
+# --- houses: boxes with a hip roof ---
+boxes = {}
+for f in D["walls"]:
+    if all(abs(p[2]) < 0.05 for p in f):
+        xs, ys = [p[0] for p in f], [p[1] for p in f]
+        boxes[(min(xs), min(ys), max(xs), max(ys))] = {"eave": 0, "roof": []}
+keys = list(boxes)
+tree = STRtree([box(*k) for k in keys])
+
+
+def house_at(f):
+    c = Point(sum(p[0] for p in f) / len(f), sum(p[1] for p in f) / len(f))
+    return boxes[keys[int(tree.nearest(c))]]
+
+
+for f in D["walls"]:
+    top = max(p[2] for p in f)
+    if top > 0.05:
+        h = house_at(f)
+        h["eave"] = max(h["eave"], top)
+for f in D["roofs"]:
+    house_at(f)["roof"] += [tuple(p) for p in f]
+houses = []
+for k, h in boxes.items():
+    if (k[2] - k[0]) * (k[3] - k[1]) < MIN_HOUSE or not h["roof"]:
+        continue
+    top, low = max(p[2] for p in h["roof"]), min(p[2] for p in h["roof"])
+    ridge = sorted({p for p in h["roof"] if p[2] > top - 0.2})
+    rim = [p for p in h["roof"] if p[2] < low + 0.2]
+    edge = (min(p[0] for p in rim), min(p[1] for p in rim), max(p[0] for p in rim), max(p[1] for p in rim))
+    houses.append([t(c) for c in (*k, h["eave"], *edge, low, *ridge[0][:2], *ridge[-1][:2], top)])
+
+# --- where the design sits on the real map: turn and shift only, no stretching ---
+real = [Polygon(b["p"][0]).centroid for b in rhino["buildings"] if b["z1"] - b["z0"] < 5.6]
+real = [Point(p.x * FT, p.y * FT) for p in real]
+rtree = STRtree(real)
+mine = [((k[0] + k[2]) / 2, (k[1] + k[3]) / 2) for k in boxes]
+a, (px, py), (qx, qy) = FIT_START
+tx = qx - (math.cos(a) * px - math.sin(a) * py)
+ty = qy - (math.sin(a) * px + math.cos(a) * py)
+place = lambda p: (math.cos(a) * p[0] - math.sin(a) * p[1] + tx, math.sin(a) * p[0] + math.cos(a) * p[1] + ty)
+for reach in (40, 30, 25, 20, 20, 20, 20, 20):
+    hits = []
+    for m in mine:
+        g = Point(place(m))
+        n = real[int(rtree.nearest(g))]
+        if g.distance(n) < reach:
+            hits.append((m, (n.x, n.y)))
+    mx, my = (sum(h[0][i] for h in hits) / len(hits) for i in (0, 1))
+    nx, ny = (sum(h[1][i] for h in hits) / len(hits) for i in (0, 1))
+    s = sum((p[0] - mx) * (q[1] - ny) - (p[1] - my) * (q[0] - nx) for p, q in hits)
+    c = sum((p[0] - mx) * (q[0] - nx) + (p[1] - my) * (q[1] - ny) for p, q in hits)
+    a = math.atan2(s, c)
+    tx, ty = nx - (math.cos(a) * mx - math.sin(a) * my), ny - (math.sin(a) * mx + math.cos(a) * my)
+gaps = sorted(Point(place(m)).distance(real[int(rtree.nearest(Point(place(m))))]) for m in mine)
+
+
+# --- floors: each floor plate rises to the next plate above it ---
+def cells(plates):
+    at = defaultdict(list)
+    for z, f in plates:
+        near = next((k for k in at if abs(k - z) < 0.25), z)
+        at[near].append(solid(pairs(f)))
+    level = sorted((z, unary_union(ps).buffer(0.05).buffer(-0.05)) for z, ps in at.items())
+    out = []
+    for i, (z, p) in enumerate(level):
+        left = p
+        for z2, q in level[i + 1 :]:
+            part = left.intersection(q)
+            if part.area > SLIVER:
+                out.append([z, z2, part])
+            left = left.difference(q)
+            if left.area < SLIVER:
+                break
+    return out
+
+
+groups = []
+for b in D["buildings"]:
+    name, pr = b["name"], b["props"]
+    deck = "parking" in name.lower() and not name.startswith("BASE")
+    if "Top unchanged ft" in pr:
+        # this base has a floor but no drawn top. The model gives the height instead
+        b["plates"] += [[float(pr["Top unchanged ft"]), f] for _, f in b["plates"]]
+    cs = cells(b["plates"])
+    if b.get("homes"):
+        levels = sorted({z for z, *_ in cs} | {max(c[1] for c in cs)})
+        homes = [box(h[0], h[1], h[3], h[4]) for h in b["homes"]]
+        cs = [[z0, z1, p.difference(unary_union(homes))] for z0, z1, p in cs]
+        for h in homes:
+            groups.append({"name": "Homes along the deck", "deck": False, "stories": len(levels) - 1, "cells": [[z0, z1, h] for z0, z1 in zip(levels, levels[1:])]})
+    if deck:
+        # the decks are drawn whole: ramp openings are left out
+        cs = [[z0, z1, MultiPolygon([Polygon(q.exterior) for q in polys(p)]) if "Two-level" not in name else p] for z0, z1, p in cs]
+        if b.get("homes"):
+            cs = [[z0, z1, p.difference(unary_union(homes))] for z0, z1, p in cs]
+    groups.append({"name": name, "deck": deck, "stories": pr.get("Stories at tallest tier"), "props": pr, "cells": cs})
+
+# the covered deck fills only the ground no building stands on
+standing = unary_union([p for g in groups if not g["deck"] for z0, z1, p in g["cells"] if z0 < 20])
+for g in groups:
+    if "Two-level" in g["name"]:
+        g["cells"] = [[z0, z1, p.difference(standing)] for z0, z1, p in g["cells"]]
+
+# --- buildings: the separate parts of each group, joined to whatever they stand on ---
+parts = []
+for g in groups:
+    whole = unary_union([c[2] for c in g["cells"]]).buffer(0.3)
+    for q in [whole] if g["deck"] else polys(whole):
+        cs = [[z0, z1, c.intersection(q)] for z0, z1, c in g["cells"] if c.intersection(q).area > SLIVER]
+        if cs:
+            parts.append({**g, "cells": cs, "foot": unary_union([c[2] for c in cs]), "z0": min(c[0] for c in cs), "z1": max(c[1] for c in cs)})
+low = [p for p in parts if p["z0"] < 3]
+for p in [p for p in parts if p["z0"] >= 3]:
+    under = [
+        (q["foot"].intersection(p["foot"]).area, q)
+        for q in low
+        if any(abs(c[1] - p["z0"]) < STACK_GAP and c[2].intersection(p["foot"]).area > 0.2 * p["foot"].area for c in q["cells"])
+    ]
+    if not under:
+        # a bay that hangs past the ground floor belongs to its own building
+        assert p["foot"].area < 200, ("nothing under", p["name"], p["z0"], p["foot"].area)
+        own = min((q for q in low if q["name"] == p["name"]), key=lambda q: q["foot"].distance(p["foot"]))
+        own["cells"] += p["cells"]
+        continue
+    q = max(under, key=lambda u: u[0])[1]
+    assert not q["deck"], ("stands on a deck", p["name"])
+    # the model leaves up to 1.4 ft between some roofs and the floor above. The upper floor is drawn down to the roof
+    roof = max(c[1] for c in q["cells"] if abs(c[1] - p["z0"]) < STACK_GAP)
+    q["cells"] += [[roof if c[0] == p["z0"] else c[0], c[1], c[2]] for c in p["cells"]]
+    q["above"] = p["name"]
+    q["props"] = {**p["props"], **q["props"]}
+    q["foot"] = q["foot"].union(p["foot"])
+    q["z1"] = max(q["z1"], p["z1"])
+
+NAMES = [("T-5", "T-5"), ("Commerial", "Commercial"), ("Corner Orange", "Corner building"), ("Residential row", "Residential row"), ("Unit_", "Residential row"), ("Homes along", "Homes along the deck"), ("Parking 1", "Long garage"), ("Parking 2", "Parking deck with homes"), ("Two-level", "Two-level parking deck")]  # fmt: skip
+
+
+def title(p):
+    use = p.get("props", {}).get("Ground-floor use", "")
+    if use.startswith("Grocery on the west facade of the eastern building") and p["foot"].centroid.x > 450:
+        return "Grocery building"
+    if "Apartment_Bars" in p.get("above", ""):
+        return "Apartments over shops"
+    m = re.match(r"BLD \| (Station West|Park West|Park Central|Park East|Boulevard|Library Row) \| Lot (\d+)", p["name"])
+    if m:
+        return f"{m[1]}, lot {int(m[2])}"
+    return next((n for k, n in NAMES if k in p["name"]), "Building")
+
+
+out, check = [], Counter()
+for p in low:
+    grade = p["z0"]
+    cs = [c for c in p["cells"] if c[2].area > SLIVER]
+    # floors at the tallest point: the layers stacked over one spot
+    best = 0
+    for c in (c for c in cs if c[1] > p["z1"] - 0.3):
+        spot = max(polys(c[2]), key=lambda q: q.area).representative_point()
+        best = max(best, sum(1 for z0, z1, q in cs if q.contains(spot) and z1 - z0 >= REAL_FLOOR))
+    if not p["deck"] and p["stories"] and "above" not in p:
+        check["same" if best == p["stories"] else f'{p["name"]}: counted {best}, model says {p["stories"]}'] += 1
+    c = place(p["foot"].centroid.coords[0])
+    m = walk(Point(c[0] / FT, c[1] / FT))
+    rec = {
+        "n": title(p),
+        "min": math.ceil(m * 10) / 10,  # rounded up, so a walk just over 5 minutes never reads as 5.0
+        "ring": ring_at(m),
+        "h": t(p["z1"] - grade),
+        "fl": best,
+        # each floor: bottom, top, outline, and 1 where its roof shows
+        "s": [
+            [
+                t(z0 - grade) if z0 > grade else 0,
+                t(z1 - grade),
+                rings(q),
+                int(q.difference(unary_union([c[2] for c in cs if abs(c[0] - z1) < 0.3]).buffer(0.2)).area > SLIVER),
+            ]
+            for z0, z1, q in sorted(cs, key=lambda c: c[0])
+        ],
+    }
+    if p.get("props", {}).get("Transect"):
+        rec["t"] = p["props"]["Transect"]
+    if p["deck"]:
+        rec["deck"] = 1
+        stalls = [int(p["props"][k]) for k in ("P1 conceptual stalls", "P2 conceptual stalls") if k in p["props"]]
+        if stalls:
+            rec["stalls"] = sum(stalls)
+            rec["fl"] = 2  # a covered level and an open one on its roof
+    out.append(rec)
+out.sort(key=lambda r: (r.get("deck", 0), r["min"], r["n"]))
+
+# --- the ground, painted from the lowest surface up so each spot keeps what is on top ---
+order = ["grass", "road", "paving", "brick", "bike"]
+by_z = defaultdict(lambda: defaultdict(list))
+for k, fs in D["land"].items():
+    for z, f in fs:
+        p = solid(pairs(f))
+        if p.area > 0.5:
+            by_z[round(z, 1)][k].append(p)
+land = {k: Polygon() for k in order}
+for z in sorted(by_z):
+    for k in order:
+        if by_z[z][k]:
+            new = set_precision(unary_union(by_z[z][k]), 0.1)
+            for o in order:
+                land[o] = land[o].union(new) if o == k else land[o].difference(new)
+base = D["base"]
+frame = box(*base)
+# the base itself is lawn
+del land["grass"]
+land = {k: g.intersection(frame).buffer(0.3).buffer(-0.6).buffer(0.3) for k, g in land.items()}
+
+flat3 = lambda f: [t(c) for c in f]
+data = {
+    "turn": {"a": round(a, 5), "x": round(tx, 1), "y": round(ty, 1)},
+    "base": [t(c) for c in base],
+    "buildings": out,
+    "houses": [c for h in houses for c in h],
+    "land": {k: rings(g, 40, 0.5) for k, g in land.items()},
+    "solids": {k: [[m, flat3(f)] for m, f in v] for k, v in D["solids"].items()},
+    "trees": [c for x, y, z, s, h in D["trees"] for c in (round(x), round(y), round(z), t(s), t(h))],
+}
+(ROOT / "src/data/design.json").write_text(json.dumps(data, separators=(",", ":")))
+
+print(f"fit: turned {math.degrees(a):.2f} degrees, {sum(g < 15 for g in gaps)} of {len(gaps)} houses within 15 ft, middle gap {gaps[len(gaps) // 2]:.1f} ft")
+print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(D["trees"]), "| buildings", sum(1 for r in out if not r.get("deck")), "| decks", sum(1 for r in out if r.get("deck")))
+print("floor counts against the model:", dict(check))
+print("rings", dict(Counter((r["ring"], "deck" if r.get("deck") else "building") for r in out)))
+print("sizes KB", {k: round(len(json.dumps(v, separators=(",", ":"))) / 1024) for k, v in data.items()})
+for r in out:
+    print(f'  {r["n"]:28} ring {r["ring"]} {r["min"]:5} min  {r["h"] / 10:6} ft  {r["fl"]} floors', "deck" if r.get("deck") else "", r.get("stalls", ""))
