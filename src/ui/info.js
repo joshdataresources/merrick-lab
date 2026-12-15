@@ -2,7 +2,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { change } from '../changes.js';
-import { neighbors } from '../layout/edits.js';
+import { neighbors, parkingArea } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
 import { drawSelection } from '../scene/downtown.js';
 import { renderer } from '../scene/renderer.js';
@@ -12,36 +12,47 @@ const floors = (n) => `${n} ${n === 1 ? 'floor' : 'floors'}`;
 
 const row = (t, d) => `<dt>${t}</dt><dd>${d}</dd>`;
 
-const size = (b) => b.foot.reduce((a, p) => a + polyArea(p), 0);
+const size = (b) => `${fmt(b.foot.reduce((a, p) => a + polyArea(p), 0))} sq ft`;
 const spaces = (n) => (n == null ? 'not counted in the model' : `${fmt(n)} spaces`);
+const buildings = (n) => (n ? `${n} ${n === 1 ? 'building' : 'buildings'}` : 'Nothing');
+const levels = (n) => `${n} ${n === 1 ? 'level' : 'levels'}`;
+const tallness = (b) => (b.lot ? 'Surface parking' : `${fmt(b.H)} ft`);
+const button = (id, label) => `<button class="btn" id="${id}">${label}</button>`;
 
-function designInfo(el, b) {
+/** An original lot with no new building: what is there, and what can go on it. */
+const openInfo = (b) => `<dl>
+    ${row('Size', size(b))}
+    ${row('On it now', buildings(b.houses.length))}
+    ${row('Walk to the station', `${fmt(b.min)} min`)}
+    ${row('Zone in the plan', b.transect)}</dl>
+    <div class="btns">${button('putB', 'Add a building')}${button('putP', 'Add parking')}</div>`;
+
+function builtInfo(b) {
   const was = app.plan[b.id],
     parking = b.deck || b.lot,
-    near = neighbors(app.P, app.design.links, b.id),
-    held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
-  el.innerHTML = `<div class="ihead"><h2>${b.name}</h2><button id="infoX" aria-label="Close">×</button></div>
-    ${
-      parking
-        ? ''
-        : `<div class="row"><span>Floors</span><span class="step"><button id="less" aria-label="Remove a floor" ${b.floors < 2 ? 'disabled' : ''}>−</button><output id="floors">${b.floors}</output><button id="more" aria-label="Add a floor">+</button></span></div>`
-    }<dl>
-    ${b.lot ? row('Size', `${fmt(size(b))} sq ft`) : row('Height', `${fmt(b.H)} ft${b.deck ? `, ${b.floors} levels` : ''}`)}
-    ${b.changed && !b.converted && !b.combined ? row('As drawn', `${fmt(was.H)} ft, ${floors(was.floors)}`) : ''}
-    ${parking ? row('Parking', spaces(b.stalls)) : ''}
+    unit = parking ? 'level' : 'floor',
+    many = parking ? levels : floors,
+    own = b.ids.every((i) => app.plan[i].open);
+  return `<div class="row"><span>${parking ? 'Levels' : 'Floors'}</span><span class="step"><button id="less" aria-label="Remove a ${unit}" ${b.lot || (!parking && b.floors < 2) ? 'disabled' : ''}>−</button><output id="floors">${b.floors}</output><button id="more" aria-label="Add a ${unit}">+</button></span></div><dl>
+    ${row('Height', tallness(b))}
+    ${b.changed && !b.converted && !b.combined && !b.made ? row('As drawn', was.lot ? tallness(was) : `${fmt(was.H)} ft, ${many(was.floors)}`) : ''}
+    ${parking ? row('Parking area', `${fmt(parkingArea(b))} sq ft`) : ''}
+    ${b.stalls ? row('Parking', spaces(b.stalls)) : ''}
     ${b.lost === undefined ? '' : row('Parking removed', spaces(b.lost))}
+    ${b.houses && b.houses.length ? row('Buildings removed', b.houses.length) : ''}
     ${row('Walk to the station', `${fmt(b.min)} min`)}
-    ${b.transect ? row('Transect zone', b.transect) : ''}
+    ${b.transect ? row(was.open ? 'Zone in the plan' : 'Transect zone', b.transect) : ''}
     ${row('Original lots', b.on.length)}</dl>
     ${
-      parking
-        ? '<button class="btn" id="convert">Convert to a building</button>'
-        : app.joining
-          ? `<p class="note">Tap a building or parking outlined in orange. The new building gets ${floors(b.floors)}.</p><button class="btn" id="join">Cancel</button>`
-          : near.length
-            ? '<button class="btn" id="join">Combine with a neighbor</button>'
-            : ''
+      app.joining
+        ? `<p class="note">Tap a neighbor outlined in orange. ${b.lot ? 'The bigger parking lot stays flat' : `The ${parking ? 'bigger deck' : 'new building'} gets ${many(b.floors)}`}.</p>${button('join', 'Cancel')}`
+        : `<div class="btns">${neighbors(app.P, app.design.links, b.id).length ? button('join', 'Combine with a neighbor') : ''}${button('convert', parking ? 'Convert to a building' : 'Convert to parking')}${own ? button('clear', b.ids.length > 1 ? 'Clear the lots' : 'Clear the lot') : ''}</div>`
     }`;
+}
+
+function designInfo(el, b) {
+  const held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
+  el.innerHTML = `<div class="ihead"><h2>${b.name}</h2><button id="infoX" aria-label="Close">×</button></div>${b.open ? openInfo(b) : builtInfo(b)}`;
   const on = (id, fn) => {
     const x = document.getElementById(id);
     if (x) x.onclick = fn;
@@ -49,10 +60,13 @@ function designInfo(el, b) {
   on('infoX', () => select(null));
   on('less', () => change({ do: 'remove', id: b.id }));
   on('more', () => change({ do: 'add', id: b.id }));
+  on('putB', () => change({ do: 'build', id: b.id, as: 'building' }));
+  on('putP', () => change({ do: 'build', id: b.id, as: 'parking' }));
+  on('clear', () => change({ do: 'clear', id: b.id }));
   on('convert', () => change({ do: 'convert', id: b.id }));
   on('join', () => join(!app.joining));
   // the card is drawn again after each change, so put the keyboard back where it was
-  const back = held && (document.getElementById(held) || document.getElementById('more'));
+  const back = held && (document.getElementById(held) || document.getElementById('more') || document.getElementById('putB'));
   if (back) (back.disabled ? document.getElementById('more') : back).focus({ preventScroll: true });
 }
 
@@ -97,7 +111,9 @@ export function init() {
     const r = c.getBoundingClientRect();
     ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 }, app.cam);
     const hit = app.town.visible && ray.intersectObjects(app.pick)[0];
-    const id = hit ? hit.object.userData.own[hit.faceIndex] : null;
+    let id = hit ? hit.object.userData.own[hit.faceIndex] : null;
+    // a house that stays, or one on an open lot while the lots are not shown
+    if (id === -1 || (id != null && app.S.view === 'design' && app.P[id].open && !app.S.lots)) id = null;
     if (!app.joining) select(id);
     else if (neighbors(app.P, app.design.links, app.sel).includes(id)) change({ do: 'combine', id: app.sel, with: id });
   });

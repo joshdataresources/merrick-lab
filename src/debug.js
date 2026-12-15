@@ -23,6 +23,9 @@ export function init() {
     get P() {
       return app.P;
     },
+    get links() {
+      return app.design.links;
+    },
     get sel() {
       return app.sel;
     },
@@ -32,7 +35,7 @@ export function init() {
     roof(id) {
       if (app.S.view === 'design') {
         const b = app.P[id],
-          l = b.lot ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
+          l = b.lot || b.open ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
           r = l.polys[0][0],
           [x, z] = onMap([0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length));
         return onScreen(x, l.y1, z);

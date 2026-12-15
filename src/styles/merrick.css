@@ -13,6 +13,7 @@
   --now: light-dark(#7c8798, #5a6270);
   --rail3d: light-dark(#9aa3af, #62676e);
   --deck: light-dark(#e3c48b, #8a7347);
+  --open: light-dark(#e6e08f, #4a4a22);
   --brick: light-dark(#dcb9a6, #5b4237);
   --bike: light-dark(#8fd6cf, #1f5f5a);
   --paint-white: light-dark(#ffffff, #a8adb3);
@@ -187,7 +188,12 @@ input:focus-visible {
 }
 .btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-top: 10px;
+}
+.btns .btn {
+  margin-top: 0;
 }
 /* Floors: less, the number, more */
 .step {

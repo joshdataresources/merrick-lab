@@ -5,7 +5,7 @@ import { renderer } from './renderer.js';
 export const PTS_GLASS = 0.55;
 export const C = {};
 const NAMES =
-  'land side road paving lots grass house roof crown trunk now rail3d water edge g0 g1 pts com deck brick bike paint-white paint-yellow lot meas wave-a wave-b'.split(' ');
+  'land side road paving lots grass house roof crown trunk now rail3d water edge g0 g1 pts com deck open brick bike paint-white paint-yellow lot meas wave-a wave-b'.split(' ');
 
 export function readColors() {
   const probe = document.createElement('span');

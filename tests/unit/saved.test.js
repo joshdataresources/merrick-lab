@@ -20,6 +20,18 @@ describe('changes kept between visits', () => {
     expect(load({ buildings: [{ n: 'A', h: 100 }, { n: 'C', h: 200 }] })).toEqual([]);
   });
 
+  it('are dropped when the open lots have changed, unless they were saved before there were any', () => {
+    const lots = (...k) => ({ buildings: [...data.buildings, ...k.map((on) => ({ n: 'Original lot', open: 1, h: 0, on: [on] }))] });
+    save(lots(4, 9), [{ do: 'build', id: 2, as: 'building' }]);
+    expect(load(lots(4, 9))).toHaveLength(1);
+    expect(load(lots(5, 9))).toEqual([]);
+    save(data, [{ do: 'add', id: 1 }]);
+    const old = JSON.parse(localStorage.getItem('merrick-lab-changes'));
+    delete old.lots;
+    localStorage.setItem('merrick-lab-changes', JSON.stringify(old));
+    expect(load(lots(4, 9))).toHaveLength(1);
+  });
+
   it('are empty when the browser blocks storage or holds something broken', () => {
     localStorage.setItem('merrick-lab-changes', '{nope');
     expect(load(data)).toEqual([]);

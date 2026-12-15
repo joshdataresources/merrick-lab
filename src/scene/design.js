@@ -3,7 +3,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
-import { treesLeft } from '../layout/edits.js';
+import { housesGone, inside, treesLeft } from '../layout/edits.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex } from './materials.js';
 import { scene } from './renderer.js';
@@ -46,6 +46,45 @@ function plant() {
   app.designG.add(app.designTrees);
 }
 
+/** The houses, as four walls and a hip roof, without the ones on lots that were built on. A tap on one finds its lot. */
+function settle() {
+  const D = app.design,
+    gone = housesGone(app.P),
+    old = app.designHouses,
+    key = [...gone].sort().join();
+  if (old && old.parent === app.designG && old.userData.key === key) return;
+  if (old) {
+    clearGroup(old);
+    if (old.parent) old.parent.remove(old);
+  }
+  const lotOf = new Map();
+  for (const b of app.plan)
+    if (b.open)
+      for (const h of b.houses) {
+        const [x0, y0, x1, y1] = D.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10);
+        if (!lotOf.has(h) || b.foot.some((p) => inside(p, [(x0 + x1) / 2, (y0 + y1) / 2]))) lotOf.set(h, b.id);
+      }
+  const walls = acc(),
+    roofs = acc();
+  for (let h = 0; h < D.houses.length / 15; h++) {
+    if (gone.has(h)) continue;
+    const id = lotOf.has(h) ? lotOf.get(h) : -1,
+      [a0, b0, a1, b1, eave, e0, f0, e1, f1, low, r0, s0, r1, s1, top] = D.houses.slice(h * 15, h * 15 + 15).map((v) => v / 10);
+    pushPrism(walls, inScene([[[a0, b0], [a1, b0], [a1, b1], [a0, b1]]]), 0, eave, { id });
+    const c = [[e0, f0, low], [e1, f0, low], [e1, f1, low], [e0, f1, low]],
+      p = [r0, s0, top],
+      q = [r1, s1, top];
+    // the ridge runs east or north. Each roof side meets the ridge end nearest to it
+    const sides = r1 - r0 >= s1 - s0 ? [[c[0], c[1], q, p], [c[2], c[3], p, q], [c[3], c[0], p], [c[1], c[2], q]] : [[c[1], c[2], q, p], [c[3], c[0], p, q], [c[0], c[1], p], [c[2], c[3], q]];
+    for (const f of sides) pushFace(roofs, f, true, id);
+  }
+  app.designHouses = new THREE.Group();
+  app.designHouses.userData.key = key;
+  app.designHouses.add(mesh(walls, lambert(C.house), { cast: true }), mesh(roofs, lambert(C.roof, { side: THREE.DoubleSide }), { cast: true }));
+  app.designG.add(app.designHouses);
+  app.designHouses.updateMatrixWorld(true);
+}
+
 /** What stays the same when buildings change. */
 export function buildDesignContext() {
   const D = app.design;
@@ -73,21 +112,6 @@ export function buildDesignContext() {
     for (const p of D.paint[k]) pushFlat(A, inScene(p.map(pairs)), 1.1, -1);
     G.add(mesh(A, lambert(C['paint-' + k])));
   }
-
-  // houses: four walls and a hip roof
-  const walls = acc(),
-    roofs = acc();
-  for (let i = 0; i < D.houses.length; i += 15) {
-    const [a0, b0, a1, b1, eave, e0, f0, e1, f1, low, r0, s0, r1, s1, top] = D.houses.slice(i, i + 15).map((v) => v / 10);
-    pushPrism(walls, inScene([[[a0, b0], [a1, b0], [a1, b1], [a0, b1]]]), 0, eave);
-    const c = [[e0, f0, low], [e1, f0, low], [e1, f1, low], [e0, f1, low]],
-      p = [r0, s0, top],
-      q = [r1, s1, top];
-    // the ridge runs east or north. Each roof side meets the ridge end nearest to it
-    const sides = r1 - r0 >= s1 - s0 ? [[c[0], c[1], q, p], [c[2], c[3], p, q], [c[3], c[0], p], [c[1], c[2], q]] : [[c[1], c[2], q, p], [c[3], c[0], p, q], [c[0], c[1], p], [c[2], c[3], q]];
-    for (const f of sides) pushFace(roofs, f, true);
-  }
-  G.add(mesh(walls, lambert(C.house), { cast: true }), mesh(roofs, lambert(C.roof, { side: THREE.DoubleSide }), { cast: true }));
 
   // the rail viaduct, the raised park, and the buildings that stay, as drawn in the model
   const solid = { rail: acc(), stay: acc(), grass: acc(), paving: acc() };
@@ -117,15 +141,19 @@ export function buildDesignContext() {
   G.add(app.lotG);
 
   plant();
+  settle();
 }
 
-/** The design's buildings, floor by floor. Parking has its own color, and so do buildings that were changed. */
+/** The design's buildings, floor by floor, and the open lots. Parking has its own color, and so do buildings that were changed. */
 export function buildDesignScene(G) {
   plant();
-  const by = { g0: acc(), g1: acc(), deck: acc() },
+  settle();
+  app.pick.push(...app.designHouses.children);
+  const by = { g0: acc(), g1: acc(), deck: acc(), open: acc() },
     edges = [];
   for (const b of app.P) {
-    if (b.lot) for (const p of b.foot) pushFlat(by.deck, inScene(p), 0.9, b.id);
+    if (b.into !== undefined) continue;
+    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(by[b.lot ? 'deck' : 'open'], inScene(p), 0.9, b.id);
     for (const l of b.layers)
       for (const p of l.polys) pushPrism(by[b.deck ? 'deck' : b.changed ? 'g1' : 'g0'], inScene(p), l.y0, l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
   }
@@ -146,7 +174,7 @@ export function buildDesignScene(G) {
 export function designOutline(b, { color = C.meas, px = 2, lots = false } = {}) {
   const E = [],
     T = placed();
-  if (b.lot) for (const p of b.foot) pushPrism(acc(), inScene(p), 0.9, 2, { E });
+  if (b.lot || b.open) for (const p of b.foot) pushPrism(acc(), inScene(p), 0.9, 2, { E });
   for (const l of b.layers) for (const p of l.polys) pushPrism(acc(), inScene(p), l.y0, l.y1, { E, roof: l.roof });
   T.add(fatLines(E, color, px));
   if (lots && app.S.lots) {

@@ -39,7 +39,7 @@ const rules = () => `
 /** The design can be changed building by building, from the card that opens on a tap. */
 const tools = () => `
     <h2>Change it</h2>
-    <p class="note" style="margin-top:0">Tap a building to add or remove floors, or to combine it with the one next to it. Tap parking to turn it into a building.</p>
+    <p class="note" style="margin-top:0">Tap a building or parking to change its floors, combine it with a neighbor, or turn one into the other. Tap an open lot to put a building or parking on it.</p>
     <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Start over</button></div>`;
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -63,12 +63,13 @@ function readouts() {
   const S = app.S,
     replaced = app.lots.reduce((a, l) => a + l.n, 0),
     design = S.view === 'design',
-    all = app.P.filter((b) => b.into === undefined),
+    free = app.P.filter((b) => b.open && b.into === undefined).length,
+    all = app.P.filter((b) => !b.open && b.into === undefined),
     decks = all.filter((b) => b.deck).length,
     lots = all.filter((b) => b.lot).length,
     tall = (design ? app.P : app.B).reduce((a, b) => (b.H > a.H ? b : a));
   $('sum').textContent = design
-    ? `${count(all.length - decks - lots, 'building')}, ${count(decks, 'parking deck')} and ${count(lots, 'parking lot')}. The tallest is ${fmt(tall.H)} ft, ${tall.floors} floors.${changed() ? ` ${count(changed(), 'building')} changed.` : ''}`
+    ? `${count(all.length - decks - lots, 'building')}, ${count(decks, 'parking deck')} and ${count(lots, 'parking lot')}. The tallest is ${fmt(tall.H)} ft, ${tall.floors} ${tall.deck ? 'levels' : 'floors'}. ${count(free, 'open lot')} to build on.${changed() ? ` ${changed()} changed.` : ''}`
     : S.view === 'now'
       ? `${replaced} downtown buildings today. The tallest is ${fmt(Math.max(...app.lots.map((l) => l.was)))} ft.`
       : `${replaced} buildings replaced on ${app.lots.length} lots. The tallest is ${fmt(tall.H)} ft, ${tall.floors} floors.`;
@@ -84,8 +85,9 @@ function readouts() {
   $('legend').innerHTML =
     (S.view !== 'now' ? key('g0', 'New buildings') : '') +
     (S.view === 'hub' ? key('pts', 'Points floors', `opacity:${PTS_GLASS}`) : '') +
-    (design && changed() ? key('g1', 'Changed') : '') +
+    (design && all.some((b) => b.changed && !b.deck && !b.lot) ? key('g1', 'Changed') : '') +
     (design ? key('deck', 'Parking') : '') +
+    (design && S.lots && free ? key('open', 'Open lots') : '') +
     key('now', S.view === 'now' ? 'Other buildings' : 'Stays as it is') +
     key('roof', 'Houses') +
     (design && S.lots ? '<span><i class="line" style="background:var(--lot)"></i>Original lots</span>' : '');
@@ -123,11 +125,9 @@ export function init() {
     const { k, show: s } = e.target.dataset;
     if (s) {
       app.S[s] = e.target.checked;
-      // hidden buildings can't be picked
-      if (s === 'built') {
-        select(null);
-        buildDowntownScene();
-      }
+      // what is hidden can't be picked
+      if (s === 'built' || (s === 'lots' && app.sel != null && app.P[app.sel].open)) select(null);
+      if (s === 'built' || s === 'lots') buildDowntownScene();
       show();
       drawSelection();
       readouts();

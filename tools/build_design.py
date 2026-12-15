@@ -40,6 +40,11 @@ SMALL = 6000          # sq ft. A building this small has full floors all the way
 ON_LOT = 0.2          # share of a lot, or of a building, that counts as standing on it
 ALLEY = 15            # ft. Lots this close or closer can be combined. Their buildings fill the gap
 SIDE_BY_SIDE = 10     # ft. Two lots must face each other for at least this long to be combined
+# Lots with no new building, where one can be added. T2 lots, parks, public places and the church are not offered
+OPEN_ZONES = {"T3": "T3", "T4": "T4", "T5": "T5", "commercial": "Commercial", "deck": "Parking deck"}
+OPEN_LEAST = 1500     # sq ft. Smaller leftovers between streets and buildings are not offered
+NARROW = 12           # ft. Strips of a lot narrower than this are not built on
+HOUSE_ON = 0.25       # share of a house on a lot that makes it stand in the way
 # -------------------------------------------------------------------------------------------------
 
 D = json.loads((ROOT / "data/merrick-design.json").read_text())
@@ -355,19 +360,6 @@ for rec, f in zip(out, feet):
     rec["on"] = [k for a, k in share if a > ON_LOT * min(f.area, lots[k][1].area)] or [k for a, k in sorted(share)[-1:]]
 print("original lots", len(lots), "| off the plan:", [r["n"] for r in out if not r["on"]], "| lots under each:", dict(Counter(len(r["on"]) for r in out)))
 
-links = []
-for i, j in combinations(range(len(out)), 2):
-    gap = feet[i].distance(feet[j])
-    if gap <= ALLEY and feet[i].buffer(gap + 1).intersection(feet[j]).area >= SIDE_BY_SIDE:
-        # the strip between them, running a little into both so the two join cleanly
-        r = gap + 0.6
-        strip = feet[i].buffer(r, join_style=2).intersection(feet[j].buffer(r, join_style=2))
-        strip = strip.intersection(closed(feet[i].union(feet[j]), gap / 2 + 0.3))
-        if not any(strip.intersection(f).area > SLIVER for k, f in enumerate(feet) if k not in (i, j)):
-            links.append([i, j, rings(strip, 1, 0)])
-            if gap > 3:
-                print(f'  {gap:4.1f} ft between {out[i]["n"]} and {out[j]["n"]}')
-
 # --- the ground, painted from the lowest surface up so each spot keeps what is on top ---
 order = ["grass", "road", "paving", "brick", "bike"]
 by_z = defaultdict(lambda: defaultdict(list))
@@ -426,6 +418,41 @@ trees = [x for x in trees if x[2] >= 3 or not built.buffer(-2).contains(Point(x[
 print("trees left out of the new streets:", len(D["trees"]) - len(trees))
 paint = {k: unary_union([solid(pairs(f)).buffer(PAINT_EXTRA, join_style=2) for f in fs]) for k, fs in D["paint"].items()}
 
+# --- lots with no new building: what is left of each one beside streets, sidewalks and everything that stays ---
+shadow = lambda fs: unary_union([q for q in (Polygon([p[:2] for p in zip(f[::3], f[1::3], f[2::3])]).buffer(0) for _, f in fs) if q.area > 1])
+busy = unary_union([shadow(v) for v in D["solids"].values()] + [f.buffer(1, join_style=2) for f in feet] + [land[k] for k in ("road", "paving", "brick", "bike")])
+used = {k for r in out for k in r["on"]}
+spots = [box(*(c / 10 for c in h[:4])) for h in houses]
+opened = []
+for k, (z, g) in enumerate(lots):
+    if k in used or z not in OPEN_ZONES:
+        continue
+    f = g.difference(busy).buffer(-NARROW / 2, join_style=2).buffer(NARROW / 2, join_style=2).intersection(g).difference(busy)
+    f = max(polys(f) or [Polygon()], key=lambda q: q.area)
+    if f.area < OPEN_LEAST:
+        print(f"  no room on lot {k} ({z}): {round(f.area)} of {round(g.area)} sq ft")
+        continue
+    f = Polygon(f.exterior).simplify(2) if Polygon(f.exterior).area < 1.02 * f.area else f.simplify(2)
+    c = place(f.centroid.coords[0])
+    there = [i for i, h in enumerate(spots) if h.intersection(g).area > HOUSE_ON * h.area]
+    opened.append({"n": "Original lot", "open": 1, "min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "h": 0, "fl": 0, "s": [], "foot": rings(f), "t": OPEN_ZONES[z], "houses": there, "on": [k]})
+    feet.append(f)
+out += opened
+print("open lots", len(opened), dict(Counter(r["t"] for r in opened)), "| sq ft", round(sum(f.area for f in feet[-len(opened):])), "| houses on them", len({i for r in opened for i in r["houses"]}))
+
+links = []
+for i, j in combinations(range(len(out)), 2):
+    gap = feet[i].distance(feet[j])
+    if gap <= ALLEY and feet[i].buffer(gap + 1).intersection(feet[j]).area >= SIDE_BY_SIDE:
+        # the strip between them, running a little into both so the two join cleanly
+        r = gap + 0.6
+        strip = feet[i].buffer(r, join_style=2).intersection(feet[j].buffer(r, join_style=2))
+        strip = strip.intersection(closed(feet[i].union(feet[j]), gap / 2 + 0.3))
+        if not any(strip.intersection(f).area > SLIVER for k, f in enumerate(feet) if k not in (i, j)):
+            links.append([i, j, rings(strip, 1, 0)])
+            if gap > 3:
+                print(f'  {gap:4.1f} ft between {out[i]["n"]} and {out[j]["n"]}')
+
 flat3 = lambda f: [t(c) for c in f]
 data = {
     "turn": {"a": round(a, 5), "x": round(tx, 1), "y": round(ty, 1)},
@@ -442,7 +469,7 @@ data = {
 (ROOT / "src/data/design.json").write_text(json.dumps(data, separators=(",", ":")))
 
 print(f"fit: turned {math.degrees(a):.2f} degrees, {sum(g < 15 for g in gaps)} of {len(gaps)} houses within 15 ft, middle gap {gaps[len(gaps) // 2]:.1f} ft")
-print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(trees), "| buildings", sum(1 for r in out if not r.get("deck") and not r.get("lot")), "| decks", sum(1 for r in out if r.get("deck")), "| surface lots", len(D["parking"]), "| side by side", len(links))
+print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(trees), "| buildings", sum(1 for r in out if r["s"] and not r.get("deck")), "| decks", sum(1 for r in out if r.get("deck")), "| surface lots", len(D["parking"]), "| open lots", len(opened), "| side by side", len(links))
 print("floor counts against the model:", dict(check))
 print("sizes KB", {k: round(len(json.dumps(v, separators=(",", ":"))) / 1024) for k, v in data.items()})
 for r in out:

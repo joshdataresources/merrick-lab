@@ -61,7 +61,7 @@ export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true } = {})
 }
 
 /** A flat face anywhere in space, as drawn in the model: [x, y, z] corners, z up. */
-export function pushFace(A, pts, up) {
+export function pushFace(A, pts, up, id = -1) {
   const q = pts.map(([x, y, z]) => new THREE.Vector3(x, z, -y)),
     n = new THREE.Vector3().crossVectors(q[1].clone().sub(q[0]), q[2].clone().sub(q[0])).normalize();
   const flip = up && n.y < 0;
@@ -69,7 +69,7 @@ export function pushFace(A, pts, up) {
   const b = q.map((v) => vertex(A, v.x, v.y, v.z, [n.x, n.y, n.z], 0.5, 0.5));
   for (let i = 1; i < b.length - 1; i++) {
     A.ix.push(b[0], ...(flip ? [b[i + 1], b[i]] : [b[i], b[i + 1]]));
-    A.own.push(-1);
+    A.own.push(id);
   }
 }
 

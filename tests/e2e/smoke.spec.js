@@ -19,7 +19,7 @@ const tallest = (page) => page.evaluate(() => Math.max(...window.__merrick.B.map
 test('opens on the design from the Blender model', async ({ page }) => {
   await expect(page.locator('#load')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#sum')).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors.');
+  await expect(page.locator('#sum')).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 65 open lots to build on.');
   await expect(page.locator('#legend')).toContainText('Parking');
   // the design is shown as drawn, with no rules to pass or fail
   await expect(page.locator('#panel input[type="number"]')).toHaveCount(0);
@@ -74,7 +74,7 @@ test('adds and removes floors, keeps them after a reload, and undoes them', asyn
   await page.getByRole('button', { name: 'Add a floor' }).click();
   await expect(info).toContainText('119 ft');
   await expect(info).toContainText('As drawn96 ft, 7 floors');
-  await expect(page.locator('#sum')).toContainText('1 building changed.');
+  await expect(page.locator('#sum')).toContainText('1 changed.');
   await expect(page.locator('#legend')).toContainText('Changed');
   await page.reload();
   await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
@@ -121,6 +121,99 @@ test('shows the original lots, and which ones a building stands on', async ({ pa
   await expect(page.getByLabel('Original lots')).toHaveCount(0);
   expect(await page.evaluate(() => window.__merrick.B.length)).toBe(36);
   await tap2(page);
+});
+
+/** Two open lots side by side, each with one house on it. */
+const pair = (page) =>
+  page.evaluate(() => {
+    const { P, links } = window.__merrick;
+    return links.find(([i, j]) => [i, j].every((k) => P[k].open && P[k].transect === 'T3' && P[k].houses.length === 1));
+  });
+const tapLot = async (page) => {
+  const [a, b] = await pair(page);
+  const p = await page.evaluate((i) => window.__merrick.roof(i), a);
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#info h2')).toHaveText('Original lot');
+  return [a, b];
+};
+
+test('builds on an open lot, and clears it again', async ({ page }) => {
+  const info = page.locator('#info');
+  await expect(page.locator('#legend')).toContainText('Open lots');
+  await tapLot(page);
+  // counted once the selection is drawn
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const full = await page.evaluate(() => window.__merrick.info().triangles);
+  await expect(info).toContainText('On it now1 building');
+  await expect(info).toContainText('Zone in the planT3');
+  await page.getByRole('button', { name: 'Add a building' }).click();
+  await expect(info.locator('h2')).toHaveText('New building');
+  // its house is gone
+  await expect.poll(() => page.evaluate(() => window.__merrick.info().triangles)).not.toBe(full);
+  await expect(info).toContainText('Height14 ft');
+  await expect(info).toContainText('Buildings removed1');
+  await expect(page.locator('#sum')).toContainText('98 buildings, 3 parking decks and 7 parking lots.');
+  await expect(page.locator('#sum')).toContainText('64 open lots to build on. 1 changed.');
+  await page.getByRole('button', { name: 'Add a floor' }).click();
+  await expect(page.locator('#floors')).toHaveText('2');
+  const a = await page.evaluate(() => window.__merrick.sel);
+  await page.getByRole('button', { name: 'Clear the lot' }).click();
+  await expect(info.locator('h2')).toHaveText('Original lot');
+  await expect.poll(() => page.evaluate(() => window.__merrick.info().triangles)).toBe(full);
+  // switching the lots off puts the card away, and their ground can't be tapped
+  await page.getByLabel('Original lots').uncheck();
+  await expect(info).toBeHidden();
+  const p = await page.evaluate((i) => window.__merrick.roof(i), a);
+  await page.mouse.click(p.x, p.y);
+  await expect(info).toBeHidden();
+});
+
+test('puts parking on an open lot, takes in the lot next door, and switches it to a building', async ({ page }) => {
+  const info = page.locator('#info'),
+    [, b] = await tapLot(page);
+  await page.getByRole('button', { name: 'Add parking' }).click();
+  await expect(info.locator('h2')).toHaveText('New parking');
+  await page.getByRole('button', { name: 'Add a level' }).click();
+  await expect(info).toContainText('Height23 ft');
+  await expect(info).toContainText(/Parking area[\d,]+ sq ft/);
+  await page.getByRole('button', { name: 'Combine with a neighbor' }).click();
+  const p = await page.evaluate((i) => window.__merrick.roof(i), b);
+  await page.mouse.click(p.x, p.y);
+  await expect(info.locator('h2')).toHaveText('New parking, combined');
+  await expect(info).toContainText('Buildings removed2');
+  await page.getByRole('button', { name: 'Convert to a building' }).click();
+  await expect(info.locator('h2')).toHaveText('New building, combined');
+  await expect(page.locator('#floors')).toHaveText('2');
+  // it is all still there after a reload
+  await page.reload();
+  await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
+  await expect(page.locator('#sum')).toContainText('98 buildings');
+  await expect(page.locator('#sum')).toContainText('63 open lots to build on.');
+});
+
+test('parking has levels, down to a surface lot', async ({ page }) => {
+  await tap(page, 'Two-level parking deck');
+  const less = page.getByRole('button', { name: 'Remove a level' });
+  await expect(page.locator('#floors')).toHaveText('2');
+  await less.click();
+  await less.click();
+  await expect(page.locator('#floors')).toHaveText('0');
+  await expect(page.locator('#info')).toContainText('HeightSurface parking');
+  await expect(less).toBeDisabled();
+  await expect(page.locator('#sum')).toContainText('97 buildings, 2 parking decks and 8 parking lots.');
+  await page.getByRole('button', { name: 'Add a level' }).click();
+  await page.getByRole('button', { name: 'Add a level' }).click();
+  await expect(page.locator('#info')).toContainText('367 spaces');
+});
+
+test('turns a building into parking', async ({ page }) => {
+  await tap(page, 'Grocery building');
+  await page.getByRole('button', { name: 'Convert to parking' }).click();
+  await expect(page.locator('#info h2')).toHaveText('Grocery building, now parking');
+  await expect(page.locator('#sum')).toContainText('96 buildings, 4 parking decks and 7 parking lots.');
+  await page.getByRole('button', { name: 'Convert to a building' }).click();
+  await expect(page.locator('#info h2')).toHaveText('Grocery building');
+  await expect(page.locator('#sum')).not.toContainText('changed');
 });
 
 test('turns parking into a building', async ({ page }) => {

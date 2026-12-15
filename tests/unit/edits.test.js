@@ -9,7 +9,7 @@ const run = (...ops) => replay(plan, data.links, ops);
 const add = (id, n = 1) => Array.from({ length: Math.abs(n) }, () => ({ do: n > 0 ? 'add' : 'remove', id }));
 const id = (name) => plan.findIndex((b) => b.name === name);
 const areaAt = (b, y) => b.layers.filter((l) => l.y0 < y && l.y1 > y).reduce((a, l) => a + l.polys.reduce((s, p) => s + polyArea(p), 0), 0);
-const homes = plan.filter((b) => !b.deck && !b.lot);
+const homes = plan.filter((b) => !b.deck && !b.lot && !b.open);
 
 describe('adding and removing floors', () => {
   it('changes nothing until something is changed', () => {
@@ -115,11 +115,6 @@ describe('converting parking', () => {
     expect(b.floors).toBe(3);
     expect((b.H - 21.5) / 2).toBeGreaterThan(11);
     expect((b.H - 21.5) / 2).toBeLessThan(12);
-  });
-
-  it('leaves parking alone until it is converted', () => {
-    const i = id('Long garage');
-    expect(run(...add(i, 3))[i]).toEqual(run()[i]);
   });
 
   it('clears the trees that stood on the parking, and no others', () => {
