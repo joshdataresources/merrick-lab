@@ -1,7 +1,7 @@
 /**
  * Downtown rules. Where each number comes from:
  * cap and pts: floors counted in the user's Merrick vision (joshua-butler.com/merrick-tod). Ring 1 is 6 floors
- * with a few at 10, Ring 2 is 4 floors with a few at 6. Shops are 15 ft and homes 10 ft, as in Hub Massing Lab.
+ * with a few at 10, Ring 2 is 4 floors with a few at 6. The user confirmed these on 2026-12-15. Shops are 15 ft and homes 10 ft, as in Hub Massing Lab.
  * wall: the lowest street wall multiple in Hub Massing Lab (Ring 3).
  * share and shortest: the Hub Massing Lab defaults.
  * Each list is [Ring 1, Ring 2].
