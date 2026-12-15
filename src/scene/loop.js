@@ -1,0 +1,41 @@
+import THREE from '../three-global.js';
+import { app } from '../app.js';
+import { tickBackground } from './background.js';
+import { renderer, scene } from './renderer.js';
+
+const v = new THREE.Vector3();
+
+/** Street and station names: [text, map point in ft, height, is it a pin]. */
+export function initNames() {
+  const box = document.getElementById('names');
+  app.names = [
+    ['Merrick station', app.station, 45, true],
+    ['Sunrise Hwy', app.onSunrise, 4],
+    ['Merrick Ave', app.onMerrick, 4],
+  ].map(([text, p, y, pin]) => {
+    const el = document.createElement('span');
+    el.className = pin ? 'name pin' : 'name';
+    el.textContent = text;
+    box.appendChild(el);
+    return { el, p: new THREE.Vector3(p[0], y, p[1]), pin };
+  });
+}
+
+export function frame() {
+  app.ctl.update();
+  tickBackground();
+  renderer.render(scene, app.cam);
+  for (const n of app.names) {
+    v.copy(n.p).project(app.cam);
+    n.el.hidden = v.z > 1 || v.z < -1 || (!n.pin && !app.S.names);
+    n.el.style.left = ((v.x + 1) / 2) * app.VW + 'px';
+    n.el.style.top = ((1 - v.y) / 2) * app.VH + 'px';
+  }
+}
+
+export function init() {
+  (function loop() {
+    requestAnimationFrame(loop);
+    frame();
+  })();
+}

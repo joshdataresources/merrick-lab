@@ -1,0 +1,126 @@
+import THREE from '../three-global.js';
+import { app } from '../app.js';
+import { ringArea } from '../layout/clip.js';
+
+/** Triangles being collected for one mesh. own: which lot each triangle belongs to, for tapping. */
+export const acc = () => ({ p: [], n: [], uv: [], ix: [], own: [] });
+
+/** The model's map (x east, y north) to the scene (x east, z south). */
+export const ground = ([x, y]) => [x, -y];
+
+function vertex(A, x, y, z, n, u, v) {
+  A.p.push(x, y, z);
+  A.n.push(...n);
+  A.uv.push(u, v);
+  return A.p.length / 3 - 1;
+}
+
+/** A flat polygon facing up. poly: outer ring then holes, in scene x and z. */
+export function pushFlat(A, poly, y, id) {
+  const v2 = poly.map((r) => r.map((p) => new THREE.Vector2(p[0], p[1]))),
+    all = poly.flat(),
+    b = all.map((p) => vertex(A, p[0], y, p[1], [0, 1, 0], 0.5, 0.5));
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v2[0], v2.slice(1))) {
+    const [p, q, r] = [all[i], all[j], all[k]],
+      up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]);
+    A.ix.push(b[i], ...(up > 0 ? [b[j], b[k]] : [b[k], b[j]]));
+    A.own.push(id);
+  }
+}
+
+/** A polygon raised from y0 to y1. fh is the floor height for the floor lines. E collects its edges. */
+export function pushPrism(A, poly, y0, y1, { fh, id = -1, E } = {}) {
+  const t = fh ? (y1 - y0) / fh : 0.5;
+  poly.forEach((ring, h) => {
+    // outer ring one way round, holes the other, so every wall faces out
+    const r = ringArea(ring) > 0 === (h === 0) ? ring : [...ring].reverse();
+    r.forEach((a, i) => {
+      const b = r[(i + 1) % r.length],
+        dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        l = Math.hypot(dx, dz);
+      if (l < 0.01) return;
+      const n = [dz / l, 0, -dx / l],
+        v = [
+          vertex(A, a[0], y0, a[1], n, 0, 0),
+          vertex(A, b[0], y0, b[1], n, 1, 0),
+          vertex(A, b[0], y1, b[1], n, 1, t),
+          vertex(A, a[0], y1, a[1], n, 0, t),
+        ];
+      A.ix.push(v[0], v[2], v[1], v[0], v[3], v[2]);
+      A.own.push(id, id);
+      if (E) E.push(a[0], y1, a[1], b[0], y1, b[1], a[0], y0, a[1], a[0], y1, a[1]);
+    });
+  });
+  pushFlat(A, poly, y1, id);
+}
+
+/** A flat face anywhere in space, as drawn in the model: [x, y, z] corners, z up. */
+export function pushFace(A, pts, up) {
+  const q = pts.map(([x, y, z]) => new THREE.Vector3(x, z, -y)),
+    n = new THREE.Vector3().crossVectors(q[1].clone().sub(q[0]), q[2].clone().sub(q[0])).normalize();
+  const flip = up && n.y < 0;
+  if (flip) n.negate();
+  const b = q.map((v) => vertex(A, v.x, v.y, v.z, [n.x, n.y, n.z], 0.5, 0.5));
+  for (let i = 1; i < b.length - 1; i++) {
+    A.ix.push(b[0], ...(flip ? [b[i + 1], b[i]] : [b[i], b[i + 1]]));
+    A.own.push(-1);
+  }
+}
+
+/** A flat line on the ground, w ft wide. */
+export function pushRibbon(A, pts, w, y) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, b] = [pts[i], pts[i + 1]],
+      dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      l = Math.hypot(dx, dz);
+    if (l < 0.01) continue;
+    const ex = ((dx / l) * w) / 2,
+      ez = ((dz / l) * w) / 2;
+    // each piece runs half a width past its ends, so bends close
+    const a2 = [a[0] - ex, a[1] - ez],
+      b2 = [b[0] + ex, b[1] + ez];
+    pushFlat(A, [[[a2[0] - ez, a2[1] + ex], [b2[0] - ez, b2[1] + ex], [b2[0] + ez, b2[1] - ex], [a2[0] + ez, a2[1] - ex]]], y, -1);
+  }
+}
+
+export function mesh(A, mat, { cast = false, receive = true } = {}) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2));
+  g.setIndex(A.ix);
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = cast;
+  m.receiveShadow = receive;
+  m.userData.own = A.own;
+  return m;
+}
+
+export function lines(arr, color, opacity) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+}
+
+/** Lines a set number of pixels wide, pulled slightly forward so they sit on the walls they outline. */
+export function fatLines(arr, color, px) {
+  const g = new THREE.LineSegmentsGeometry();
+  g.setPositions(arr);
+  const m = new THREE.LineMaterial({ color: color.getHex(), linewidth: px });
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = m.polygonOffsetUnits = -8;
+  m.resolution.set(app.VW, app.VH);
+  const o = new THREE.LineSegments2(g, m);
+  o.renderOrder = 7;
+  return o;
+}
+
+export function clearGroup(g) {
+  g.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+  while (g.children.length) g.remove(g.children[0]);
+}

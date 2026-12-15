@@ -1,0 +1,53 @@
+import './styles/index.css';
+import './three-global.js';
+import data from './data/merrick.json';
+import { app } from './app.js';
+import { fresh } from './state.js';
+import { pairs } from './layout/clip.js';
+import { readLots } from './layout/lots.js';
+import * as renderer from './scene/renderer.js';
+import * as materials from './scene/materials.js';
+import * as background from './scene/background.js';
+import * as cameras from './scene/cameras.js';
+import * as loop from './scene/loop.js';
+import { ground } from './scene/geometry.js';
+import { buildContext } from './scene/context.js';
+import { buildDowntownScene } from './scene/downtown.js';
+import * as panel from './ui/panel.js';
+import * as info from './ui/info.js';
+import * as rail from './ui/rail.js';
+import * as debug from './debug.js';
+
+const at = (flat) => ground(pairs(flat)[0]);
+app.data = data;
+app.S = fresh();
+app.sel = null;
+app.half = data.half / 10;
+app.lots = readLots(data);
+app.station = at(data.station);
+app.onSunrise = at(data.names.sunrise);
+app.onMerrick = at(data.names.merrick);
+app.shadows = () => (renderer.renderer.shadowMap.needsUpdate = true);
+
+renderer.init();
+materials.init();
+cameras.init();
+background.init();
+buildContext();
+buildDowntownScene();
+loop.initNames();
+panel.init();
+panel.show();
+rail.init();
+info.init();
+document.getElementById('load').hidden = true;
+loop.init();
+debug.init();
+
+// light and dark follow the device
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  materials.readColors();
+  buildContext();
+  buildDowntownScene();
+  panel.show();
+});

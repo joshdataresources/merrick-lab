@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Merrick Lab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="app">
+      <section class="view" aria-label="3D model of downtown Merrick">
+        <div id="stage" class="fig"></div>
+        <div id="names"></div>
+        <p class="load" id="load">Loading Merrick…</p>
+        <nav class="rail glass" id="rail" aria-label="View"></nav>
+        <div class="legend" id="legend"></div>
+      </section>
+      <div class="mods">
+        <section class="mod glass" id="panel" aria-label="Downtown rules"></section>
+        <section class="mod glass" id="info" aria-live="polite" hidden></section>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

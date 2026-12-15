@@ -1,0 +1,77 @@
+/* Design tokens: Climate Studio colours, brand #437efc, ring colours, scene colours. */
+/* VOICE work: the Hub Massing Lab rebuilt in Josh's Climate Studio design system (design.md, tokens.css)
+   IDEA a Climate Studio map view: full-bleed scene at level 0, floating glass widget panels above it
+   PICTURE the 3D hub board, edge to edge, with the control widget floating on the right
+   COLOUR #141414 canvas with brand-blue mesh, glass rgba(30,30,30,.75), brand blue #437efc for every active state, data palette for uses and zones
+   TYPE Inter 400 to 700, JetBrains Mono for measurements
+   LAYOUT laptop: scene fills the window, widget panel floats right, title and view controls float left. phone: scene on top, widget below */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f1f5f9, #141414);
+  --surface: light-dark(rgba(255, 255, 255, 0.72), rgba(30, 30, 30, 0.75));
+  --elev: light-dark(#ffffff, #1e1e1e);
+  --input: light-dark(#ffffff, rgba(40, 40, 40, 0.8));
+  --ink: light-dark(#0f172a, #f5f5f5);
+  --mute: light-dark(#475569, #a3a3a3);
+  --tert: light-dark(#64748b, #737373);
+  --hair: light-dark(#e2e8f0, rgba(255, 255, 255, 0.08));
+  --hair2: light-dark(#cbd5e1, rgba(255, 255, 255, 0.12));
+  --soft: light-dark(rgba(15, 23, 42, 0.03), rgba(255, 255, 255, 0.04));
+  --brand: #437efc;
+  --wave-a: light-dark(#edf2fd, #12161f);
+  --wave-b: light-dark(#d2e0fb, #1a2542);
+  --brand-l: #6b9bff;
+  --brand-d: #2a5fd4;
+  --brand-m: rgba(67, 126, 252, 0.25);
+  --focus: rgba(59, 130, 246, 0.5);
+  --mesh:
+    radial-gradient(ellipse 80% 60% at 82% -8%, rgba(67, 126, 252, 0.08), transparent 62%),
+    radial-gradient(ellipse 65% 50% at -2% 32%, rgba(42, 95, 212, 0.06), transparent 58%),
+    radial-gradient(ellipse 72% 52% at 102% 78%, rgba(107, 155, 255, 0.05), transparent 60%);
+  --scene: light-dark(#f1f5f9, #141414);
+  --street: light-dark(#8e98a6, #2b2b2b);
+  --block: light-dark(#eef1f5, #1a1a1a);
+  --park: light-dark(#bbf7d0, #14532d);
+  --tree: light-dark(#16a34a, #22c55e);
+  --water: light-dark(#93c5fd, #0b2233);
+  /* the side of the model base the board sits on */
+  --base: light-dark(#64748b, #232323);
+  --dash: light-dark(#94a3b8, #525252);
+  --edge: light-dark(#475569, #0a0a0a);
+  --g0: light-dark(#f4f8ff, #eef4ff);
+  --g1: light-dark(#b7cdf5, #a3bff2);
+  --g2: light-dark(#8aa2cf, #7c95c2);
+  --row: light-dark(#64748b, #3f3f3f);
+  --ind: light-dark(#94a3b8, #2b2b2b);
+  --pts: #2563eb;
+  --com: #f97316;
+  --resMix: light-dark(#fbe3cc, #e6cfb8);
+  --resMfg: light-dark(#ddd6fe, #c4b5fd);
+  --off: light-dark(#64748b, #737373);
+  --res: light-dark(#f8fafc, #e5e5e5);
+  --mfg: #8b5cf6;
+  --z1: #f43f5e;
+  --z2: #8b5cf6;
+  --z3: #3b82f6;
+  --walk: light-dark(#aeb7c3, #474747);
+  --elevS: light-dark(#7c8796, #5c5c5c);
+  --zx: light-dark(#0f172a, #ffffff);
+  --zi: #06b6d4;
+  --f1: #10b981;
+  --f2: #34d399;
+  --f3: light-dark(#94a3b8, #64748b);
+  --f4: light-dark(#cbd5e1, #94a3b8);
+  --fm: #c4b5fd;
+  --door: #1e293b;
+  --rule: #60a5fa;
+  --dim: light-dark(#334155, #cbd5e1);
+  /* measurements on a selection: lines and labels */
+  --meas: light-dark(#2563eb, #60a5fa);
+  --acc: #437efc;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

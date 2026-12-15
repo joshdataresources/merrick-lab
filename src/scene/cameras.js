@@ -1,0 +1,128 @@
+import THREE from '../three-global.js';
+import { app } from '../app.js';
+import { ground } from './geometry.js';
+import { toMap } from '../layout/lots.js';
+import { ocam, pcam, renderer, stage } from './renderer.js';
+
+const TAN = Math.tan((pcam.fov / 2) * (Math.PI / 180));
+/** From the southwest, the usual isometric angle. The station is in front, downtown behind it. */
+const FROM = new THREE.Vector3(-1, 0.816, 1).normalize();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** Screen width the rail and the panel cover, so the view centers between them. */
+const covered = () => (app.VW > 1100 ? [88, 332] : app.VW > 760 ? [88, 300] : [0, 0]);
+
+function controls() {
+  const t = app.ctl ? app.ctl.target.clone() : new THREE.Vector3();
+  if (app.ctl) app.ctl.dispose();
+  const c = (app.ctl = new THREE.OrbitControls(app.cam, renderer.domElement));
+  c.enableDamping = true;
+  c.screenSpacePanning = true;
+  c.maxPolarAngle = Math.PI * 0.47;
+  c.minZoom = 0.3;
+  c.maxZoom = 40;
+  c.minDistance = 150;
+  c.maxDistance = 16000;
+  c.target.copy(t);
+}
+
+export function size() {
+  const w = (app.VW = stage.clientWidth),
+    h = (app.VH = Math.max(1, stage.clientHeight)),
+    [l, r] = covered();
+  renderer.setSize(w, h, false);
+  const f = app.f || 1000;
+  ocam.left = (-f * w) / h;
+  ocam.right = (f * w) / h;
+  ocam.top = f;
+  ocam.bottom = -f;
+  pcam.aspect = w / h;
+  for (const c of [ocam, pcam]) {
+    c.setViewOffset(w, h, (r - l) / 2, 0, w, h);
+    c.updateProjectionMatrix();
+  }
+  if (app.selG) app.selG.traverse((o) => o.material && o.material.resolution && o.material.resolution.set(w, h));
+}
+
+/** 'downtown' frames the lots and the station, 'all' the whole model. */
+export function fit(what) {
+  const H = app.half,
+    [l, r] = covered(),
+    free = Math.max(200, app.VW - l - r) / app.VH,
+    right = new THREE.Vector3(0, 1, 0).cross(FROM).normalize(),
+    up = FROM.clone().cross(right),
+    ends = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 },
+    // room around a point, in ft: side to side, and above it
+    add = ([x, z], side, above) => {
+      const p = new THREE.Vector3(x, 0, z),
+        px = p.dot(right),
+        py = p.dot(up);
+      ends.x0 = Math.min(ends.x0, px - side);
+      ends.x1 = Math.max(ends.x1, px + side);
+      ends.y0 = Math.min(ends.y0, py - 40);
+      ends.y1 = Math.max(ends.y1, py + above);
+    };
+  if (what === 'downtown') {
+    for (const l of app.lots) for (const u of [0, l.w]) for (const v of [0, l.d]) add(ground(toMap(l, [u, v])), 60, 120);
+    // the station's label is about 130 px wide, so leave room for it at this size of screen
+    for (let i = 0; i < 2; i++) add(app.station, (70 * (ends.x1 - ends.x0)) / (free * app.VH), 120);
+  } else for (const x of [-H, H]) for (const z of [-H, H]) add([x, z], 80, 80);
+  app.f = Math.max((ends.x1 - ends.x0) / 2 / free, (ends.y1 - ends.y0) / 2) * 1.04;
+  // the ground point in the middle of the view
+  const cx = (ends.x0 + ends.x1) / 2,
+    cy = (ends.y0 + ends.y1) / 2,
+    mid = right.clone().multiplyScalar(cx).addScaledVector(up, cy);
+  mid.addScaledVector(FROM, -mid.y / FROM.y);
+  ocam.zoom = 1;
+  app.ctl.target.copy(mid);
+  app.cam.position.copy(mid).addScaledVector(FROM, app.cam === ocam ? 6000 : app.f / TAN);
+  size();
+  app.ctl.update();
+}
+
+/** Switches between isometric and perspective and keeps what is on screen about the same size. */
+export function toggleCamera() {
+  const t = app.ctl.target,
+    dir = app.cam.position.clone().sub(t).normalize();
+  if (app.cam === ocam) {
+    pcam.position.copy(t).addScaledVector(dir, app.f / ocam.zoom / TAN);
+    app.cam = pcam;
+  } else {
+    ocam.zoom = clamp(app.f / (pcam.position.distanceTo(t) * TAN), 0.3, 40);
+    ocam.position.copy(t).addScaledVector(dir, 6000);
+    app.cam = ocam;
+  }
+  controls();
+  size();
+  app.ctl.update();
+}
+
+export function zoomBy(k) {
+  if (app.cam === ocam) {
+    ocam.zoom = clamp(ocam.zoom * k, 0.3, 40);
+    ocam.updateProjectionMatrix();
+  } else {
+    const t = app.ctl.target,
+      v = app.cam.position.clone().sub(t);
+    app.cam.position.copy(t).add(v.setLength(clamp(v.length() / k, 150, 16000)));
+  }
+  app.ctl.update();
+}
+
+export const isIso = () => app.cam === ocam;
+
+export function init() {
+  app.cam = ocam;
+  app.VW = stage.clientWidth;
+  app.VH = Math.max(1, stage.clientHeight);
+  controls();
+  fit('downtown');
+  let w = app.VW,
+    h = app.VH;
+  new ResizeObserver(() => {
+    if (stage.clientWidth === w && stage.clientHeight === h) return;
+    w = stage.clientWidth;
+    h = stage.clientHeight;
+    size();
+  }).observe(stage);
+}
