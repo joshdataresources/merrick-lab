@@ -49,6 +49,11 @@ export function buildDesignContext() {
     for (const p of D.land[key]) pushFlat(A, inScene(p.map(pairs)), y, -1);
     G.add(mesh(A, lambert(C[color])));
   }
+  for (const k of ['white', 'yellow']) {
+    const A = acc();
+    for (const p of D.paint[k]) pushFlat(A, inScene(p.map(pairs)), 1.1, -1);
+    G.add(mesh(A, lambert(C['paint-' + k])));
+  }
 
   // houses: four walls and a hip roof
   const walls = acc(),

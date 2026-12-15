@@ -37,6 +37,7 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 - **Downtown.** Flat-roofed buildings on and near Merrick Ave, north of the tracks. The school stays.
 - **Points** go to the lots closest to the station on foot in each ring.
 - **Design heights** are measured from each building's ground floor to its roof, without the parapet. A floor is judged by its top: under the cap, under the cap plus points floors of 10 ft each, or above both.
+- **Design streets.** The Blender model has the main roads, drawn straight, with their paint. It has no streets between the houses. Those come from the Rhino model (26 ft wide, 41 ft with sidewalks), turned to fit and joined to the design's roads. They run through the gaps between the design's own houses. 143 yard trees that would stand in them are left out, and 7 of 790 houses touch one.
 - **Design rings** use the walk along the real streets to each building's center, since the straight streets are a drawing choice.
 - **Parking decks** keep one color. Tap one to see how it does against the cap. Ramps and ramp openings are left out of the decks on Merrick Ave's west side.
 - **Units.** The Rhino file is labeled millimeters but drawn in meters. The app uses feet.

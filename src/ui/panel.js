@@ -23,7 +23,7 @@ const SHOW = [
 const VIEWS = [
   ['now', 'Today', 'Downtown Merrick as it is now.'],
   ['hub', 'Hub massing', "Hub massing on today's building lots."],
-  ['design', 'Design', 'The proposed downtown, from the Blender model. Its streets are straighter than the real ones.'],
+  ['design', 'Design', 'The proposed downtown, from the Blender model. Its main streets are straighter than the real ones.'],
 ];
 const NOTE = {
   hub: 'Starting numbers are the floor counts in the Merrick vision model. Shops are 15 ft tall and homes 10 ft. Points floors go to the lots closest to the station.',

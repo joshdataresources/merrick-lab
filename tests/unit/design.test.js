@@ -32,6 +32,38 @@ describe('the design from the Blender model', () => {
   });
 });
 
+describe('the design streets', () => {
+  // even-odd test of a point against one polygon with holes, in the design's axes
+  const inside = (poly, [x, y]) =>
+    poly.reduce((odd, r) => {
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        const [x0, y0, x1, y1] = [r[i], r[i + 1], r[j], r[j + 1]].map((v) => v / 10);
+        if (y0 > y !== y1 > y && x < ((x1 - x0) * (y - y0)) / (y1 - y0) + x0) odd = !odd;
+      }
+      return odd;
+    }, false);
+  const onRoad = (p) => data.land.road.some((poly) => inside(poly, p));
+
+  it('has the main roads, the streets between the houses, and the road paint', () => {
+    expect(onRoad([1000, -490]), 'Sunrise Hwy').toBe(true);
+    expect(onRoad([-23, 560]), 'Merrick Ave').toBe(true);
+    expect(onRoad([-600, 1243]), 'the street between the townhome rows').toBe(true);
+    expect(onRoad([-1200, 155]), 'a neighborhood street').toBe(true);
+    expect(onRoad([-1200, 300]), 'a back yard').toBe(false);
+    expect(data.paint.white.length).toBeGreaterThan(100);
+    expect(data.paint.yellow.length).toBeGreaterThan(50);
+  });
+
+  it('leaves no tree standing in a street between the houses', () => {
+    let n = 0;
+    for (let i = 0; i < data.trees.length; i += 5) {
+      const [x, y] = data.trees.slice(i, i + 2);
+      if (x < -760 && y > 0 && onRoad([x, y])) n++;
+    }
+    expect(n).toBe(0);
+  });
+});
+
 describe('the height check', () => {
   const S = { ...fresh(), cap: [65, 45], pts: [4, 2] };
 

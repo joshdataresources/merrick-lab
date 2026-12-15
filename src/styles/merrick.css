@@ -2,7 +2,7 @@
 :root {
   --land: light-dark(#e9ede6, #1d201d);
   --side: light-dark(#8b95a3, #232323);
-  --road: light-dark(#b3bac4, #323538);
+  --road: light-dark(#99a2af, #3d4146);
   --paving: light-dark(#d3d8de, #2a2c2e);
   --lots: light-dark(#c6ccd4, #2d3033);
   --grass: light-dark(#cfe3c6, #22351f);
@@ -16,6 +16,8 @@
   --deck: light-dark(#e3c48b, #8a7347);
   --brick: light-dark(#dcb9a6, #5b4237);
   --bike: light-dark(#8fd6cf, #1f5f5a);
+  --paint-white: light-dark(#ffffff, #a8adb3);
+  --paint-yellow: light-dark(#f5c542, #a8842a);
   --w5: #f43f5e;
   --w10: #8b5cf6;
 }

@@ -10,8 +10,8 @@ import re
 from collections import Counter, defaultdict
 
 from shapely import affinity, set_precision
-from shapely.geometry import MultiPolygon, Point, Polygon, box
-from shapely.ops import unary_union
+from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, box
+from shapely.ops import linemerge, nearest_points, unary_union
 from shapely.strtree import STRtree
 
 from walking import FT, ROOT, raw as rhino, ring_at, walk
@@ -22,6 +22,15 @@ REAL_FLOOR = 7        # ft. A layer lower than this is a roof step or an attic, 
 SLIVER = 25           # sq ft. Smaller leftovers between two floor outlines are dropped
 STACK_GAP = 3.5       # ft. A building this close above another stands on it
 MIN_HOUSE = 120       # sq ft. Smaller boxes are porches and sheds
+# The Blender model has only the main roads. The house blocks get the real neighborhood streets from the Rhino
+# model, which run through the gaps between its houses. Both widths are measured there.
+STREET_FT, WALKS_FT = 26.2, 41
+# where the design has its own streets and buildings, in its own axes. No real street is added inside
+OWN = [(-735, -545), (-735, -150), (-400, 770), (-60, 770), (-60, 1400), (700, 1400), (700, -870), (-60, -870), (-60, -730), (-310, -730), (-310, -545)]
+# the design's own street between the townhome rows, which the model draws as a pale strip
+STRIP = [(-1258, 1243.5), (-30, 1243.5)]
+JOIN = 25             # ft. A real street this close to one of the design's roads is that road, or runs into it
+PAINT_EXTRA = 0.35    # ft added around painted lines so they show from above
 # -------------------------------------------------------------------------------------------------
 
 D = json.loads((ROOT / "data/merrick-design.json").read_text())
@@ -253,6 +262,41 @@ frame = box(*base)
 del land["grass"]
 land = {k: g.intersection(frame).buffer(0.3).buffer(-0.6).buffer(0.3) for k, g in land.items()}
 
+# --- the neighborhood streets, from the Rhino model ---
+unplace = lambda p: (
+    math.cos(a) * (p[0] - tx) + math.sin(a) * (p[1] - ty),
+    -math.sin(a) * (p[0] - tx) + math.cos(a) * (p[1] - ty),
+)
+lines_of = lambda g: [l for l in getattr(g, "geoms", [g]) if l.geom_type == "LineString" and l.length > 0]
+own = land["road"]
+local = linemerge(MultiLineString([[unplace((p[0] * FT, p[1] * FT)) for p in l] for l in rhino["clLocal"]]))
+strip = LineString(STRIP)
+left = local.intersection(frame).difference(own.buffer(JOIN)).difference(Polygon(OWN)).difference(strip.buffer(3 * JOIN, cap_style=2))
+streets = [strip] + [l for l in lines_of(linemerge(left) if left.geom_type == "MultiLineString" else left) if l.length > 60]
+joins = []
+for l in streets:
+    for end in (Point(l.coords[0]), Point(l.coords[-1])):
+        road = nearest_points(own if l is strip else own.union(strip.buffer(STREET_FT / 2)), end)[0]
+        if 1 < end.distance(road) < JOIN + 14:
+            # run on into the design's road
+            k = 1 + 8 / end.distance(road)
+            joins.append(LineString([end, (end.x + (road.x - end.x) * k, end.y + (road.y - end.y) * k)]))
+net = unary_union(streets + joins)
+built = unary_union([p["foot"] for p in low]).buffer(2)
+street = net.buffer(STREET_FT / 2, join_style=1).intersection(frame).difference(built)
+walks = net.buffer(WALKS_FT / 2, join_style=1).intersection(frame).difference(built)
+land["road"] = own.union(street)
+land["paving"] = land["paving"].difference(street).union(walks.difference(land["road"]))
+for k in ("brick", "bike"):
+    land[k] = land[k].difference(street)
+home = [box(*k) for k in boxes]
+print(f"neighborhood streets: {round(sum(l.length for l in streets))} ft in {len(streets)} pieces, {len(joins)} joined to the design's roads")
+print("houses touching a street:", sum(1 for h in home if h.intersection(street).area > 20), "of", len(home), "| deepest overlap sq ft", round(max(h.intersection(street).area for h in home)))
+# the model's yard trees were placed without these streets, so the ones standing in a street are left out
+trees = [x for x in D["trees"] if not street.contains(Point(x[0], x[1]))]
+print("trees left out of the new streets:", len(D["trees"]) - len(trees))
+paint = {k: unary_union([solid(pairs(f)).buffer(PAINT_EXTRA, join_style=2) for f in fs]) for k, fs in D["paint"].items()}
+
 flat3 = lambda f: [t(c) for c in f]
 data = {
     "turn": {"a": round(a, 5), "x": round(tx, 1), "y": round(ty, 1)},
@@ -260,13 +304,14 @@ data = {
     "buildings": out,
     "houses": [c for h in houses for c in h],
     "land": {k: rings(g, 40, 0.5) for k, g in land.items()},
+    "paint": {k: rings(g, 1, 0.25) for k, g in paint.items()},
     "solids": {k: [[m, flat3(f)] for m, f in v] for k, v in D["solids"].items()},
-    "trees": [c for x, y, z, s, h in D["trees"] for c in (round(x), round(y), round(z), t(s), t(h))],
+    "trees": [c for x, y, z, s, h in trees for c in (round(x), round(y), round(z), t(s), t(h))],
 }
 (ROOT / "src/data/design.json").write_text(json.dumps(data, separators=(",", ":")))
 
 print(f"fit: turned {math.degrees(a):.2f} degrees, {sum(g < 15 for g in gaps)} of {len(gaps)} houses within 15 ft, middle gap {gaps[len(gaps) // 2]:.1f} ft")
-print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(D["trees"]), "| buildings", sum(1 for r in out if not r.get("deck")), "| decks", sum(1 for r in out if r.get("deck")))
+print("house boxes", len(boxes), "sq ft", round(sum((k[2] - k[0]) * (k[3] - k[1]) for k in boxes)), "drawn", len(houses), "| trees", len(trees), "| buildings", sum(1 for r in out if not r.get("deck")), "| decks", sum(1 for r in out if r.get("deck")))
 print("floor counts against the model:", dict(check))
 print("rings", dict(Counter((r["ring"], "deck" if r.get("deck") else "building") for r in out)))
 print("sizes KB", {k: round(len(json.dumps(v, separators=(",", ":"))) / 1024) for k, v in data.items()})

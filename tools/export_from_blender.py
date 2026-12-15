@@ -123,6 +123,14 @@ for o in seen:
         if k and abs(nz) > 0.95 and -0.5 < z < 2.2 and a > 1:
             land[k].append([r1(z), [c for q in f for c in (r1(q.x), r1(q.y))]])
 
+# --- paint on the roads: lanes, medians, arrows and crosswalks ---
+paint = {"white": [], "yellow": []}
+for o in seen:
+    if o.type == "MESH" and o.name.startswith(("Road paint", "Street paint", "Access paint")):
+        for f, nz, a, mat in faces(o):
+            if nz > 0.9 and "marking" in mat:
+                paint["yellow" if "amber" in mat else "white"].append([c for q in f for c in (round(q.x, 2), round(q.y, 2))])
+
 # --- houses: four walls and a hip roof each ---
 wall, roof = [], []
 for f, nz, a, mat in faces(by_name["suburb homes"]):
@@ -160,6 +168,7 @@ out = {
     "base": [r1(min(p[0] for p in base)), r1(min(p[1] for p in base)), r1(max(p[0] for p in base)), r1(max(p[1] for p in base))],
     "buildings": buildings,
     "land": land,
+    "paint": paint,
     "walls": [[[r1(c) for c in p] for p in f] for f in wall],
     "roofs": [[[r1(c) for c in p] for p in f] for f in roof],
     "solids": solids,
