@@ -14,7 +14,7 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island. It shows
 | --- | --- | --- |
 | Houses, roofs, trees, streets, station | as drawn | the Rhino model |
 | Height cap | Ring 1 65 ft, Ring 2 45 ft | 6 and 4 floors, counted in the Merrick vision (joshua-butler.com/merrick-tod), confirmed by the user on 2026-12-15 |
-| Points floors | Ring 1 up to 4, Ring 2 up to 2 | same: the tallest there is 10 floors beside the station, 6 up Merrick Ave. Also confirmed |
+| Points floors | Ring 1 up to 4, Ring 2 up to 2 | same: counted as 10 floors at the tallest, 6 up Merrick Ave. Also confirmed. The user's SketchUp model has 12 floors (131 ft) at the tallest, west of Merrick Ave by the tracks, on land that is not a lot here |
 | Floor heights | shops 15 ft, homes 10 ft | Hub Massing Lab |
 | Street wall | 1 times the street width, never above the cap | lowest multiple in Hub Massing Lab (Ring 3) |
 | Setback slope | twice the street wall multiple | Hub Massing Lab |
