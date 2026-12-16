@@ -19,7 +19,7 @@ In the Design view, tap a building, parking or an open lot (shaded):
 For the whole transect at once, the panel can:
 
 - **Color by zone** instead of by use, in the regulating plan's own colors.
-- **Fill open lots** with what their zone asks for. The 8 commercial lots stay open, because the plan gives them no height.
+- **Fill open lots** with what their zone asks for. The 8 commercial lots stay open. The plan gives them no height, and leaving them open is decided. You can still tap one and add a building.
 - **Fit buildings to zones.**
 
 Undo steps back one change at a time, and can undo Start over too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
