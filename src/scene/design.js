@@ -3,13 +3,15 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
-import { housesGone, inside, treesLeft, uses } from '../layout/edits.js';
+import { housesGone, inside, treesLeft } from '../layout/edits.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex } from './materials.js';
 import { scene } from './renderer.js';
 
 const lambert = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
 const LOT_Y = 1.7; // just above the paving
+const FLAT_Y = 0.9; // surface parking and open lots, where the ground is bare
+const MOVED_Y = 1.5; // surface parking that was moved, over any street or paving
 const LIFT = new THREE.Color(0x2e2e2e); // keeps white walls in shade light gray. A look, not a measurement
 const inScene = (poly) => poly.map((r) => r.map(ground));
 
@@ -29,7 +31,13 @@ export function onMap([px, py]) {
   return ground([Math.cos(a) * px - Math.sin(a) * py + x, Math.sin(a) * px + Math.cos(a) * py + y]);
 }
 
-/** The design's trees, without the ones on parking that is now a building. */
+/** A step in the scene, as [x, z], to one in the design's axes. */
+export function fromMap([dx, dz]) {
+  const { a } = app.design.turn;
+  return [Math.cos(a) * dx - Math.sin(a) * dz, -Math.sin(a) * dx - Math.cos(a) * dz];
+}
+
+/** The design's trees, without the ones on parking that is now a building or where something was moved to. */
 function plant() {
   const D = app.design,
     all = [];
@@ -47,10 +55,11 @@ function plant() {
   app.designG.add(app.designTrees);
 }
 
-/** The houses, as four walls and a hip roof, without the ones on lots that were built on. A tap on one finds its lot. */
+let boxes; // [x0, y0, x1, y1] of each house
+/** The houses, as four walls and a hip roof, without the ones on lots that were built on or under something that was moved. A tap on one finds its lot. */
 function settle() {
   const D = app.design,
-    gone = housesGone(app.P),
+    gone = housesGone(app.P, (boxes = boxes || Array.from({ length: D.houses.length / 15 }, (_, h) => D.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10)))),
     old = app.designHouses,
     key = [...gone].sort().join();
   if (old && old.parent === app.designG && old.userData.key === key) return;
@@ -145,44 +154,23 @@ export function buildDesignContext() {
   settle();
 }
 
-/** The floors of one use in a row, from the ground up: [color, bottom, top]. By zone or in white, the whole building is one color. */
-function bands(b) {
-  if (app.S.color !== 'use') return [[app.S.color === 'zone' ? zoneColor(b) : 'white', 0, b.H]];
-  const out = [];
-  for (const u of uses(b)) {
-    const c = u.use === 'shops' ? 'shops' : u.use === 'parking' ? 'deck' : b.changed ? 'g1' : 'g0',
-      last = out[out.length - 1];
-    if (last && last[0] === c) last[2] = u.y1;
-    else out.push([c, u.y0, u.y1]);
-  }
-  return out;
-}
-/** The one surface lot in a single family zone keeps the color of paving. */
+/** The one surface lot in a single family zone keeps the color of paving, and so does anything off the lots. */
 const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
+const colorOf = (b) => (app.S.color === 'zone' ? zoneColor(b) : app.S.color === 'white' ? 'white' : b.deck ? 'deck' : b.changed ? 'g1' : 'g0');
 /** Ground with no building on it: surface parking, or an open lot. In white, only buildings and decks are white. */
 const flatColor = (b) => (app.S.color === 'zone' ? zoneColor(b) : !b.lot ? 'open' : app.S.color === 'white' ? 'paving' : 'deck');
 
-/** The design's buildings, floor by floor, and the open lots, colored by what is on each floor, by zone or in white. */
-export function buildDesignScene(G) {
-  plant();
-  settle();
-  app.pick.push(...app.designHouses.children);
+/** Some of the design's masses, floor by floor, as one group that can be tapped. */
+function masses(list) {
   const by = {},
     edges = [],
-    to = (c) => (by[c] = by[c] || acc());
-  for (const b of app.P) {
-    if (b.into !== undefined) continue;
-    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(to(flatColor(b)), inScene(p), 0.9, b.id);
-    const cut = b.layers.length ? bands(b) : [];
-    for (const l of b.layers)
-      for (const [c, y0, y1] of cut) {
-        const lo = Math.max(l.y0, y0),
-          hi = Math.min(l.y1, y1);
-        // a wing with its own floor heights can leave a sliver at the edge of a band
-        if (hi - lo > 0.3) for (const p of l.polys) pushPrism(to(c), inScene(p), lo, hi, { fh: hi - lo, id: b.id, E: edges, roof: l.roof && hi > l.y1 - 0.31 });
-      }
+    to = (c) => (by[c] = by[c] || acc()),
+    T = placed();
+  for (const b of list) {
+    const up = b.up || 0;
+    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(to(flatColor(b)), inScene(p), b.at ? MOVED_Y : FLAT_Y, b.id);
+    for (const l of b.layers) for (const p of l.polys) pushPrism(to(colorOf(b)), inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
   }
-  const T = placed();
   for (const k in by) {
     if (!by[k].ix.length) continue;
     const m = mesh(by[k], lambert(C[k], { map: floorTex, ...(k === 'white' && { emissive: LIFT }) }), { cast: true });
@@ -190,17 +178,37 @@ export function buildDesignScene(G) {
     T.add(m);
   }
   T.add(lines(edges, C.edge, 0.45));
-  // put the buildings in place now, so a tap before the next frame finds them
+  // put them in place now, so a tap before the next frame finds them
   T.updateMatrixWorld(true);
-  G.add(T);
+  return T;
+}
+
+/** The design's buildings, parking and open lots. What is being dragged is a group of its own, so it can move alone. */
+export function buildDesignScene(G) {
+  plant();
+  settle();
+  app.pick.push(...app.designHouses.children);
+  const all = app.P.filter((b) => b.into === undefined);
+  G.add(masses(all.filter((b) => b.id !== app.held)));
+  app.heldG = app.held == null ? null : masses([app.P[app.held]]);
+  if (app.heldG) G.add(app.heldG);
+}
+
+/** Shows what is being dragged by ft away from where it was, standing up ft above the ground. The design itself changes when it is let go. */
+export function carry(by, up) {
+  const b = app.P[app.held],
+    [X, Z] = onMap(by), // the group's own place, plus the step
+    h = b.lot ? MOVED_Y + 0.1 - (b.at ? MOVED_Y : FLAT_Y) : up - (b.up || 0);
+  for (const g of [app.heldG, app.selG]) g.position.set(X, h, Z);
 }
 
 /** The outline of a building or a parking lot, and of the original lots it stands on. */
 export function designOutline(b, { color = C.meas, px = 2, lots = false } = {}) {
   const E = [],
     T = placed();
-  if (b.lot || b.open) for (const p of b.foot) pushPrism(acc(), inScene(p), 0.9, 2, { E });
-  for (const l of b.layers) for (const p of l.polys) pushPrism(acc(), inScene(p), l.y0, l.y1, { E, roof: l.roof });
+  const up = b.up || 0;
+  if (b.lot || b.open) for (const p of b.foot) pushPrism(acc(), inScene(p), b.at ? MOVED_Y : FLAT_Y, 2, { E });
+  for (const l of b.layers) for (const p of l.polys) pushPrism(acc(), inScene(p), up + l.y0, up + l.y1, { E, roof: l.roof });
   T.add(fatLines(E, color, px));
   if (lots && app.S.lots) {
     const L = [];

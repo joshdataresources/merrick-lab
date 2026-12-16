@@ -2,7 +2,7 @@ import { app } from '../app.js';
 import { change, changed, onChange, undo } from '../changes.js';
 import { PTS_GLASS } from '../scene/materials.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
-import { fits, homesIn, ruleOf } from '../layout/edits.js';
+import { fits, ruleOf } from '../layout/edits.js';
 import { DECK_LEVELS, ZONES } from '../rules/zones.js';
 import { DEFAULTS, fresh, LIMITS } from '../state.js';
 import { info, select } from './info.js';
@@ -40,17 +40,17 @@ const rules = () => `
 
 /** The design can be changed building by building, from the card that opens on a tap. */
 const tools = () => `
-    <h2>Change it</h2>
-    <p class="note" style="margin-top:0">Tap a building or deck to change its homes, parking and shops, replace one with the other, or combine it with a neighbor. Tap an open lot to build on it.</p>
+    <h2>Buildings and parking</h2>
+    <p class="note" style="margin-top:0">Drag one to move it on its own. Drag a building onto parking and it stands on top. Tap one to change its type or floors, or tap an open lot to add one. Drag the ground to turn the view.</p>
     <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Start over</button></div>
     <h2>Transect</h2>
     <p class="note" style="margin-top:0">${['T5', 'T4', 'T3'].map((z) => `${z} is ${ZONES[z].floors[0]} to ${ZONES[z].floors[1]} floors`).join(', ')}. Parking decks have ${DECK_LEVELS} levels.</p>
     <div class="seg" role="group" aria-label="Color the design by">
-      ${[['use', 'Color by use'], ['zone', 'Color by zone'], ['white', 'White']].map(([v, l]) => `<button data-color="${v}" aria-pressed="${app.S.color === v}">${l}</button>`).join('')}
+      ${[['type', 'Color by type'], ['zone', 'Color by zone'], ['white', 'White']].map(([v, l]) => `<button data-color="${v}" aria-pressed="${app.S.color === v}">${l}</button>`).join('')}
     </div>
     <div class="btns"><button class="btn" id="fill">Fill open lots</button><button class="btn" id="matchAll">Fit buildings to zones</button></div>`;
-/** The open lots the plan has a rule for. */
-const ready = () => app.P.filter((b) => b.open && b.into === undefined && (b.zone === 'deck' || ruleOf(b)));
+/** The open lots the plan has a rule for, with nothing moved onto them. */
+const ready = () => app.P.filter((b) => b.open && !b.taken && b.into === undefined && (b.zone === 'deck' || ruleOf(b)));
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function draw() {
@@ -75,15 +75,14 @@ const zones = (key) =>
     .map(([z, l]) => key(`z${z}`, l))
     .join('');
 
-/** What is on the floors. */
-const use = (key) => key('g0', 'Homes') + (app.P.some((b) => b.into === undefined && b.changed && homesIn(b)) ? key('g1', 'Homes, changed') : '') + key('shops', 'Shops') + key('deck', 'Parking');
+const types = (key) => key('g0', 'Buildings') + (app.P.some((b) => b.into === undefined && b.changed && !b.deck && !b.lot) ? key('g1', 'Buildings, changed') : '') + key('deck', 'Parking');
 
 /** Text that follows the rules without redrawing the fields being typed in. */
 function readouts() {
   const S = app.S,
     replaced = app.lots.reduce((a, l) => a + l.n, 0),
     design = S.view === 'design',
-    free = app.P.filter((b) => b.open && b.into === undefined).length,
+    free = app.P.filter((b) => b.open && !b.taken && b.into === undefined).length,
     all = app.P.filter((b) => !b.open && b.into === undefined),
     decks = all.filter((b) => b.deck).length,
     lots = all.filter((b) => b.lot).length,
@@ -106,7 +105,7 @@ function readouts() {
   const key = (c, l, o = '') => `<span><i style="background:var(--${c});${o}"></i>${l}</span>`;
   $('legend').innerHTML =
     (S.view === 'hub' ? key('g0', 'New buildings') + key('pts', 'Points floors', `opacity:${PTS_GLASS}`) : '') +
-    (design ? { use, zone: zones, white: () => key('white', 'New buildings and decks') }[S.color](key) : '') +
+    (design ? { type: types, zone: zones, white: () => key('white', 'New buildings and decks') }[S.color](key) : '') +
     (design && S.color !== 'zone' && S.lots && free ? key('open', 'Open lots') : '') +
     key('now', S.view === 'now' ? 'Other buildings' : 'Stays as it is') +
     key('roof', 'Houses') +

@@ -17,7 +17,7 @@ import { buildContext } from './scene/context.js';
 import { buildDesignContext, onMap } from './scene/design.js';
 import { buildDowntownScene } from './scene/downtown.js';
 import * as panel from './ui/panel.js';
-import * as info from './ui/info.js';
+import * as pointer from './ui/pointer.js';
 import * as rail from './ui/rail.js';
 import * as changes from './changes.js';
 import * as debug from './debug.js';
@@ -25,7 +25,8 @@ import * as debug from './debug.js';
 const at = (flat) => ground(pairs(flat)[0]);
 app.data = data;
 app.S = fresh();
-app.sel = null;
+app.sel = null; // the mass that is picked
+app.held = null; // the one being dragged
 app.half = data.half / 10;
 app.lots = readLots(data);
 app.design = design;
@@ -49,7 +50,7 @@ loop.initNames();
 panel.init();
 panel.show();
 rail.init();
-info.init();
+pointer.init();
 document.getElementById('load').hidden = true;
 loop.init();
 debug.init();

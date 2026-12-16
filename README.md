@@ -8,19 +8,21 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 
 ## Change the design
 
-In the Design view, tap a building, parking or an open lot (shaded):
+There are two types of mass in the Design view, **buildings** and **parking**:
 
-- **Homes, parking and shops.** Each building is a stack: shops at the bottom, then parking levels, then homes, as in the street section in the user's deck. Each has its own − and +, so one building can differ from the one next to it. A parking deck is a stack with no homes, and can go down to a surface lot. The last floor of a building stays. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. A step taken back leaves the building exactly as it was.
-- **Replace a deck with a building, or a building with a deck.** It stands on the same ground. A building follows its zone, and a deck gets two levels. Replaced again with nothing else changed, the first one comes back.
-- **Build on an open lot** (shaded). Add a building, which follows its zone, or a deck. It covers the whole lot, and the houses and trees on it go. Clear the lot puts them back.
-- **Fit to its zone.** A building with fewer or more floors than its zone asks for, or without its shops, can be fitted in one tap.
-- **Combine lots.** Tap Combine with a neighbor, then a neighbor outlined in orange. The new building or deck fills the gap between the lots and gets the first one's floors and uses. An open lot is built on.
+- **Drag one to move it.** Only that one moves. It stays on the model, and can overlap another building. Drag the ground or a house that stays to turn the view, and use two fingers or the wheel to zoom. Houses and trees under it go, and come back when it leaves. Put it back returns it to where it was drawn.
+- **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes up and down with the deck's levels, and back to the ground if the deck is moved away. Dragging a deck never lifts anything.
+- **Tap one to switch its type** between Building and Parking, on the same ground. A building gets the floors its zone asks for, and parking gets two levels. Switched back with nothing else changed, the first one comes back.
+- **Add or remove floors** with + and −. The last floor of a building stays, and parking goes down to a surface lot. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. A step taken back leaves it exactly as it was.
+- **Build on an open lot** (shaded). Tap it and add a building or parking. It covers the whole lot, and the houses and trees on it go. Clear the lot puts them back.
+- **Fit to its zone.** A building with fewer or more floors than its zone asks for can be fitted in one tap.
+- **Combine lots.** Tap Combine with a neighbor, then a neighbor outlined in orange. The new building or deck fills the gap between the lots and gets the first one's type and floors. An open lot is built on. One that was moved can't be combined.
 
 For the whole transect at once, the panel can:
 
-- **Color by zone** instead of by use, in the regulating plan's own colors.
+- **Color by zone** instead of by type, in the regulating plan's own colors.
 - **Show it in white.** Every new building and deck turns plain white, like a paper model. Streets, houses and buildings that stay keep their colors, and surface parking takes the color of paving.
-- **Fill open lots** with what their zone asks for. The 8 commercial lots stay open. The plan gives them no height, and leaving them open is decided. You can still tap one and add a building.
+- **Fill open lots** with what their zone asks for. The 8 commercial lots stay open. The plan gives them no height, and leaving them open is decided. You can still tap one and add a building. A lot that something was moved onto is skipped too.
 - **Fit buildings to zones.**
 
 Undo steps back one change at a time, and can undo Start over too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
@@ -49,8 +51,7 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 | Buildings with points 20%, shortest building 55% | | Hub Massing Lab defaults |
 | Design buildings, floors, decks, parking spaces, transect zones | heights and floors as drawn, outlines as simple boxes | `Merrick-Working-Model.blend` |
 | Floors in each zone | T5 6 to 8, T4 4 to 6, T3 2 to 3 | the transect slide of the user's "Merrick TOD, node to place" slides (spring 2026) |
-| What a new building starts with | T5 shops, 1 parking level, 4 floors of homes. T4 shops and 3 floors of homes. T3 3 floors of homes | the building drawings per zone in the same slides |
-| Parking levels inside a building | up to 2 in T5 when fitted to the zone, none in T4 or T3 | the street section in the same slides marks floors 2 and 3 "residential or parking" |
+| What a new building starts with | 6 floors in T5, 4 in T4, 3 in T3 | the building drawings per zone in the same slides |
 | New decks | 2 levels | "two-story decks" in the same slides |
 | Original lots | 582 lots, traced | the user's Merrick Downtown Regulating Plan |
 | Floors added on a one-floor building | 11.6 ft | the middle height of all upper floors in the Blender model. On taller buildings a new floor is as tall as the one it copies |
@@ -69,7 +70,8 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - **A house stands on a lot** when at least a quarter of it does, so it goes when that lot is built on. Boxes fill the lot, with no yards. That was decided on 2026-12-15.
 - **Zones** come from the regulating plan, because the user asked for its rules (2026-12-15). A building's zone is the one under most of it. For 25 buildings, such as the Boulevard and Library Row lots, the Blender model says something else. A building put where the plan wants a parking deck follows the zone in the model.
 - **The plan's floors are a starting point, not a limit.** Nothing is marked as too tall or too low, and any number of floors can be set.
-- **What is on each floor as drawn.** The model doesn't say, so buildings in T5 and T4 start with one floor of shops, as the plan asks, and homes above. Residential rows and the homes along the deck are all homes. Upper floors can also be offices in the user's drawings. The app calls them homes.
+- **Two types of mass, buildings and parking** (the user, 2026-12-15). An earlier version split each building into homes, parking and shops, which was more than needed. Parking under homes, as in the user's street section, is now a building dragged onto a deck.
+- **A mass that was moved** takes the zone and the lots under its new place. Walking times follow the real streets and are worked out when the data is built, so a moved one shows none.
 - **Side by side** means lots at most 15 ft apart that face each other for at least 10 ft.
 - **Surface parking** is the seven paved lots with painted stalls next to downtown buildings. House driveways and the library's parking are left out.
 - **No rings.** Buildings go on their lots and heights are worked out there, not by distance from the station (decided by the user on 2026-12-15). Walking times are shown as plain facts.
@@ -90,5 +92,5 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
 - `src/rules/` is copied from Hub Massing Lab at commit 345dc23, except `zones.js`, which holds the transect rules. `src/layout/lots.js` applies it to each lot.
 - `src/layout/design.js` reads the design. `src/layout/edits.js` applies the changes to it, `src/changes.js` keeps the list of them, and `src/saved.js` stores it in the browser. `src/scene/design.js` draws the design.
-- `src/scene/context.js` draws what stays, `src/scene/downtown.js` what changes, `src/ui/panel.js` the rules.
+- `src/scene/context.js` draws what stays, `src/scene/downtown.js` what changes, `src/ui/panel.js` the rules. `src/ui/pointer.js` tells a tap from a drag.
 - `src/state.js` holds the starting rules for hub massing.

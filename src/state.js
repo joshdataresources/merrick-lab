@@ -16,7 +16,7 @@ export const DEFAULTS = {
   trees: true,
   lots: true,
   names: true,
-  color: 'use', // the design's buildings by 'use', by 'zone' or all 'white'
+  color: 'type', // the design's buildings and parking by 'type', by 'zone' or all 'white'
 };
 
 export const LIMITS = {

@@ -1,4 +1,4 @@
-// The changes made to the design: floors added or removed, lots combined, parking converted.
+// The changes made to the design: masses moved, floors added or removed, types switched, lots combined.
 import { app } from './app.js';
 import { replay } from './layout/edits.js';
 import { forget, load, save } from './saved.js';
@@ -6,7 +6,7 @@ import { forget, load, save } from './saved.js';
 let after = () => {};
 export const onChange = (fn) => (after = fn);
 
-const run = () => (app.P = replay(app.plan, app.design.links, app.changes));
+const run = () => (app.P = replay(app.plan, app.design.links, app.changes, app.design.lots));
 
 export function init() {
   app.changes = load(app.design);

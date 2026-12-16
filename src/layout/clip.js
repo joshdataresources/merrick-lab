@@ -48,3 +48,16 @@ export const join = (polys) =>
 
 /** True when a polygon overlaps any of the others. */
 export const meets = (poly, others) => others.length > 0 && pc.intersection([tenths(poly)], others.map(tenths)).length > 0;
+
+const reach = (polys) => {
+  const p = polys.flatMap((q) => q[0]);
+  return [0, 1].flatMap((k) => [p.reduce((m, c) => Math.min(m, c[k]), Infinity), p.reduce((m, c) => Math.max(m, c[k]), -Infinity)]);
+};
+/** How much ground two lists of polygons share, in sq ft. */
+export function overlap(a, b) {
+  if (!a.length || !b.length) return 0;
+  const p = reach(a),
+    q = reach(b);
+  if (p[1] <= q[0] || q[1] <= p[0] || p[3] <= q[2] || q[3] <= p[2]) return 0;
+  return pc.intersection(a.map(tenths), b.map(tenths)).reduce((s, poly) => s + polyArea(poly.map((r) => r.slice(0, -1))), 0) / 100;
+}

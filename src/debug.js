@@ -40,7 +40,7 @@ export function init() {
           l = b.lot || b.open ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
           r = l.polys[0][0],
           [x, z] = onMap([0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length));
-        return onScreen(x, l.y1, z);
+        return onScreen(x, l.y1 + (b.up || 0), z);
       }
       const b = app.B[id],
         s = b.shapes[b.shapes.length - 1],
