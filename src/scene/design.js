@@ -3,7 +3,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
-import { housesGone, inside, treesLeft } from '../layout/edits.js';
+import { housesGone, inside, treesLeft, uses } from '../layout/edits.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex } from './materials.js';
 import { scene } from './renderer.js';
@@ -144,18 +144,40 @@ export function buildDesignContext() {
   settle();
 }
 
-/** The design's buildings, floor by floor, and the open lots. Parking has its own color, and so do buildings that were changed. */
+/** The floors of one use in a row, from the ground up: [color, bottom, top]. By zone, the whole building is one color. */
+function bands(b) {
+  if (app.S.color === 'zone') return [[zoneColor(b), 0, b.H]];
+  const out = [];
+  for (const u of uses(b)) {
+    const c = u.use === 'shops' ? 'shops' : u.use === 'parking' ? 'deck' : b.changed ? 'g1' : 'g0',
+      last = out[out.length - 1];
+    if (last && last[0] === c) last[2] = u.y1;
+    else out.push([c, u.y0, u.y1]);
+  }
+  return out;
+}
+/** The one surface lot in a single family zone keeps the color of paving. */
+const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
+
+/** The design's buildings, floor by floor, and the open lots, colored by what is on each floor or by zone. */
 export function buildDesignScene(G) {
   plant();
   settle();
   app.pick.push(...app.designHouses.children);
-  const by = { g0: acc(), g1: acc(), deck: acc(), open: acc() },
-    edges = [];
+  const by = {},
+    edges = [],
+    to = (c) => (by[c] = by[c] || acc());
   for (const b of app.P) {
     if (b.into !== undefined) continue;
-    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(by[b.lot ? 'deck' : 'open'], inScene(p), 0.9, b.id);
+    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(to(app.S.color === 'zone' ? zoneColor(b) : b.lot ? 'deck' : 'open'), inScene(p), 0.9, b.id);
+    const cut = b.layers.length ? bands(b) : [];
     for (const l of b.layers)
-      for (const p of l.polys) pushPrism(by[b.deck ? 'deck' : b.changed ? 'g1' : 'g0'], inScene(p), l.y0, l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+      for (const [c, y0, y1] of cut) {
+        const lo = Math.max(l.y0, y0),
+          hi = Math.min(l.y1, y1);
+        // a wing with its own floor heights can leave a sliver at the edge of a band
+        if (hi - lo > 0.3) for (const p of l.polys) pushPrism(to(c), inScene(p), lo, hi, { fh: hi - lo, id: b.id, E: edges, roof: l.roof && hi > l.y1 - 0.31 });
+      }
   }
   const T = placed();
   for (const k in by) {

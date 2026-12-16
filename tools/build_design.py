@@ -41,7 +41,7 @@ ON_LOT = 0.2          # share of a lot, or of a building, that counts as standin
 ALLEY = 15            # ft. Lots this close or closer can be combined. Their buildings fill the gap
 SIDE_BY_SIDE = 10     # ft. Two lots must face each other for at least this long to be combined
 # Lots with no new building, where one can be added. T2 lots, parks, public places and the church are not offered
-OPEN_ZONES = {"T3": "T3", "T4": "T4", "T5": "T5", "commercial": "Commercial", "deck": "Parking deck"}
+OPEN_ZONES = ("T3", "T4", "T5", "commercial", "deck")
 OPEN_LEAST = 1500     # sq ft. Smaller leftovers between streets and buildings are not offered
 NARROW = 12           # ft. Strips of a lot narrower than this are not built on
 HOUSE_ON = 0.25       # share of a house on a lot that makes it stand in the way
@@ -358,6 +358,12 @@ for rec, f in zip(out, feet):
     # a building stands on a lot when it covers a fair part of it, or when a fair part of the building is there
     share = [(f.intersection(g).area, k) for k, (_, g) in enumerate(lots) if f.intersects(g)]
     rec["on"] = [k for a, k in share if a > ON_LOT * min(f.area, lots[k][1].area)] or [k for a, k in sorted(share)[-1:]]
+    # its zone in the plan is the one under most of it
+    zones = Counter()
+    for part, k in share:
+        zones[lots[k][0]] += part
+    if zones:
+        rec["z"] = zones.most_common(1)[0][0]
 print("original lots", len(lots), "| off the plan:", [r["n"] for r in out if not r["on"]], "| lots under each:", dict(Counter(len(r["on"]) for r in out)))
 
 # --- the ground, painted from the lowest surface up so each spot keeps what is on top ---
@@ -435,10 +441,10 @@ for k, (z, g) in enumerate(lots):
     f = Polygon(f.exterior).simplify(2) if Polygon(f.exterior).area < 1.02 * f.area else f.simplify(2)
     c = place(f.centroid.coords[0])
     there = [i for i, h in enumerate(spots) if h.intersection(g).area > HOUSE_ON * h.area]
-    opened.append({"n": "Original lot", "open": 1, "min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "h": 0, "fl": 0, "s": [], "foot": rings(f), "t": OPEN_ZONES[z], "houses": there, "on": [k]})
+    opened.append({"n": "Original lot", "open": 1, "min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "h": 0, "fl": 0, "s": [], "foot": rings(f), "z": z, "houses": there, "on": [k]})
     feet.append(f)
 out += opened
-print("open lots", len(opened), dict(Counter(r["t"] for r in opened)), "| sq ft", round(sum(f.area for f in feet[-len(opened):])), "| houses on them", len({i for r in opened for i in r["houses"]}))
+print("open lots", len(opened), dict(Counter(r["z"] for r in opened)), "| sq ft", round(sum(f.area for f in feet[-len(opened):])), "| houses on them", len({i for r in opened for i in r["houses"]}))
 
 links = []
 for i, j in combinations(range(len(out)), 2):

@@ -10,11 +10,17 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 
 In the Design view, tap a building, parking or an open lot (shaded):
 
-- **Build on an open lot.** An open lot is an original lot with no new building on it. Add a building (one ground floor) or parking (one level). Either one covers the whole lot, and the houses and trees on it go. Clear the lot puts them back.
-- **Floors.** Add or remove one at a time, down to one. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. Removed floors come back exactly as they were.
-- **Parking levels.** Parking works the same way, one level at a time, down to a surface lot and back up to a deck.
-- **Combine lots.** Tap Combine with a neighbor, then a neighbor outlined in orange. The new building or deck fills the gap between the lots and gets the first one's use, number of floors and floor heights. A neighbor with another use is converted, and an open lot is built on.
-- **Convert.** Parking becomes a building, or a building becomes parking, with the same outline, floors and height. What was built on an open lot gets the usual floor heights for its new use. A surface lot becomes a building with one ground floor. Trees that stood on parking go.
+- **Homes, parking and shops.** Each building is a stack: shops at the bottom, then parking levels, then homes, as in the street section in the user's deck. Each has its own − and +, so one building can differ from the one next to it. A parking deck is a stack with no homes, and can go down to a surface lot. The last floor of a building stays. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. A step taken back leaves the building exactly as it was.
+- **Replace a deck with a building, or a building with a deck.** It stands on the same ground. A building follows its zone, and a deck gets two levels. Replaced again with nothing else changed, the first one comes back.
+- **Build on an open lot** (shaded). Add a building, which follows its zone, or a deck. It covers the whole lot, and the houses and trees on it go. Clear the lot puts them back.
+- **Fit to its zone.** A building with fewer or more floors than its zone asks for, or without its shops, can be fitted in one tap.
+- **Combine lots.** Tap Combine with a neighbor, then a neighbor outlined in orange. The new building or deck fills the gap between the lots and gets the first one's floors and uses. An open lot is built on.
+
+For the whole transect at once, the panel can:
+
+- **Color by zone** instead of by use, in the regulating plan's own colors.
+- **Fill open lots** with what their zone asks for. The 8 commercial lots stay open, because the plan gives them no height.
+- **Fit buildings to zones.**
 
 Undo steps back one change at a time, and can undo Start over too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
 
@@ -41,9 +47,13 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 | Walking | 3 mph along the streets, from the station label | Hub Massing Lab speed, model streets |
 | Buildings with points 20%, shortest building 55% | | Hub Massing Lab defaults |
 | Design buildings, floors, decks, parking spaces, transect zones | heights and floors as drawn, outlines as simple boxes | `Merrick-Working-Model.blend` |
+| Floors in each zone | T5 6 to 8, T4 4 to 6, T3 2 to 3 | the transect slide of the user's "Merrick TOD, node to place" slides (spring 2026) |
+| What a new building starts with | T5 shops, 1 parking level, 4 floors of homes. T4 shops and 3 floors of homes. T3 3 floors of homes | the building drawings per zone in the same slides |
+| Parking levels inside a building | up to 2 in T5 when fitted to the zone, none in T4 or T3 | the street section in the same slides marks floors 2 and 3 "residential or parking" |
+| New decks | 2 levels | "two-story decks" in the same slides |
 | Original lots | 582 lots, traced | the user's Merrick Downtown Regulating Plan |
 | Floors added on a one-floor building | 11.6 ft | the middle height of all upper floors in the Blender model. On taller buildings a new floor is as tall as the one it copies |
-| Ground floor on an open lot or a converted surface lot | 14 ft | the middle height of all ground floors in the Blender model |
+| Ground floor of a new building | 14 ft | the middle height of all ground floors in the Blender model. The slides say 12 ft, and 45 ft for 4 floors. The model's heights are used so new buildings line up with the ones beside them |
 | Parking levels added | 11.4 ft | the middle height of all levels in the two four-level decks in the Blender model. On taller decks a new level is as tall as the one it copies |
 | Parking area | outline times levels | measured on the boxes. The two-level deck counts its open roof |
 | Parking spaces | 367 in the two-level deck | the Blender model. It gives no count for the other decks and lots, so the app says that |
@@ -56,7 +66,9 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - **Standing on a lot** means covering at least a fifth of it, or having at least a fifth of the building there.
 - **Open lots** are the 65 original lots with no new building in the plan's denser zones: 48 T3, 6 T4, 1 T5, 8 commercial and 2 marked for parking decks. T2 lots, parks, public places and the church are not offered. Each one is trimmed back from streets, sidewalks and buildings that stay. Three are not offered for lack of room: two taken up by a building that stays and its paving, and a 777 sq ft corner.
 - **A house stands on a lot** when at least a quarter of it does, so it goes when that lot is built on. Boxes fill the lot, with no yards. That was decided on 2026-12-15.
-- **Zones.** A building's transect zone comes from the Blender model. The regulating plan sometimes says something else: the Boulevard lots are T4 in the model and T5 in the plan.
+- **Zones** come from the regulating plan, because the user asked for its rules (2026-12-15). A building's zone is the one under most of it. For 25 buildings, such as the Boulevard and Library Row lots, the Blender model says something else. A building put where the plan wants a parking deck follows the zone in the model.
+- **The plan's floors are a starting point, not a limit.** Nothing is marked as too tall or too low, and any number of floors can be set.
+- **What is on each floor as drawn.** The model doesn't say, so buildings in T5 and T4 start with one floor of shops, as the plan asks, and homes above. Residential rows and the homes along the deck are all homes. Upper floors can also be offices in the user's drawings. The app calls them homes.
 - **Side by side** means lots at most 15 ft apart that face each other for at least 10 ft.
 - **Surface parking** is the seven paved lots with painted stalls next to downtown buildings. House driveways and the library's parking are left out.
 - **No rings.** Buildings go on their lots and heights are worked out there, not by distance from the station (decided by the user on 2026-12-15). Walking times are shown as plain facts.
@@ -66,7 +78,6 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - **Design heights** are measured from each building's ground floor to its roof, without the parapet.
 - **Design streets.** The Blender model has the main roads, drawn straight, with their paint. It has no streets between the houses. Those come from the Rhino model (26 ft wide, 41 ft with sidewalks), turned to fit and joined to the design's roads. They run through the gaps between the design's own houses. 143 yard trees that would stand in them are left out, and 7 of 790 houses touch one.
 - **Design walking times** follow the real streets to each building's center, since the straight streets are a drawing choice.
-- **Parking decks** have their own color.
 - **Units.** The Rhino file is labeled millimeters but drawn in meters. The app uses feet.
 
 ## How it fits together
@@ -76,7 +87,7 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - `tools/build_design.py` turns that into `src/data/design.json`: the map fit, floors and the ground. `npm run data` runs both data steps.
 - `tools/trace_lots.py` traces the lots into `data/merrick-lots.json`. `npm run lots` runs it and rebuilds the design. It needs numpy, scipy and pillow as well as shapely 2.1.
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
-- `src/rules/` is copied from Hub Massing Lab at commit 345dc23. `src/layout/lots.js` applies it to each lot.
+- `src/rules/` is copied from Hub Massing Lab at commit 345dc23, except `zones.js`, which holds the transect rules. `src/layout/lots.js` applies it to each lot.
 - `src/layout/design.js` reads the design. `src/layout/edits.js` applies the changes to it, `src/changes.js` keeps the list of them, and `src/saved.js` stores it in the browser. `src/scene/design.js` draws the design.
 - `src/scene/context.js` draws what stays, `src/scene/downtown.js` what changes, `src/ui/panel.js` the rules.
 - `src/state.js` holds the starting rules for hub massing.

@@ -2,6 +2,8 @@ import { app } from '../app.js';
 import { change, changed, onChange, undo } from '../changes.js';
 import { PTS_GLASS } from '../scene/materials.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
+import { fits, homesIn, ruleOf } from '../layout/edits.js';
+import { DECK_LEVELS, ZONES } from '../rules/zones.js';
 import { DEFAULTS, fresh, LIMITS } from '../state.js';
 import { info, select } from './info.js';
 
@@ -39,8 +41,16 @@ const rules = () => `
 /** The design can be changed building by building, from the card that opens on a tap. */
 const tools = () => `
     <h2>Change it</h2>
-    <p class="note" style="margin-top:0">Tap a building or parking to change its floors, combine it with a neighbor, or turn one into the other. Tap an open lot to put a building or parking on it.</p>
-    <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Start over</button></div>`;
+    <p class="note" style="margin-top:0">Tap a building or deck to change its homes, parking and shops, replace one with the other, or combine it with a neighbor. Tap an open lot to build on it.</p>
+    <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Start over</button></div>
+    <h2>Transect</h2>
+    <p class="note" style="margin-top:0">${['T5', 'T4', 'T3'].map((z) => `${z} is ${ZONES[z].floors[0]} to ${ZONES[z].floors[1]} floors`).join(', ')}. Parking decks have ${DECK_LEVELS} levels.</p>
+    <div class="seg" role="group" aria-label="Color the design by">
+      ${[['use', 'Color by use'], ['zone', 'Color by zone']].map(([v, l]) => `<button data-color="${v}" aria-pressed="${app.S.color === v}">${l}</button>`).join('')}
+    </div>
+    <div class="btns"><button class="btn" id="fill">Fill open lots</button><button class="btn" id="matchAll">Fit buildings to zones</button></div>`;
+/** The open lots the plan has a rule for. */
+const ready = () => app.P.filter((b) => b.open && b.into === undefined && (b.zone === 'deck' || ruleOf(b)));
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function draw() {
@@ -57,6 +67,13 @@ export function draw() {
     ${SHOW.filter(([k]) => S.view === 'design' || (k !== 'lots' && k !== 'built')).map(([k, l]) => `<label class="row"><span>${l}</span><input type="checkbox" data-show="${k}" ${S[k] ? 'checked' : ''} /></label>`).join('')}`;
   readouts();
 }
+
+/** The zones that have something on them now, in the plan's order. */
+const zones = (key) =>
+  Object.entries({ T5: 'T5', T4: 'T4', T3: 'T3', commercial: 'Commercial', deck: 'Parking decks', public: 'Public' })
+    .filter(([z]) => app.P.some((b) => b.zone === z && b.into === undefined && (!b.open || app.S.lots)))
+    .map(([z, l]) => key(`z${z}`, l))
+    .join('');
 
 /** Text that follows the rules without redrawing the fields being typed in. */
 function readouts() {
@@ -80,14 +97,13 @@ function readouts() {
   if (design) {
     $('undo').disabled = !app.changes.length;
     $('over').disabled = !changed();
+    $('fill').disabled = !ready().length;
+    $('matchAll').disabled = !app.P.some((b) => b.into === undefined && !fits(b));
   }
   const key = (c, l, o = '') => `<span><i style="background:var(--${c});${o}"></i>${l}</span>`;
   $('legend').innerHTML =
-    (S.view !== 'now' ? key('g0', 'New buildings') : '') +
-    (S.view === 'hub' ? key('pts', 'Points floors', `opacity:${PTS_GLASS}`) : '') +
-    (design && all.some((b) => b.changed && !b.deck && !b.lot) ? key('g1', 'Changed') : '') +
-    (design ? key('deck', 'Parking') : '') +
-    (design && S.lots && free ? key('open', 'Open lots') : '') +
+    (S.view === 'hub' ? key('g0', 'New buildings') + key('pts', 'Points floors', `opacity:${PTS_GLASS}`) : '') +
+    (design && S.color === 'zone' ? zones(key) : design ? key('g0', 'Homes') + (all.some((b) => b.changed && homesIn(b)) ? key('g1', 'Homes, changed') : '') + key('shops', 'Shops') + key('deck', 'Parking') + (S.lots && free ? key('open', 'Open lots') : '') : '') +
     key('now', S.view === 'now' ? 'Other buildings' : 'Stays as it is') +
     key('roof', 'Houses') +
     (design && S.lots ? '<span><i class="line" style="background:var(--lot)"></i>Original lots</span>' : '');
@@ -154,6 +170,15 @@ export function init() {
       info();
       el.querySelector(`[data-view="${view}"]`).focus();
     }
+    const { color } = e.target.dataset;
+    if (color) {
+      app.S.color = color;
+      buildDowntownScene();
+      draw();
+      el.querySelector(`[data-color="${color}"]`).focus();
+    }
+    if (e.target.id === 'fill') change({ do: 'fill' });
+    if (e.target.id === 'matchAll') change({ do: 'matchAll' });
     if (e.target.id === 'undo') undo();
     if (e.target.id === 'over') change({ do: 'reset' });
     if (e.target.id === 'reset') {

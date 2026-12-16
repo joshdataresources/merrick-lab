@@ -52,14 +52,19 @@ test('tapping a building in the design shows its numbers', async ({ page }) => {
   const p = await page.evaluate((i) => window.__merrick.roof(i), id);
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('#info')).toContainText('Grocery building');
-  await expect(page.locator('#info')).toContainText('96 ft');
-  await expect(page.locator('#floors')).toHaveText('7');
+  await expect(page.locator('#info')).toContainText('96 ft, 7 floors');
+  await mix(page, 6, 0, 1);
+  await expect(page.locator('#info')).toContainText('The plan asks for6 to 8 floors');
   await expect(page.locator('#info')).not.toContainText('limit');
   // a selection in the design does not carry over to the other buildings
   await hub(page);
   await expect(page.locator('#info')).toBeHidden();
 });
 
+/** Floors of homes, parking and shops on the card. */
+const mix = async (page, homes, parking, shops) => {
+  for (const [use, n] of Object.entries({ homes, parking, shops })) await expect(page.locator(`#n-${use}`), use).toHaveText(`${n}`);
+};
 /** Hub massing still draws and can be tapped. */
 const tap2 = async (page) => {
   const p = await page.evaluate(() => window.__merrick.roof(0));
@@ -78,17 +83,17 @@ test('adds and removes floors, keeps them after a reload, and undoes them', asyn
     over = page.getByRole('button', { name: 'Start over' });
   await expect(undo).toBeDisabled();
   await tap(page, 'Grocery building');
-  await page.getByRole('button', { name: 'Add a floor' }).click();
-  await page.getByRole('button', { name: 'Add a floor' }).click();
+  await page.getByRole('button', { name: 'Add a floor of homes' }).click();
+  await page.getByRole('button', { name: 'Add a floor of homes' }).click();
   await expect(info).toContainText('119 ft');
   await expect(info).toContainText('As drawn96 ft, 7 floors');
   await expect(page.locator('#sum')).toContainText('1 changed.');
-  await expect(page.locator('#legend')).toContainText('Changed');
+  await expect(page.locator('#legend')).toContainText('Homes, changed');
   await page.reload();
   await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
   await tap(page, 'Grocery building');
   await expect(info).toContainText('119 ft');
-  await page.getByRole('button', { name: 'Remove a floor' }).click();
+  await page.getByRole('button', { name: 'Remove a floor of homes' }).click();
   await expect(info).toContainText('108 ft');
   await over.click();
   await expect(info).toContainText('96 ft');
@@ -99,13 +104,15 @@ test('adds and removes floors, keeps them after a reload, and undoes them', asyn
 
 test('the floor buttons work from the keyboard and stop at one floor', async ({ page }) => {
   await tap(page, 'Commercial');
-  const less = page.getByRole('button', { name: 'Remove a floor' });
+  const less = page.getByRole('button', { name: 'Remove a floor of homes' });
   await less.focus();
   for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
   await expect(less).toBeDisabled();
-  await expect(page.locator('#floors')).toHaveText('1');
+  await mix(page, 0, 0, 1);
+  // the last floor of the building stays
+  await expect(page.getByRole('button', { name: 'Remove a floor of shops' })).toBeDisabled();
   // focus moves to the button that still works
-  await expect(page.getByRole('button', { name: 'Add a floor' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Add a floor of homes' })).toBeFocused();
 });
 
 test('shows the original lots, and which ones a building stands on', async ({ page }) => {
@@ -135,7 +142,7 @@ test('shows the original lots, and which ones a building stands on', async ({ pa
 const pair = (page) =>
   page.evaluate(() => {
     const { P, links } = window.__merrick;
-    return links.find(([i, j]) => [i, j].every((k) => P[k].open && P[k].transect === 'T3' && P[k].houses.length === 1));
+    return links.find(([i, j]) => [i, j].every((k) => P[k].open && P[k].zone === 'T3' && P[k].houses.length === 1));
   });
 const tapLot = async (page) => {
   const [a, b] = await pair(page);
@@ -158,12 +165,13 @@ test('builds on an open lot, and clears it again', async ({ page }) => {
   await expect(info.locator('h2')).toHaveText('New building');
   // its house is gone
   await expect.poll(() => page.evaluate(() => window.__merrick.info().triangles)).not.toBe(full);
-  await expect(info).toContainText('Height14 ft');
+  await expect(info).toContainText('Height37 ft, 3 floors');
+  await mix(page, 3, 0, 0);
   await expect(info).toContainText('Buildings removed1');
   await expect(page.locator('#sum')).toContainText('98 buildings, 3 parking decks and 7 parking lots.');
   await expect(page.locator('#sum')).toContainText('64 open lots to build on. 1 changed.');
-  await page.getByRole('button', { name: 'Add a floor' }).click();
-  await expect(page.locator('#floors')).toHaveText('2');
+  await page.getByRole('button', { name: 'Remove a floor of homes' }).click();
+  await mix(page, 2, 0, 0);
   const a = await page.evaluate(() => window.__merrick.sel);
   await page.getByRole('button', { name: 'Clear the lot' }).click();
   await expect(info.locator('h2')).toHaveText('Original lot');
@@ -179,19 +187,18 @@ test('builds on an open lot, and clears it again', async ({ page }) => {
 test('puts parking on an open lot, takes in the lot next door, and switches it to a building', async ({ page }) => {
   const info = page.locator('#info'),
     [, b] = await tapLot(page);
-  await page.getByRole('button', { name: 'Add parking' }).click();
+  await page.getByRole('button', { name: 'Add a deck' }).click();
   await expect(info.locator('h2')).toHaveText('New parking');
-  await page.getByRole('button', { name: 'Add a level' }).click();
-  await expect(info).toContainText('Height23 ft');
+  await expect(info).toContainText('Height23 ft, 2 levels');
   await expect(info).toContainText(/Parking area[\d,]+ sq ft/);
   await page.getByRole('button', { name: 'Combine with a neighbor' }).click();
   const p = await page.evaluate((i) => window.__merrick.roof(i), b);
   await page.mouse.click(p.x, p.y);
   await expect(info.locator('h2')).toHaveText('New parking, combined');
   await expect(info).toContainText('Buildings removed2');
-  await page.getByRole('button', { name: 'Convert to a building' }).click();
+  await page.getByRole('button', { name: 'Replace with a building' }).click();
   await expect(info.locator('h2')).toHaveText('New building, combined');
-  await expect(page.locator('#floors')).toHaveText('2');
+  await mix(page, 3, 0, 0);
   // it is all still there after a reload
   await page.reload();
   await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
@@ -201,39 +208,87 @@ test('puts parking on an open lot, takes in the lot next door, and switches it t
 
 test('parking has levels, down to a surface lot', async ({ page }) => {
   await tap(page, 'Two-level parking deck');
-  const less = page.getByRole('button', { name: 'Remove a level' });
-  await expect(page.locator('#floors')).toHaveText('2');
+  const less = page.getByRole('button', { name: 'Remove a parking level' }),
+    more = page.getByRole('button', { name: 'Add a parking level' });
+  await mix(page, 0, 2, 0);
   await less.click();
   await less.click();
-  await expect(page.locator('#floors')).toHaveText('0');
+  await mix(page, 0, 0, 0);
   await expect(page.locator('#info')).toContainText('HeightSurface parking');
   await expect(less).toBeDisabled();
   await expect(page.locator('#sum')).toContainText('97 buildings, 2 parking decks and 8 parking lots.');
-  await page.getByRole('button', { name: 'Add a level' }).click();
-  await page.getByRole('button', { name: 'Add a level' }).click();
+  await more.click();
+  await more.click();
   await expect(page.locator('#info')).toContainText('367 spaces');
 });
 
-test('turns a building into parking', async ({ page }) => {
+test('gives one building its own mix of homes, parking and shops', async ({ page }) => {
+  const info = page.locator('#info');
   await tap(page, 'Grocery building');
-  await page.getByRole('button', { name: 'Convert to parking' }).click();
+  await page.getByRole('button', { name: 'Add a parking level' }).click();
+  await page.getByRole('button', { name: 'Remove a floor of homes' }).click();
+  await mix(page, 5, 1, 1);
+  await expect(info).toContainText('7 floors');
+  await expect(info).toContainText(/Parking area[\d,]+ sq ft/);
+  await expect(page.locator('#sum')).toContainText('1 changed.');
+  // homes on top of a deck make it a building that keeps its parking
+  await tap(page, 'Long garage');
+  await page.getByRole('button', { name: 'Add a floor of homes' }).click();
+  await mix(page, 1, 4, 0);
+  await expect(page.locator('#sum')).toContainText('98 buildings, 2 parking decks');
+});
+
+test('replaces a building with a deck, and brings it back', async ({ page }) => {
+  await tap(page, 'Grocery building');
+  await page.getByRole('button', { name: 'Replace with a deck' }).click();
   await expect(page.locator('#info h2')).toHaveText('Grocery building, now parking');
+  await mix(page, 0, 2, 0);
   await expect(page.locator('#sum')).toContainText('96 buildings, 4 parking decks and 7 parking lots.');
-  await page.getByRole('button', { name: 'Convert to a building' }).click();
+  await page.getByRole('button', { name: 'Replace with a building' }).click();
   await expect(page.locator('#info h2')).toHaveText('Grocery building');
+  await mix(page, 6, 0, 1);
   await expect(page.locator('#sum')).not.toContainText('changed');
 });
 
-test('turns parking into a building', async ({ page }) => {
+test('replaces a deck with a building that follows its zone', async ({ page }) => {
   await tap(page, 'Two-level parking deck');
-  await expect(page.locator('#info')).toContainText('367');
-  await expect(page.getByRole('button', { name: 'Add a floor' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Convert to a building' }).click();
+  await expect(page.locator('#info')).toContainText('367 spaces');
+  await page.getByRole('button', { name: 'Replace with a building' }).click();
   await expect(page.locator('#sum')).toContainText('98 buildings, 2 parking decks and 7 parking lots.');
   await expect(page.locator('#info h2')).toHaveText('Former two-level parking deck');
+  await expect(page.locator('#info')).toContainText('Zone in the planT5, station core');
+  await mix(page, 4, 1, 1);
+  await page.getByRole('button', { name: 'Remove a parking level' }).click();
   await expect(page.locator('#info')).toContainText('Parking removed367 spaces');
-  await page.getByRole('button', { name: 'Add a floor' }).click();
-  await expect(page.locator('#floors')).toHaveText('2');
+});
+
+test('builds the transect from the plan: fits one building, fills the open lots, fits the rest, and colors by zone', async ({ page }) => {
+  const info = page.locator('#info'),
+    sum = page.locator('#sum'),
+    fill = page.getByRole('button', { name: 'Fill open lots' }),
+    all = page.getByRole('button', { name: 'Fit buildings to zones' }),
+    undo = page.getByRole('button', { name: 'Undo' });
+  await expect(page.locator('#panel')).toContainText('T5 is 6 to 8 floors, T4 is 4 to 6 floors, T3 is 2 to 3 floors. Parking decks have 2 levels.');
+  await tap(page, 'Library Row, lot 3');
+  await page.getByRole('button', { name: 'Fit to T5' }).click();
+  await expect(info).toContainText('6 floors');
+  await expect(page.getByRole('button', { name: 'Fit to T5' })).toHaveCount(0);
+  await undo.click();
+  await fill.click();
+  await expect(sum).toContainText('152 buildings, 5 parking decks and 7 parking lots.');
+  await expect(sum).toContainText('8 open lots to build on.');
+  await expect(fill).toBeDisabled();
+  await all.click();
+  await expect(sum).toContainText('The tallest is 96 ft, 7 floors.');
+  await expect(all).toBeDisabled();
+  await page.getByRole('button', { name: 'Color by zone' }).click();
+  await expect(page.getByRole('button', { name: 'Color by zone' })).toHaveAttribute('aria-pressed', 'true');
+  for (const z of ['T5', 'T4', 'T3', 'Commercial', 'Parking decks']) await expect(page.locator('#legend')).toContainText(z);
+  await expect(page.locator('#legend')).not.toContainText('Homes');
+  // each of the two is one step back
+  await undo.click();
+  await undo.click();
+  await expect(sum).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 65 open lots to build on.');
 });
 
 test('combines a building with the one next to it', async ({ page }) => {
@@ -250,7 +305,7 @@ test('combines a building with the one next to it', async ({ page }) => {
   p = await at('Library Row, lot 4');
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('#info h2')).toHaveText('Library Row, lots 3 and 4');
-  await expect(page.locator('#floors')).toHaveText('4');
+  await expect(page.locator('#info')).toContainText('4 floors');
   await expect(page.locator('#sum')).toContainText('96 buildings');
 });
 

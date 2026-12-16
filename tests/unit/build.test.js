@@ -13,12 +13,12 @@ const areaAt = (b, y) => b.layers.filter((l) => l.y0 < y && l.y1 > y).reduce((a,
 const open = plan.filter((b) => b.open);
 const build = (i, as = 'building') => ({ do: 'build', id: i, as });
 // two house lots next to each other on one block, each with a house
-const [A, B] = data.links.find(([i, j]) => [i, j].every((k) => plan[k].open && plan[k].transect === 'T3' && plan[k].houses.length === 1 && area(plan[k]) < 6000));
+const [A, B] = data.links.find(([i, j]) => [i, j].every((k) => plan[k].open && plan[k].zone === 'T3' && plan[k].houses.length === 1 && area(plan[k]) < 6000));
 
 describe('lots with no new building', () => {
   it('are offered in the plan\'s denser zones, and never under something that is there', () => {
-    const n = (z) => open.filter((b) => b.transect === z).length;
-    expect([n('T3'), n('T4'), n('T5'), n('Commercial'), n('Parking deck')]).toEqual([48, 6, 1, 8, 2]);
+    const n = (z) => open.filter((b) => b.zone === z).length;
+    expect([n('T3'), n('T4'), n('T5'), n('commercial'), n('deck')]).toEqual([48, 6, 1, 8, 2]);
     const built = plan.filter((b) => !b.open).flatMap((b) => b.foot || b.layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys));
     const road = data.land.road.map((p) => p.map((r) => r.reduce((o, v, i) => (i % 2 ? [...o.slice(0, -1), [o[o.length - 1][0], v / 10]] : [...o, [v / 10, 0]]), [])));
     for (const b of open) {

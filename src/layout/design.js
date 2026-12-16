@@ -20,6 +20,7 @@ export const readDesign = (data) =>
     stalls: b.stalls,
     on: b.on,
     foot: b.foot && b.foot.map((p) => p.map(pairs)),
-    transect: b.t,
+    zone: b.z, // in the regulating plan
+    transect: b.t, // in the Blender model
     layers: b.s.map(([y0, y1, polys, roof]) => ({ y0: y0 / 10, y1: y1 / 10, polys: polys.map((p) => p.map(pairs)), roof: !!roof })),
   }));

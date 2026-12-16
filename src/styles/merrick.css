@@ -14,6 +14,14 @@
   --rail3d: light-dark(#9aa3af, #62676e);
   --deck: light-dark(#e3c48b, #8a7347);
   --open: light-dark(#e6e08f, #4a4a22);
+  --shops: light-dark(#ee9a84, #93503f);
+  /* zones, in the regulating plan's own colors */
+  --zT5: light-dark(#a87847, #7d5934);
+  --zT4: light-dark(#fa8f37, #a65d22);
+  --zT3: light-dark(#feee70, #8f8434);
+  --zcommercial: light-dark(#f8523d, #9c3628);
+  --zdeck: light-dark(#e2588d, #8f3a5b);
+  --zpublic: light-dark(#62a8e0, #3a6688);
   --brick: light-dark(#dcb9a6, #5b4237);
   --bike: light-dark(#8fd6cf, #1f5f5a);
   --paint-white: light-dark(#ffffff, #a8adb3);
@@ -194,6 +202,19 @@ input:focus-visible {
 }
 .btns .btn {
   margin-top: 0;
+}
+/* What is on each floor, from the top down, with the color it has in the model */
+.mix .row {
+  min-height: 40px;
+}
+.mix i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border: 1px solid light-dark(rgba(15, 23, 42, 0.2), rgba(255, 255, 255, 0.2));
+  border-radius: 4px;
+  vertical-align: -2px;
 }
 /* Floors: less, the number, more */
 .step {

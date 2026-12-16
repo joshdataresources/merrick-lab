@@ -2,8 +2,9 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { change } from '../changes.js';
-import { neighbors, parkingArea } from '../layout/edits.js';
+import { fits, homesIn, neighbors, parkingArea, ruleOf } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
+import { DECK_LEVELS, ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
 import { renderer } from '../scene/renderer.js';
 
@@ -19,34 +20,56 @@ const levels = (n) => `${n} ${n === 1 ? 'level' : 'levels'}`;
 const tallness = (b) => (b.lot ? 'Surface parking' : `${fmt(b.H)} ft`);
 const button = (id, label) => `<button class="btn" id="${id}">${label}</button>`;
 
+/** Its zone in the regulating plan, and how tall the plan wants it there. */
+const zone = (b) => {
+  const r = ruleOf(b);
+  return `${row('Zone in the plan', ZONES[b.zone].name)}
+    ${row('The plan asks for', r ? `${r.floors[0]} to ${r.floors[1]} floors` : b.zone === 'deck' ? levels(DECK_LEVELS) : 'Not set')}`;
+};
+
 /** An original lot with no new building: what is there, and what can go on it. */
 const openInfo = (b) => `<dl>
     ${row('Size', size(b))}
     ${row('On it now', buildings(b.houses.length))}
     ${row('Walk to the station', `${fmt(b.min)} min`)}
-    ${row('Zone in the plan', b.transect)}</dl>
-    <div class="btns">${button('putB', 'Add a building')}${button('putP', 'Add parking')}</div>`;
+    ${zone(b)}</dl>
+    <div class="btns">${button('putB', 'Add a building')}${button('putD', 'Add a deck')}</div>`;
+
+/** The stack from the top down: how many floors of each use, with a button each way. */
+const USES = [
+  ['homes', 'Homes', 'floor of homes'],
+  ['parking', 'Parking', 'parking level'],
+  ['shops', 'Shops', 'floor of shops'],
+];
+const COLOR = { homes: 'g0', parking: 'deck', shops: 'shops' };
+const mix = (b) =>
+  `<div class="mix">${USES.map(([use, label, one]) => {
+    const n = { homes: homesIn(b), parking: b.park, shops: b.shops }[use],
+      // the last floor of a building stays. The last parking level can go, down to surface parking
+      last = n < 1 || (b.floors < 2 && use !== 'parking');
+    return `<div class="row"><span><i style="background:var(--${use === 'homes' && b.changed ? 'g1' : COLOR[use]})"></i>${label}</span><span class="step"><button id="less-${use}" aria-label="Remove a ${one}" ${last ? 'disabled' : ''}>−</button><output id="n-${use}">${n}</output><button id="more-${use}" aria-label="Add a ${one}">+</button></span></div>`;
+  }).join('')}</div>`;
 
 function builtInfo(b) {
   const was = app.plan[b.id],
     parking = b.deck || b.lot,
-    unit = parking ? 'level' : 'floor',
     many = parking ? levels : floors,
-    own = b.ids.every((i) => app.plan[i].open);
-  return `<div class="row"><span>${parking ? 'Levels' : 'Floors'}</span><span class="step"><button id="less" aria-label="Remove a ${unit}" ${b.lot || (!parking && b.floors < 2) ? 'disabled' : ''}>−</button><output id="floors">${b.floors}</output><button id="more" aria-label="Add a ${unit}">+</button></span></div><dl>
-    ${row('Height', tallness(b))}
-    ${b.changed && !b.converted && !b.combined && !b.made ? row('As drawn', was.lot ? tallness(was) : `${fmt(was.H)} ft, ${many(was.floors)}`) : ''}
-    ${parking ? row('Parking area', `${fmt(parkingArea(b))} sq ft`) : ''}
+    own = b.ids.every((i) => app.plan[i].open),
+    near = neighbors(app.P, app.design.links, b.id).length;
+  return `${mix(b)}<dl>
+    ${row('Height', b.lot ? tallness(b) : `${tallness(b)}, ${many(b.floors)}`)}
+    ${b.changed && !b.converted && !b.combined && !b.made ? row('As drawn', was.lot ? tallness(was) : `${fmt(was.H)} ft, ${(was.deck ? levels : floors)(was.floors)}`) : ''}
+    ${zone(b)}
+    ${b.park || b.lot ? row('Parking area', `${fmt(parkingArea(b))} sq ft`) : ''}
     ${b.stalls ? row('Parking', spaces(b.stalls)) : ''}
     ${b.lost === undefined ? '' : row('Parking removed', spaces(b.lost))}
     ${b.houses && b.houses.length ? row('Buildings removed', b.houses.length) : ''}
     ${row('Walk to the station', `${fmt(b.min)} min`)}
-    ${b.transect ? row(was.open ? 'Zone in the plan' : 'Transect zone', b.transect) : ''}
     ${row('Original lots', b.on.length)}</dl>
     ${
       app.joining
         ? `<p class="note">Tap a neighbor outlined in orange. ${b.lot ? 'The bigger parking lot stays flat' : `The ${parking ? 'bigger deck' : 'new building'} gets ${many(b.floors)}`}.</p>${button('join', 'Cancel')}`
-        : `<div class="btns">${neighbors(app.P, app.design.links, b.id).length ? button('join', 'Combine with a neighbor') : ''}${button('convert', parking ? 'Convert to a building' : 'Convert to parking')}${own ? button('clear', b.ids.length > 1 ? 'Clear the lots' : 'Clear the lot') : ''}</div>`
+        : `<div class="btns">${fits(b) ? '' : button('match', `Fit to ${ZONES[b.zone].floors ? b.zone : b.transect}`)}${parking ? button('putB', 'Replace with a building') : button('putD', 'Replace with a deck')}${near ? button('join', 'Combine with a neighbor') : ''}${own ? button('clear', b.ids.length > 1 ? 'Clear the lots' : 'Clear the lot') : ''}</div>`
     }`;
 }
 
@@ -58,16 +81,18 @@ function designInfo(el, b) {
     if (x) x.onclick = fn;
   };
   on('infoX', () => select(null));
-  on('less', () => change({ do: 'remove', id: b.id }));
-  on('more', () => change({ do: 'add', id: b.id }));
-  on('putB', () => change({ do: 'build', id: b.id, as: 'building' }));
-  on('putP', () => change({ do: 'build', id: b.id, as: 'parking' }));
+  for (const [use] of USES) {
+    on(`less-${use}`, () => change({ do: 'less', id: b.id, use }));
+    on(`more-${use}`, () => change({ do: 'more', id: b.id, use }));
+  }
+  on('putB', () => change({ do: 'put', id: b.id, as: 'building' }));
+  on('putD', () => change({ do: 'put', id: b.id, as: 'deck' }));
+  on('match', () => change({ do: 'match', id: b.id }));
   on('clear', () => change({ do: 'clear', id: b.id }));
-  on('convert', () => change({ do: 'convert', id: b.id }));
   on('join', () => join(!app.joining));
   // the card is drawn again after each change, so put the keyboard back where it was
-  const back = held && (document.getElementById(held) || document.getElementById('more') || document.getElementById('putB'));
-  if (back) (back.disabled ? document.getElementById('more') : back).focus({ preventScroll: true });
+  const back = held && (document.getElementById(held) || document.getElementById('more-homes') || document.getElementById('putB'));
+  if (back) (back.disabled ? document.getElementById(held.replace('less', 'more')) : back).focus({ preventScroll: true });
 }
 
 /** Waiting for a tap on the neighbor to combine with. */
