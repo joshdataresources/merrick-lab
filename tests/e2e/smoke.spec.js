@@ -291,6 +291,29 @@ test('builds the transect from the plan: fits one building, fills the open lots,
   await expect(sum).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 65 open lots to build on.');
 });
 
+test('shows the buildings and decks in white, and goes back to color', async ({ page }) => {
+  const fills = (name) => page.evaluate((n) => window.__merrick.fills(window.__merrick.P.findIndex((b) => b.name === n)), name),
+    white = page.getByRole('button', { name: 'White' }),
+    legend = page.locator('#legend'),
+    swatches = page.locator('#info .mix i');
+  await tap(page, 'Grocery building');
+  await expect(swatches).toHaveCount(3);
+  expect(new Set(await fills('Grocery building')).size).toBe(2); // shops and homes
+  await white.click();
+  await expect(white).toHaveAttribute('aria-pressed', 'true');
+  expect(await fills('Grocery building')).toEqual(['#ffffff']);
+  expect(await fills('Two-level parking deck')).toEqual(['#ffffff']);
+  await expect(legend).toContainText('New buildings and decks');
+  for (const t of ['Homes', 'Shops', 'Parking']) await expect(legend).not.toContainText(t);
+  await expect(swatches).toHaveCount(0);
+  // a change keeps the building white
+  await page.getByRole('button', { name: 'Add a parking level' }).click();
+  expect(await fills('Grocery building')).toEqual(['#ffffff']);
+  await page.getByRole('button', { name: 'Color by use' }).click();
+  expect(new Set(await fills('Grocery building')).size).toBe(3);
+  await expect(swatches).toHaveCount(3);
+});
+
 test('combines a building with the one next to it', async ({ page }) => {
   await tap(page, 'Library Row, lot 3');
   await page.getByRole('button', { name: 'Combine with a neighbor' }).click();

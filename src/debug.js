@@ -31,6 +31,8 @@ export function init() {
     },
     info: () => ({ ...renderer.info.render }),
     cam: () => ({ iso: app.cam.isOrthographicCamera === true, pos: app.cam.position.toArray(), target: app.ctl.target.toArray(), zoom: app.cam.zoom }),
+    /** The colors a building is drawn in. */
+    fills: (id) => app.pick.filter((m) => m.userData.own.includes(id)).map((m) => `#${m.material.color.getHexString()}`),
     /** Screen point on the roof of a lot's building. */
     roof(id) {
       if (app.S.view === 'design') {

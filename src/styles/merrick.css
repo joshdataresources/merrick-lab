@@ -15,6 +15,7 @@
   --deck: light-dark(#e3c48b, #8a7347);
   --open: light-dark(#e6e08f, #4a4a22);
   --shops: light-dark(#ee9a84, #93503f);
+  --white: #fff;
   /* zones, in the regulating plan's own colors */
   --zT5: light-dark(#a87847, #7d5934);
   --zT4: light-dark(#fa8f37, #a65d22);
@@ -362,6 +363,9 @@ input:focus-visible {
 @media (max-width: 1100px) and (min-width: 761px) {
   .mods {
     width: 288px;
+  }
+  .seg button {
+    padding: 2px 5px;
   }
   .legend {
     left: calc(50% - 106px);

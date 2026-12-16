@@ -19,6 +19,7 @@ In the Design view, tap a building, parking or an open lot (shaded):
 For the whole transect at once, the panel can:
 
 - **Color by zone** instead of by use, in the regulating plan's own colors.
+- **Show it in white.** Every new building and deck turns plain white, like a paper model. Streets, houses and buildings that stay keep their colors, and surface parking takes the color of paving.
 - **Fill open lots** with what their zone asks for. The 8 commercial lots stay open. The plan gives them no height, and leaving them open is decided. You can still tap one and add a building.
 - **Fit buildings to zones.**
 

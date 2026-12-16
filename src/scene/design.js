@@ -10,6 +10,7 @@ import { scene } from './renderer.js';
 
 const lambert = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
 const LOT_Y = 1.7; // just above the paving
+const LIFT = new THREE.Color(0x2e2e2e); // keeps white walls in shade light gray. A look, not a measurement
 const inScene = (poly) => poly.map((r) => r.map(ground));
 
 /** A group in the design's axes, placed on the real map. */
@@ -144,9 +145,9 @@ export function buildDesignContext() {
   settle();
 }
 
-/** The floors of one use in a row, from the ground up: [color, bottom, top]. By zone, the whole building is one color. */
+/** The floors of one use in a row, from the ground up: [color, bottom, top]. By zone or in white, the whole building is one color. */
 function bands(b) {
-  if (app.S.color === 'zone') return [[zoneColor(b), 0, b.H]];
+  if (app.S.color !== 'use') return [[app.S.color === 'zone' ? zoneColor(b) : 'white', 0, b.H]];
   const out = [];
   for (const u of uses(b)) {
     const c = u.use === 'shops' ? 'shops' : u.use === 'parking' ? 'deck' : b.changed ? 'g1' : 'g0',
@@ -158,8 +159,10 @@ function bands(b) {
 }
 /** The one surface lot in a single family zone keeps the color of paving. */
 const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
+/** Ground with no building on it: surface parking, or an open lot. In white, only buildings and decks are white. */
+const flatColor = (b) => (app.S.color === 'zone' ? zoneColor(b) : !b.lot ? 'open' : app.S.color === 'white' ? 'paving' : 'deck');
 
-/** The design's buildings, floor by floor, and the open lots, colored by what is on each floor or by zone. */
+/** The design's buildings, floor by floor, and the open lots, colored by what is on each floor, by zone or in white. */
 export function buildDesignScene(G) {
   plant();
   settle();
@@ -169,7 +172,7 @@ export function buildDesignScene(G) {
     to = (c) => (by[c] = by[c] || acc());
   for (const b of app.P) {
     if (b.into !== undefined) continue;
-    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(to(app.S.color === 'zone' ? zoneColor(b) : b.lot ? 'deck' : 'open'), inScene(p), 0.9, b.id);
+    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(to(flatColor(b)), inScene(p), 0.9, b.id);
     const cut = b.layers.length ? bands(b) : [];
     for (const l of b.layers)
       for (const [c, y0, y1] of cut) {
@@ -182,7 +185,7 @@ export function buildDesignScene(G) {
   const T = placed();
   for (const k in by) {
     if (!by[k].ix.length) continue;
-    const m = mesh(by[k], lambert(C[k], { map: floorTex }), { cast: true });
+    const m = mesh(by[k], lambert(C[k], { map: floorTex, ...(k === 'white' && { emissive: LIFT }) }), { cast: true });
     app.pick.push(m);
     T.add(m);
   }

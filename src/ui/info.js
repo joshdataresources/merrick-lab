@@ -35,7 +35,7 @@ const openInfo = (b) => `<dl>
     ${zone(b)}</dl>
     <div class="btns">${button('putB', 'Add a building')}${button('putD', 'Add a deck')}</div>`;
 
-/** The stack from the top down: how many floors of each use, with a button each way. */
+/** The stack from the top down: how many floors of each use, with a button each way, and its color when the model shows uses. */
 const USES = [
   ['homes', 'Homes', 'floor of homes'],
   ['parking', 'Parking', 'parking level'],
@@ -47,7 +47,7 @@ const mix = (b) =>
     const n = { homes: homesIn(b), parking: b.park, shops: b.shops }[use],
       // the last floor of a building stays. The last parking level can go, down to surface parking
       last = n < 1 || (b.floors < 2 && use !== 'parking');
-    return `<div class="row"><span><i style="background:var(--${use === 'homes' && b.changed ? 'g1' : COLOR[use]})"></i>${label}</span><span class="step"><button id="less-${use}" aria-label="Remove a ${one}" ${last ? 'disabled' : ''}>−</button><output id="n-${use}">${n}</output><button id="more-${use}" aria-label="Add a ${one}">+</button></span></div>`;
+    return `<div class="row"><span>${app.S.color === 'use' ? `<i style="background:var(--${use === 'homes' && b.changed ? 'g1' : COLOR[use]})"></i>` : ''}${label}</span><span class="step"><button id="less-${use}" aria-label="Remove a ${one}" ${last ? 'disabled' : ''}>−</button><output id="n-${use}">${n}</output><button id="more-${use}" aria-label="Add a ${one}">+</button></span></div>`;
   }).join('')}</div>`;
 
 function builtInfo(b) {

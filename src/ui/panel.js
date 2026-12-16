@@ -46,7 +46,7 @@ const tools = () => `
     <h2>Transect</h2>
     <p class="note" style="margin-top:0">${['T5', 'T4', 'T3'].map((z) => `${z} is ${ZONES[z].floors[0]} to ${ZONES[z].floors[1]} floors`).join(', ')}. Parking decks have ${DECK_LEVELS} levels.</p>
     <div class="seg" role="group" aria-label="Color the design by">
-      ${[['use', 'Color by use'], ['zone', 'Color by zone']].map(([v, l]) => `<button data-color="${v}" aria-pressed="${app.S.color === v}">${l}</button>`).join('')}
+      ${[['use', 'Color by use'], ['zone', 'Color by zone'], ['white', 'White']].map(([v, l]) => `<button data-color="${v}" aria-pressed="${app.S.color === v}">${l}</button>`).join('')}
     </div>
     <div class="btns"><button class="btn" id="fill">Fill open lots</button><button class="btn" id="matchAll">Fit buildings to zones</button></div>`;
 /** The open lots the plan has a rule for. */
@@ -74,6 +74,9 @@ const zones = (key) =>
     .filter(([z]) => app.P.some((b) => b.zone === z && b.into === undefined && (!b.open || app.S.lots)))
     .map(([z, l]) => key(`z${z}`, l))
     .join('');
+
+/** What is on the floors. */
+const use = (key) => key('g0', 'Homes') + (app.P.some((b) => b.into === undefined && b.changed && homesIn(b)) ? key('g1', 'Homes, changed') : '') + key('shops', 'Shops') + key('deck', 'Parking');
 
 /** Text that follows the rules without redrawing the fields being typed in. */
 function readouts() {
@@ -103,7 +106,8 @@ function readouts() {
   const key = (c, l, o = '') => `<span><i style="background:var(--${c});${o}"></i>${l}</span>`;
   $('legend').innerHTML =
     (S.view === 'hub' ? key('g0', 'New buildings') + key('pts', 'Points floors', `opacity:${PTS_GLASS}`) : '') +
-    (design && S.color === 'zone' ? zones(key) : design ? key('g0', 'Homes') + (all.some((b) => b.changed && homesIn(b)) ? key('g1', 'Homes, changed') : '') + key('shops', 'Shops') + key('deck', 'Parking') + (S.lots && free ? key('open', 'Open lots') : '') : '') +
+    (design ? { use, zone: zones, white: () => key('white', 'New buildings and decks') }[S.color](key) : '') +
+    (design && S.color !== 'zone' && S.lots && free ? key('open', 'Open lots') : '') +
     key('now', S.view === 'now' ? 'Other buildings' : 'Stays as it is') +
     key('roof', 'Houses') +
     (design && S.lots ? '<span><i class="line" style="background:var(--lot)"></i>Original lots</span>' : '');
@@ -175,6 +179,7 @@ export function init() {
       app.S.color = color;
       buildDowntownScene();
       draw();
+      info();
       el.querySelector(`[data-color="${color}"]`).focus();
     }
     if (e.target.id === 'fill') change({ do: 'fill' });

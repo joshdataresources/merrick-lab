@@ -16,7 +16,7 @@ export const DEFAULTS = {
   trees: true,
   lots: true,
   names: true,
-  color: 'use', // the design's buildings by 'use' or by 'zone'
+  color: 'use', // the design's buildings by 'use', by 'zone' or all 'white'
 };
 
 export const LIMITS = {
