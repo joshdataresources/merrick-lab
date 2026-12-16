@@ -45,6 +45,7 @@ OPEN_ZONES = ("T3", "T4", "T5", "commercial", "deck")
 OPEN_LEAST = 1500     # sq ft. Smaller leftovers between streets and buildings are not offered
 NARROW = 12           # ft. Strips of a lot narrower than this are not built on
 HOUSE_ON = 0.25       # share of a house on a lot that makes it stand in the way
+SIDEWALK = 22         # ft. Paving this close to a street is its sidewalk. Paving farther in belongs to the lot
 # -------------------------------------------------------------------------------------------------
 
 D = json.loads((ROOT / "data/merrick-design.json").read_text())
@@ -446,18 +447,52 @@ for k, (z, g) in enumerate(lots):
 out += opened
 print("open lots", len(opened), dict(Counter(r["z"] for r in opened)), "| sq ft", round(sum(f.area for f in feet[-len(opened):])), "| houses on them", len({i for r in opened for i in r["houses"]}))
 
-links = []
-for i, j in combinations(range(len(out)), 2):
-    gap = feet[i].distance(feet[j])
-    if gap <= ALLEY and feet[i].buffer(gap + 1).intersection(feet[j]).area >= SIDE_BY_SIDE:
-        # the strip between them, running a little into both so the two join cleanly
-        r = gap + 0.6
-        strip = feet[i].buffer(r, join_style=2).intersection(feet[j].buffer(r, join_style=2))
-        strip = strip.intersection(closed(feet[i].union(feet[j]), gap / 2 + 0.3))
-        if not any(strip.intersection(f).area > SLIVER for k, f in enumerate(feet) if k not in (i, j)):
-            links.append([i, j, rings(strip, 1, 0)])
-            if gap > 3:
-                print(f'  {gap:4.1f} ft between {out[i]["n"]} and {out[j]["n"]}')
+
+
+def side_by_side(feet, first=0, done=0):
+    """Pairs of feet that can be combined, with the strip between them. first: the number of feet[0]. done: feet already paired with each other."""
+    links = []
+    for i, j in combinations(range(len(feet)), 2):
+        if j < done:
+            continue
+        gap = feet[i].distance(feet[j])
+        if gap <= ALLEY and feet[i].buffer(gap + 1).intersection(feet[j]).area >= SIDE_BY_SIDE:
+            # the strip between them, running a little into both so the two join cleanly
+            r = gap + 0.6
+            strip = feet[i].buffer(r, join_style=2).intersection(feet[j].buffer(r, join_style=2))
+            strip = strip.intersection(closed(feet[i].union(feet[j]), gap / 2 + 0.3))
+            if not any(strip.intersection(f).area > SLIVER for k, f in enumerate(feet) if k not in (i, j)):
+                links.append([i + first, j + first, rings(strip, 1, 0)])
+    return links
+
+
+links = side_by_side(feet)
+
+# --- the lots under the proposed buildings, for when the board is cleared. Nothing proposed stands in the way there ---
+# the model paints the ground under decks and parking like a street. What is left beside the buildings is too thin to be one
+street_only = land["road"].difference(unary_union([f.buffer(12, join_style=2) for f in feet[: len(out) - len(opened)]]).difference(street)).buffer(-8, join_style=2).buffer(8, join_style=2)
+street_only = unary_union([q for q in polys(street_only) if q.area > 20000]).union(street)
+curbs = unary_union([street_only, land["bike"], land["brick"], walks, land["paving"].intersection(street_only.buffer(SIDEWALK)), *[shadow(v) for v in D["solids"].values()]])
+sites, site_feet = [], []
+for k in sorted(used):
+    z, g = lots[k]
+    if z not in OPEN_ZONES:
+        continue
+    f = g.difference(curbs).buffer(-NARROW / 2, join_style=2).buffer(NARROW / 2, join_style=2).intersection(g).difference(curbs)
+    f = max(polys(f) or [Polygon()], key=lambda q: q.area)
+    if f.area < OPEN_LEAST:
+        print(f"  no room on lot {k} ({z}) on a cleared board: {round(f.area)} of {round(g.area)} sq ft")
+        continue
+    f = Polygon(f.exterior).simplify(2) if Polygon(f.exterior).area < 1.02 * f.area else f.simplify(2)
+    c = place(f.centroid.coords[0])
+    there = [i for i, h in enumerate(spots) if h.intersection(g).area > HOUSE_ON * h.area]
+    sites.append({"min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "foot": rings(f), "z": z, "houses": there, "on": [k]})
+    site_feet.append(f)
+print("lots under the buildings", len(sites), dict(Counter(s["z"] for s in sites)), "| sq ft", round(sum(f.area for f in site_feet)))
+site_links = side_by_side(feet[len(out) - len(opened) :] + site_feet, len(out) - len(opened), len(opened))
+# where a building or parking can be stretched to: every lot and the alleys between them, up to the streets and sidewalks
+room = unary_union(feet[len(out) - len(opened) :] + site_feet)
+room = room.buffer(ALLEY / 2, join_style=2).buffer(-ALLEY / 2, join_style=2).difference(curbs).buffer(-1, join_style=2).buffer(1, join_style=2)
 
 flat3 = lambda f: [t(c) for c in f]
 data = {
@@ -465,6 +500,10 @@ data = {
     "base": [t(c) for c in base],
     "buildings": out,
     "links": links,
+    # numbered after the buildings
+    "sites": sites,
+    "siteLinks": site_links,
+    "room": rings(room, 100, 0.5),
     "lots": [{"z": z, "p": [t(c) for q in g.exterior.coords[:-1] for c in q]} for z, g in lots],
     "houses": [c for h in houses for c in h],
     "land": {k: rings(g, 40, 0.5) for k, g in land.items()},

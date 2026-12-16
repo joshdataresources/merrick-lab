@@ -56,7 +56,7 @@ function plant() {
 }
 
 let boxes; // [x0, y0, x1, y1] of each house
-/** The houses, as four walls and a hip roof, without the ones on lots that were built on or under something that was moved. A tap on one finds its lot. */
+/** The houses, as four walls and a gable roof along the longer side, without the ones on lots that were built on or under something that was moved. A tap on one finds its lot. */
 function settle() {
   const D = app.design,
     gone = housesGone(app.P, (boxes = boxes || Array.from({ length: D.houses.length / 15 }, (_, h) => D.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10)))),
@@ -69,7 +69,7 @@ function settle() {
   }
   const lotOf = new Map();
   for (const b of app.plan)
-    if (b.open)
+    if (b.open || b.site)
       for (const h of b.houses) {
         const [x0, y0, x1, y1] = D.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10);
         if (!lotOf.has(h) || b.foot.some((p) => inside(p, [(x0 + x1) / 2, (y0 + y1) / 2]))) lotOf.set(h, b.id);
@@ -79,14 +79,16 @@ function settle() {
   for (let h = 0; h < D.houses.length / 15; h++) {
     if (gone.has(h)) continue;
     const id = lotOf.has(h) ? lotOf.get(h) : -1,
-      [a0, b0, a1, b1, eave, e0, f0, e1, f1, low, r0, s0, r1, s1, top] = D.houses.slice(h * 15, h * 15 + 15).map((v) => v / 10);
+      [a0, b0, a1, b1, eave, e0, f0, e1, f1, low, , , , , top] = D.houses.slice(h * 15, h * 15 + 15).map((v) => v / 10);
     pushPrism(walls, inScene([[[a0, b0], [a1, b0], [a1, b1], [a0, b1]]]), 0, eave, { id });
-    const c = [[e0, f0, low], [e1, f0, low], [e1, f1, low], [e0, f1, low]],
-      p = [r0, s0, top],
-      q = [r1, s1, top];
-    // the ridge runs east or north. Each roof side meets the ridge end nearest to it
-    const sides = r1 - r0 >= s1 - s0 ? [[c[0], c[1], q, p], [c[2], c[3], p, q], [c[3], c[0], p], [c[1], c[2], q]] : [[c[1], c[2], q, p], [c[3], c[0], p, q], [c[0], c[1], p], [c[2], c[3], q]];
-    for (const f of sides) pushFace(roofs, f, true, id);
+    // the ridge runs from end to end at the height in the model, and the walls go up to it at both ends
+    const along = e1 - e0 >= f1 - f0,
+      x = (e0 + e1) / 2,
+      y = (f0 + f1) / 2,
+      [p, q] = along ? [[e0, y, top], [e1, y, top]] : [[x, f0, top], [x, f1, top]],
+      c = [[e0, f0, low], [e1, f0, low], [e1, f1, low], [e0, f1, low]];
+    for (const f of along ? [[c[0], c[1], q, p], [c[2], c[3], p, q]] : [[c[1], c[2], q, p], [c[3], c[0], p, q]]) pushFace(roofs, f, true, id);
+    for (const f of along ? [[c[3], c[0], p], [c[1], c[2], q]] : [[c[0], c[1], p], [c[2], c[3], q]]) pushFace(walls, f, false, id);
   }
   app.designHouses = new THREE.Group();
   app.designHouses.userData.key = key;
@@ -156,24 +158,79 @@ export function buildDesignContext() {
 
 /** The one surface lot in a single family zone keeps the color of paving, and so does anything off the lots. */
 const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
-const colorOf = (b) => (app.S.color === 'zone' ? zoneColor(b) : app.S.color === 'white' ? 'white' : b.deck ? 'deck' : b.changed ? 'g1' : 'g0');
-/** Ground with no building on it: surface parking, or an open lot. In white, only buildings and decks are white. */
-const flatColor = (b) => (app.S.color === 'zone' ? zoneColor(b) : !b.lot ? 'open' : app.S.color === 'white' ? 'paving' : 'deck');
+const colorOf = (b) => (app.S.color === 'zone' ? zoneColor(b) : app.S.color === 'white' ? 'white' : b.deck ? 'deck' : b.changed && !app.cleared ? 'g1' : 'g0');
+/** Ground with no building on it: surface parking, or an open lot in a light tint of its zone. In white, only buildings and decks are white. */
+const flatColor = (b) => (app.S.color === 'zone' ? zoneColor(b) : b.open ? (C[`o${b.zone}`] ? `o${b.zone}` : 'open') : app.S.color === 'white' ? 'paving' : 'deck');
+/** Open lots show when the lots are switched on, and always while there is something to drop on them. */
+export const lotsShown = () => app.S.lots || !!app.tool;
 
-/** Some of the design's masses, floor by floor, as one group that can be tapped. */
-function masses(list) {
+// How parking on stilts looks, in ft. A look, not a measurement.
+const SLAB = 3,
+  POST = 3.5,
+  GRID = 36;
+const posts = new WeakMap();
+/** Where the stilts stand under one outline: along its edges, and on a grid inside. */
+function postsOf(poly) {
+  if (posts.has(poly)) return posts.get(poly);
+  const out = [],
+    r = poly[0],
+    edges = r.map((a, i) => [a, r[(i + 1) % r.length]]),
+    xs = r.map((c) => c[0]),
+    ys = r.map((c) => c[1]),
+    put = (x, y) => inside(poly, [x, y]) && !out.some((o) => Math.hypot(o[0] - x, o[1] - y) < GRID / 3) && out.push([x, y]);
+  for (const [[x0, y0], [x1, y1]] of edges) {
+    const l = Math.hypot(x1 - x0, y1 - y0),
+      n = Math.max(1, Math.round(l / GRID)),
+      [ux, uy] = [(x1 - x0) / l, (y1 - y0) / l];
+    // just inside the edge, whichever way round the outline runs
+    for (let i = 0; i <= n; i++)
+      for (const s of [1, -1]) {
+        const k = Math.min(l - POST, Math.max(POST, (i / n) * l));
+        put(x0 + ux * k - uy * POST * s, y0 + uy * k + ux * POST * s);
+      }
+  }
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)],
+    far = ([x, y]) => edges.every(([[ax, ay], [bx, by]]) => Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / (Math.hypot(bx - ax, by - ay) || 1) > GRID * 0.6 || (x - ax) * (x - bx) + (y - ay) * (y - by) > 0);
+  for (let x = x0 + GRID; x < x1; x += GRID) for (let y = y0 + GRID; y < y1; y += GRID) if (far([x, y])) put(x, y);
+  posts.set(poly, out);
+  return out;
+}
+
+/** Some of the design's masses, floor by floor, as one group. ghost: see-through, and not there to be tapped. */
+function masses(list, ghost = false) {
   const by = {},
+    solid = acc(),
     edges = [],
     to = (c) => (by[c] = by[c] || acc()),
     T = placed();
   for (const b of list) {
-    const up = b.up || 0;
-    if (b.lot || (b.open && app.S.lots)) for (const p of b.foot) pushFlat(to(flatColor(b)), inScene(p), b.at ? MOVED_Y : FLAT_Y, b.id);
-    for (const l of b.layers) for (const p of l.polys) pushPrism(to(colorOf(b)), inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+    const up = b.up || 0,
+      A = to(b.layers.length ? colorOf(b) : flatColor(b));
+    if (b.lot || (b.open && lotsShown())) for (const p of b.foot) pushFlat(A, inScene(p), b.at || b.site || b.erased || b.pulled ? MOVED_Y : FLAT_Y, b.id);
+    for (const l of b.layers)
+      for (const p of l.polys) {
+        if (!b.deck) {
+          pushPrism(A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+          continue;
+        }
+        // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
+        pushPrism(A, inScene(p), l.y1 - SLAB, l.y1, { id: b.id, E: edges });
+        if (l.y0 === 0) pushFlat(A, inScene(p), MOVED_Y, b.id);
+        for (const [x, y] of postsOf(p)) {
+          const h = POST / 2;
+          pushPrism(A, inScene([[[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]]]), l.y0, l.y1 - SLAB, { id: b.id, roof: false });
+        }
+        pushPrism(solid, inScene(p), l.y0, l.y1, { id: b.id });
+      }
   }
   for (const k in by) {
     if (!by[k].ix.length) continue;
-    const m = mesh(by[k], lambert(C[k], { map: floorTex, ...(k === 'white' && { emissive: LIFT }) }), { cast: true });
+    const m = mesh(by[k], lambert(C[k], { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...(ghost && { transparent: true, opacity: 0.8 }) }), { cast: !ghost });
+    if (!ghost) app.pick.push(m);
+    T.add(m);
+  }
+  if (solid.ix.length && !ghost) {
+    const m = mesh(solid, new THREE.MeshBasicMaterial({ visible: false }));
     app.pick.push(m);
     T.add(m);
   }
@@ -181,6 +238,29 @@ function masses(list) {
   // put them in place now, so a tap before the next frame finds them
   T.updateMatrixWorld(true);
   return T;
+}
+
+const drop = (g) => {
+  clearGroup(g);
+  if (g.parent) g.parent.remove(g);
+};
+/** Shows what a drop would put on the board, or nothing. */
+export function showGhost(b) {
+  if (app.ghostG) drop(app.ghostG);
+  app.ghostG = b ? masses([b], true) : null;
+  if (b) {
+    app.ghostG.add(...designOutline(b).children);
+    scene.add(app.ghostG);
+  }
+}
+
+/** Shows what is being stretched in its new shape. The design itself changes when it is let go. */
+export function reshape(b) {
+  for (const g of [app.heldG, app.selG]) if (g) drop(g);
+  app.heldG = masses([b]);
+  app.town.add(app.heldG);
+  app.selG = designOutline(b);
+  scene.add(app.selG);
 }
 
 /** The design's buildings, parking and open lots. What is being dragged is a group of its own, so it can move alone. */
@@ -207,7 +287,7 @@ export function designOutline(b, { color = C.meas, px = 2, lots = false } = {}) 
   const E = [],
     T = placed();
   const up = b.up || 0;
-  if (b.lot || b.open) for (const p of b.foot) pushPrism(acc(), inScene(p), b.at ? MOVED_Y : FLAT_Y, 2, { E });
+  if (b.lot || b.open) for (const p of b.foot) pushPrism(acc(), inScene(p), FLAT_Y, 2.2, { E });
   for (const l of b.layers) for (const p of l.polys) pushPrism(acc(), inScene(p), up + l.y0, up + l.y1, { E, roof: l.roof });
   T.add(fatLines(E, color, px));
   if (lots && app.S.lots) {

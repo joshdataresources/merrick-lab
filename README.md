@@ -6,15 +6,26 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 - **Hub massing**: today's downtown buildings replaced with hub massing on their own lots, under one set of rules.
 - **Today**: downtown as it is, from the Rhino model.
 
+## Build on the board
+
+The bar over the model has a building block, a smaller parking block on stilts, an eraser and **Clear board**:
+
+- **Clear the board** takes away every proposed building and deck. What is left are the original lots in the regulating plan, each in a light tint of its zone. Back to the design puts everything back, and Undo works too.
+- **Drop a block.** Drag it onto a lot, or tap the block and then one lot after another. It fills the lot. A building gets the floors its zone asks for, and parking gets two levels.
+- **Cover more than one lot.** With a block picked, press on a lot and drag across the ones next to it. They become one building or one deck. It can't cross a street.
+- **Stretch it.** Tap a building or parking and pull one of the four handles. The side moves out over more lots and stops at the street, at the sidewalk and at other buildings. It snaps to lot lines within 8 ft. Pulled in, it gives the rest of the lot back, and something else can go there. Up to four can share one lot.
+- **Erase** one with the eraser, the button on its card or the Delete key. Its ground opens up, so the same parking can go back there, or bigger parking.
+- The panel compares all parking on the board with the parking in the design, in sq ft on all levels.
+
 ## Change the design
 
 There are two types of mass in the Design view, **buildings** and **parking**:
 
-- **Drag one to move it.** Only that one moves. It stays on the model, and can overlap another building. Drag the ground or a house that stays to turn the view, and use two fingers or the wheel to zoom. Houses and trees under it go, and come back when it leaves. Put it back returns it to where it was drawn.
+- **Drag one to move it.** Only that one moves, and the ground it leaves opens up. It stays on the model, and can overlap another building. Drag the ground or a house that stays to turn the view, and use two fingers or the wheel to zoom. Houses and trees under it go, and come back when it leaves. Put it back returns it to where it was drawn.
 - **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes up and down with the deck's levels, and back to the ground if the deck is moved away. Dragging a deck never lifts anything.
 - **Tap one to switch its type** between Building and Parking, on the same ground. A building gets the floors its zone asks for, and parking gets two levels. Switched back with nothing else changed, the first one comes back.
 - **Add or remove floors** with + and −. The last floor of a building stays, and parking goes down to a surface lot. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. A step taken back leaves it exactly as it was.
-- **Build on an open lot** (shaded). Tap it and add a building or parking. It covers the whole lot, and the houses and trees on it go. Clear the lot puts them back.
+- **Build on an open lot** (shaded). Tap it and add a building or parking, or drop a block on it. It covers the whole lot, and the houses and trees on it go. Erase puts them back.
 - **Fit to its zone.** A building with fewer or more floors than its zone asks for can be fitted in one tap.
 - **Combine lots.** Tap Combine with a neighbor, then a neighbor outlined in orange. The new building or deck fills the gap between the lots and gets the first one's type and floors. An open lot is built on. One that was moved can't be combined.
 
@@ -25,7 +36,7 @@ For the whole transect at once, the panel can:
 - **Fill open lots** with what their zone asks for. The 8 commercial lots stay open. The plan gives them no height, and leaving them open is decided. You can still tap one and add a building. A lot that something was moved onto is skipped too.
 - **Fit buildings to zones.**
 
-Undo steps back one change at a time, and can undo Start over too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
+Undo steps back one change at a time, and can undo Back to the design and Clear board too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
 
 ## Run it
 
@@ -72,6 +83,9 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - **The plan's floors are a starting point, not a limit.** Nothing is marked as too tall or too low, and any number of floors can be set.
 - **Two types of mass, buildings and parking** (the user, 2026-12-15). An earlier version split each building into homes, parking and shops, which was more than needed. Parking under homes, as in the user's street section, is now a building dragged onto a deck.
 - **A mass that was moved** takes the zone and the lots under its new place. Walking times follow the real streets and are worked out when the data is built, so a moved one shows none.
+- **Lots under the proposed buildings** (88 of them: 60 T5, 25 T4, 2 for parking decks and 1 commercial) are on the board once it is cleared. Each one is the lot in the regulating plan less streets, sidewalks and buildings that stay. The gray ground the model paints under its decks and parking is not a street. A sidewalk is paving within 22 ft of a street.
+- **Parking on stilts.** Decks are drawn as a slab on posts for each level, because the user asked for that (2026-12-16). The slab, the posts and the space between them are a look, not a measurement. Heights and levels did not change.
+- **Houses have gable roofs** with the ridge along the longer side (the user, 2026-12-16). The model draws them as pyramids. The ridge height is the one in the model.
 - **Side by side** means lots at most 15 ft apart that face each other for at least 10 ft.
 - **Surface parking** is the seven paved lots with painted stalls next to downtown buildings. House driveways and the library's parking are left out.
 - **No rings.** Buildings go on their lots and heights are worked out there, not by distance from the station (decided by the user on 2026-12-15). Walking times are shown as plain facts.
@@ -92,5 +106,5 @@ Undo steps back one change at a time, and can undo Start over too. Changes are k
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
 - `src/rules/` is copied from Hub Massing Lab at commit 345dc23, except `zones.js`, which holds the transect rules. `src/layout/lots.js` applies it to each lot.
 - `src/layout/design.js` reads the design. `src/layout/edits.js` applies the changes to it, `src/changes.js` keeps the list of them, and `src/saved.js` stores it in the browser. `src/scene/design.js` draws the design.
-- `src/scene/context.js` draws what stays, `src/scene/downtown.js` what changes, `src/ui/panel.js` the rules. `src/ui/pointer.js` tells a tap from a drag.
+- `src/scene/context.js` draws what stays, `src/scene/downtown.js` what changes, `src/ui/panel.js` the rules. `src/ui/pointer.js` tells a tap from a drag, `src/ui/blocks.js` is the bar with the blocks, and `src/ui/handles.js` the handles.
 - `src/state.js` holds the starting rules for hub massing.

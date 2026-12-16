@@ -49,15 +49,52 @@ export const join = (polys) =>
 /** True when a polygon overlaps any of the others. */
 export const meets = (poly, others) => others.length > 0 && pc.intersection([tenths(poly)], others.map(tenths)).length > 0;
 
-const reach = (polys) => {
-  const p = polys.flatMap((q) => q[0]);
-  return [0, 1].flatMap((k) => [p.reduce((m, c) => Math.min(m, c[k]), Infinity), p.reduce((m, c) => Math.max(m, c[k]), -Infinity)]);
-};
+const reaches = new WeakMap();
+/** The box around one polygon: [x0, x1, y0, y1]. */
+function reach(p) {
+  if (!reaches.has(p)) reaches.set(p, p[0].reduce((b, [x, y]) => [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)], [Infinity, -Infinity, Infinity, -Infinity]));
+  return reaches.get(p);
+}
+/** The polygons that can touch any of some others, going by the boxes around them. */
+const close = (polys, others) =>
+  polys.filter((p) => {
+    const a = reach(p);
+    return others.some((q) => {
+      const b = reach(q);
+      return a[1] > b[0] && b[1] > a[0] && a[3] > b[2] && b[3] > a[2];
+    });
+  });
 /** How much ground two lists of polygons share, in sq ft. */
 export function overlap(a, b) {
-  if (!a.length || !b.length) return 0;
-  const p = reach(a),
-    q = reach(b);
-  if (p[1] <= q[0] || q[1] <= p[0] || p[3] <= q[2] || q[3] <= p[2]) return 0;
-  return pc.intersection(a.map(tenths), b.map(tenths)).reduce((s, poly) => s + polyArea(poly.map((r) => r.slice(0, -1))), 0) / 100;
+  const p = close(a, b),
+    q = close(b, p);
+  if (!p.length || !q.length) return 0;
+  return pc.intersection(p.map(tenths), q.map(tenths)).reduce((s, poly) => s + polyArea(poly.map((r) => r.slice(0, -1))), 0) / 100;
 }
+
+const THIN = 6; // ft. Pieces that are narrower than about this are not worth building on
+const ROOMY = 1500; // sq ft. A piece this big is, thin tail or not. Same as the smallest open lot in tools/build_design.py
+const around = (r) => r.reduce((s, [x, y], i) => s + Math.hypot(x - r[(i + 1) % r.length][0], y - r[(i + 1) % r.length][1]), 0);
+const clean = (found) =>
+  found.map((p) => p.map((r) => corners(r.slice(0, -1).map(([x, y]) => [x / 10, y / 10]))).filter((r, i) => r.length > 2 && (!i || Math.abs(ringArea(r)) > 25))).filter((p) => p.length && p[0].length > 2);
+
+/** What is left of some polygons without the others. Thin slivers are dropped, or kept with all. */
+export function minus(polys, others, all = false) {
+  const near = close(others, polys);
+  if (!near.length) return polys;
+  return clean(pc.difference(polys.map(tenths), near.map(tenths))).filter((p) => all || polyArea(p) > ROOMY || (2 * polyArea(p)) / around(p[0]) > THIN);
+}
+
+/** The ground that two lists of polygons share. */
+export function common(a, b) {
+  const p = close(a, b),
+    q = close(b, p);
+  return p.length && q.length ? clean(pc.intersection(p.map(tenths), q.map(tenths))) : [];
+}
+
+/** The ground a polygon passes over when it slides by [dx, dy]. Holes are filled. */
+export const sweep = (poly, [dx, dy]) => {
+  const r = poly[0],
+    to = ([x, y]) => [x + dx, y + dy];
+  return join([[r], [r.map(to)], ...r.map((a, i) => [[a, r[(i + 1) % r.length], to(r[(i + 1) % r.length]), to(a)]]).filter((q) => Math.abs(ringArea(q[0])) > 0.5)]);
+};

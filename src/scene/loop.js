@@ -31,6 +31,7 @@ export function frame() {
     n.el.style.left = ((v.x + 1) / 2) * app.VW + 'px';
     n.el.style.top = ((1 - v.y) / 2) * app.VH + 'px';
   }
+  for (const f of app.frames) f();
 }
 
 export function init() {

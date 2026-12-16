@@ -18,7 +18,7 @@ const tallest = (page) => page.evaluate(() => Math.max(...window.__merrick.B.map
 
 test('opens on the design from the Blender model', async ({ page }) => {
   await expect(page.locator('#load')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Design', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#sum')).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 65 open lots to build on.');
   await expect(page.locator('#legend')).toContainText('Parking');
   // the design is shown as drawn, with no rules to pass or fail
@@ -36,7 +36,7 @@ test('starts without waiting for the web font', async ({ page }) => {
 
 test('no view mentions rings', async ({ page }) => {
   for (const name of ['Design', 'Hub massing', 'Today']) {
-    await page.getByRole('button', { name }).click();
+    await page.getByRole('button', { name, exact: true }).click();
     if (name !== 'Today') {
       // today's view keeps the lot picked in hub massing
       const p = await page.evaluate(() => window.__merrick.roof(0));
@@ -82,7 +82,7 @@ const tap = async (page, name) => {
 test('adds and removes floors, keeps them after a reload, and undoes them', async ({ page }) => {
   const info = page.locator('#info'),
     undo = page.getByRole('button', { name: 'Undo' }),
-    over = page.getByRole('button', { name: 'Start over' });
+    over = page.getByRole('button', { name: 'Back to the design' });
   await expect(undo).toBeDisabled();
   await tap(page, 'Grocery building');
   await page.getByRole('button', { name: 'Add a floor' }).click();
@@ -154,7 +154,7 @@ const tapLot = async (page) => {
 
 test('builds on an open lot, and clears it again', async ({ page }) => {
   const info = page.locator('#info');
-  await expect(page.locator('#legend')).toContainText('Open lots');
+  await expect(page.locator('#legend')).toContainText('T3 lots');
   await tapLot(page);
   // counted once the selection is drawn
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -173,7 +173,7 @@ test('builds on an open lot, and clears it again', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove a floor' }).click();
   await is(page, 'Building', 2);
   const a = await page.evaluate(() => window.__merrick.sel);
-  await page.getByRole('button', { name: 'Clear the lot' }).click();
+  await info.getByRole('button', { name: 'Erase' }).click();
   await expect(info.locator('h2')).toHaveText('Original lot');
   await expect.poll(() => page.evaluate(() => window.__merrick.info().triangles)).toBe(full);
   // switching the lots off puts the card away, and their ground can't be tapped
@@ -249,8 +249,8 @@ test('switches parking to a building that follows its zone', async ({ page }) =>
 
 const named = (page, name) => page.evaluate((n) => window.__merrick.P.findIndex((b) => b.name === n), name);
 const roof = async (page, name) => page.evaluate((i) => window.__merrick.roof(i), await named(page, name));
-/** Where every mass stands, as text. */
-const places = (page) => page.evaluate(() => window.__merrick.P.map((b) => JSON.stringify([b.layers.map((l) => l.polys), b.foot, b.up])));
+/** Where every mass stands, as text, without the ground that opens up when one leaves it. */
+const places = (page) => page.evaluate(() => window.__merrick.P.filter((b) => b.slot === undefined).map((b) => JSON.stringify([b.layers.map((l) => l.polys), b.foot, b.up])));
 /** Presses on one mass and drags it. Leaves the button down. */
 const hold = async (page, name, dx, dy) => {
   const p = await roof(page, name);
@@ -310,6 +310,112 @@ test('a building dragged onto parking stands on its roof', async ({ page }) => {
   await page.mouse.up();
   await expect(page.locator('#info')).toContainText('Stands onTwo-level parking deck');
   await expect(page.locator('#info')).toContainText('Its roof is at');
+});
+
+const tool = (page, name) => page.locator('#blocks').getByRole('button', { name, exact: true });
+/** A lot by its number in the regulating plan. part: what is left of one that is shared. */
+const lot = (page, k, part = false) =>
+  page.evaluate(([n, p]) => window.__merrick.P.findIndex((b) => b.into === undefined && b.open && b.on.length === 1 && b.on[0] === n && (b.slot !== undefined) === p), [k, part]);
+const at = async (page, k, part) => page.evaluate((i) => window.__merrick.roof(i), await lot(page, k, part));
+const BROWN = 498; // the big T5 lot in the middle of the block
+const covers = async (page) => Number((await page.locator('#info dd').first().innerText()).replace(/\D/g, ''));
+
+test('clears the board and brings the design back', async ({ page }) => {
+  const sum = page.locator('#sum'),
+    drawn = await sum.innerText(),
+    was = await places(page);
+  await tool(page, 'Clear board').click();
+  await expect(sum).toHaveText('The board is empty. 153 open lots to build on.');
+  await expect(page.locator('#park')).toHaveText('Parking now covers 0 sq ft on all levels. Your design has 962,805.');
+  // still empty after a reload
+  await page.reload();
+  await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
+  await expect(sum).toContainText('The board is empty.');
+  await page.getByRole('button', { name: 'Back to the design' }).click();
+  await expect(sum).toHaveText(drawn);
+  expect(await places(page)).toEqual(was);
+});
+
+test('drags the parking block onto a lot, pulls it smaller, and puts a building on the rest', async ({ page }) => {
+  const info = page.locator('#info');
+  await tool(page, 'Clear board').click();
+  const from = await tool(page, 'Parking').boundingBox(),
+    to = await at(page, BROWN);
+  await page.mouse.move(from.x + 30, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await expect(page.locator('#chip')).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator('#chip')).toBeHidden();
+  await expect(info.locator('h2')).toHaveText('New parking');
+  await is(page, 'Parking', 2);
+  const full = await covers(page);
+  expect(full).toBeGreaterThan(200_000);
+  // pull the east side in
+  const side = page.getByRole('button', { name: 'Stretch the east side' });
+  await expect(side).toBeVisible();
+  const h = await side.boundingBox();
+  await page.mouse.move(h.x + 15, h.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(h.x - 47, h.y + 58, { steps: 6 });
+  await expect(page.locator('#size')).toContainText('sq ft');
+  await page.mouse.up();
+  await expect.poll(() => covers(page)).toBeLessThan(full - 50_000);
+  // the rest of the lot is open again
+  await tool(page, 'Building').click();
+  await expect(page.locator('#hint')).toContainText('Press and drag across lots');
+  const rest = await at(page, BROWN, true);
+  await page.mouse.click(rest.x, rest.y);
+  await expect(info.locator('h2')).toHaveText('New building');
+  await expect(page.locator('#sum')).toContainText('1 building, 1 parking deck');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#hint')).toBeHidden();
+});
+
+test('covers lots next to each other with one press, and not the one across the street', async ({ page }) => {
+  await tool(page, 'Clear board').click();
+  await tool(page, 'Parking').click();
+  const view = await page.evaluate(() => window.__merrick.cam()),
+    stops = [await at(page, 507), await at(page, 509), await at(page, 512)]; // the last one is across the street
+  await page.mouse.move(stops[0].x, stops[0].y);
+  await page.mouse.down();
+  for (const p of stops.slice(1)) await page.mouse.move(p.x, p.y, { steps: 4 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.__merrick.cam())).toEqual(view);
+  await expect(page.locator('#info')).toContainText('Original lots2');
+  await expect(page.locator('#sum')).toContainText('1 parking deck');
+  await expect(page.locator('#sum')).toContainText('151 open lots');
+});
+
+test('erases a deck and a building, and takes the same parking over both', async ({ page }) => {
+  const info = page.locator('#info'),
+    find = (name) => page.evaluate((n) => window.__merrick.P.findIndex((b) => b.name === n), name),
+    deck = await find('Two-level parking deck'),
+    six = await find('Boulevard, lot 6');
+  await tap(page, 'Two-level parking deck');
+  const was = await covers(page);
+  await info.getByRole('button', { name: 'Erase' }).click();
+  // the card shows the ground that opened up
+  await expect(info.locator('h2')).toHaveText('Open ground');
+  await tool(page, 'Erase').click();
+  let p = await page.evaluate((i) => window.__merrick.roof(i), six);
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#sum')).toContainText('96 buildings, 2 parking decks');
+  await tool(page, 'Parking').click();
+  p = await page.evaluate((i) => window.__merrick.roof(i), deck);
+  await page.mouse.click(p.x, p.y);
+  await expect(info.locator('h2')).toHaveText('New parking');
+  expect(Math.abs((await covers(page)) - was)).toBeLessThan(200);
+  await page.keyboard.press('Escape');
+  // over the ground of the building that was erased
+  const west = page.getByRole('button', { name: 'Stretch the west side' });
+  await west.focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  await expect.poll(() => covers(page)).toBeGreaterThan(was + 1000);
+  await expect(west).toBeFocused();
+  // Delete erases what is picked
+  await page.keyboard.press('Delete');
+  await expect(page.locator('#sum')).toContainText('96 buildings, 2 parking decks');
 });
 
 test('a second finger zooms and lets go of the building', async ({ page }) => {
@@ -396,7 +502,7 @@ test('combines a building with the one next to it', async ({ page }) => {
 test('loads the Merrick model with hub massing downtown', async ({ page }) => {
   await hub(page);
   await expect(page.locator('#sum')).toHaveText('57 buildings replaced on 36 lots. The tallest is 105 ft, 10 floors.');
-  await expect(page.locator('.name.pin')).toHaveText('Merrick station');
+  await expect(page.locator('#names .name.pin')).toHaveText('Merrick station');
   // houses, trees and streets are all in the scene
   await expect.poll(() => page.evaluate(() => window.__merrick.info().triangles)).toBeGreaterThan(500_000);
 });
@@ -465,7 +571,7 @@ for (const [name, width, height] of [['laptop', 1440, 800], ['iPad', 1024, 768],
     await page.reload();
     await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const pin = await page.locator('.name.pin').boundingBox();
+    const pin = await page.locator('#names .name.pin').boundingBox();
     const right = width > 760 ? (await page.locator('#panel').boundingBox()).x : width;
     expect(pin.x).toBeGreaterThan(0);
     expect(pin.x + pin.width).toBeLessThan(right);

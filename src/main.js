@@ -5,7 +5,7 @@ import design from './data/design.json';
 import { app } from './app.js';
 import { fresh } from './state.js';
 import { pairs } from './layout/clip.js';
-import { readDesign } from './layout/design.js';
+import { readDesign, readRoom, readSites } from './layout/design.js';
 import { readLots } from './layout/lots.js';
 import * as renderer from './scene/renderer.js';
 import * as materials from './scene/materials.js';
@@ -18,6 +18,8 @@ import { buildDesignContext, onMap } from './scene/design.js';
 import { buildDowntownScene } from './scene/downtown.js';
 import * as panel from './ui/panel.js';
 import * as pointer from './ui/pointer.js';
+import * as blocks from './ui/blocks.js';
+import * as handles from './ui/handles.js';
 import * as rail from './ui/rail.js';
 import * as changes from './changes.js';
 import * as debug from './debug.js';
@@ -26,11 +28,15 @@ const at = (flat) => ground(pairs(flat)[0]);
 app.data = data;
 app.S = fresh();
 app.sel = null; // the mass that is picked
-app.held = null; // the one being dragged
+app.held = null; // the one being dragged or stretched
+app.tool = null; // what a tap on the board does: drop a 'building' or a 'deck', or 'erase'
+app.frames = []; // called after each picture is drawn
 app.half = data.half / 10;
 app.lots = readLots(data);
 app.design = design;
-app.plan = readDesign(design);
+app.plan = [...readDesign(design), ...readSites(design)];
+app.links = [...design.links, ...design.siteLinks];
+app.room = readRoom(design);
 app.station = at(data.station);
 app.onSunrise = at(data.names.sunrise);
 app.onMerrick = at(data.names.merrick);
@@ -47,10 +53,12 @@ buildContext();
 buildDesignContext();
 buildDowntownScene();
 loop.initNames();
+blocks.init();
 panel.init();
 panel.show();
 rail.init();
 pointer.init();
+handles.init();
 document.getElementById('load').hidden = true;
 loop.init();
 debug.init();

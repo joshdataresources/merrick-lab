@@ -1,10 +1,11 @@
 import { app } from '../app.js';
-import { change, changed, onChange, undo } from '../changes.js';
-import { PTS_GLASS } from '../scene/materials.js';
+import { change, changed, onChange, touched, undo } from '../changes.js';
+import { LOT_TINT, PTS_GLASS } from '../scene/materials.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
-import { fits, ruleOf } from '../layout/edits.js';
+import { fits, parkingArea, ruleOf } from '../layout/edits.js';
 import { DECK_LEVELS, ZONES } from '../rules/zones.js';
 import { DEFAULTS, fresh, LIMITS } from '../state.js';
+import * as blocks from './blocks.js';
 import { info, select } from './info.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,8 +42,9 @@ const rules = () => `
 /** The design can be changed building by building, from the card that opens on a tap. */
 const tools = () => `
     <h2>Buildings and parking</h2>
-    <p class="note" style="margin-top:0">Drag one to move it on its own. Drag a building onto parking and it stands on top. Tap one to change its type or floors, or tap an open lot to add one. Drag the ground to turn the view.</p>
-    <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Start over</button></div>
+    <p class="note" style="margin-top:0">Drop a block from the bar over the model onto a lot. Tap a building or parking to pull its sides out over more lots, or drag it to move it. A building dragged onto parking stands on top.</p>
+    <p class="note" id="park"></p>
+    <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Back to the design</button></div>
     <h2>Transect</h2>
     <p class="note" style="margin-top:0">${['T5', 'T4', 'T3'].map((z) => `${z} is ${ZONES[z].floors[0]} to ${ZONES[z].floors[1]} floors`).join(', ')}. Parking decks have ${DECK_LEVELS} levels.</p>
     <div class="seg" role="group" aria-label="Color the design by">
@@ -68,27 +70,35 @@ export function draw() {
   readouts();
 }
 
+const ZONE = { T5: 'T5', T4: 'T4', T3: 'T3', commercial: 'Commercial', deck: 'Parking decks', public: 'Public' };
+const some = (test) => Object.keys(ZONE).filter((z) => app.P.some((b) => b.zone === z && b.into === undefined && test(b)));
 /** The zones that have something on them now, in the plan's order. */
 const zones = (key) =>
-  Object.entries({ T5: 'T5', T4: 'T4', T3: 'T3', commercial: 'Commercial', deck: 'Parking decks', public: 'Public' })
-    .filter(([z]) => app.P.some((b) => b.zone === z && b.into === undefined && (!b.open || app.S.lots)))
-    .map(([z, l]) => key(`z${z}`, l))
+  some((b) => !b.open || app.S.lots)
+    .map((z) => key(`z${z}`, ZONE[z]))
+    .join('');
+/** The open lots, in the light tint of their zone. */
+const openLots = (key) =>
+  some((b) => b.open)
+    .map((z) => key(`z${z}`, z === 'deck' ? 'Lots for parking' : `${ZONE[z]} lots`, `opacity:${LOT_TINT}`))
     .join('');
 
-const types = (key) => key('g0', 'Buildings') + (app.P.some((b) => b.into === undefined && b.changed && !b.deck && !b.lot) ? key('g1', 'Buildings, changed') : '') + key('deck', 'Parking');
+const types = (key) => key('g0', 'Buildings') + (!app.cleared && app.P.some((b) => b.into === undefined && b.changed && !b.deck && !b.lot) ? key('g1', 'Buildings, changed') : '') + key('deck', 'Parking');
 
 /** Text that follows the rules without redrawing the fields being typed in. */
 function readouts() {
   const S = app.S,
     replaced = app.lots.reduce((a, l) => a + l.n, 0),
     design = S.view === 'design',
-    free = app.P.filter((b) => b.open && !b.taken && b.into === undefined).length,
+    free = app.P.filter((b) => b.open && b.into === undefined).length,
     all = app.P.filter((b) => !b.open && b.into === undefined),
     decks = all.filter((b) => b.deck).length,
     lots = all.filter((b) => b.lot).length,
-    tall = (design ? app.P : app.B).reduce((a, b) => (b.H > a.H ? b : a));
+    tall = (design ? all : app.B).reduce((a, b) => (b.H > a.H ? b : a), { H: 0, floors: 0 });
   $('sum').textContent = design
-    ? `${count(all.length - decks - lots, 'building')}, ${count(decks, 'parking deck')} and ${count(lots, 'parking lot')}. The tallest is ${fmt(tall.H)} ft, ${tall.floors} ${tall.deck ? 'levels' : 'floors'}. ${count(free, 'open lot')} to build on.${changed() ? ` ${changed()} changed.` : ''}`
+    ? !all.length
+      ? `The board is empty. ${count(free, 'open lot')} to build on.`
+      : `${count(all.length - decks - lots, 'building')}, ${count(decks, 'parking deck')} and ${count(lots, 'parking lot')}. The tallest is ${fmt(tall.H)} ft, ${tall.floors} ${tall.deck ? 'levels' : 'floors'}. ${count(free, 'open lot')} to build on.${changed() && !app.cleared ? ` ${changed()} changed.` : ''}`
     : S.view === 'now'
       ? `${replaced} downtown buildings today. The tallest is ${fmt(Math.max(...app.lots.map((l) => l.was)))} ft.`
       : `${replaced} buildings replaced on ${app.lots.length} lots. The tallest is ${fmt(tall.H)} ft, ${tall.floors} floors.`;
@@ -98,7 +108,9 @@ function readouts() {
   }
   if (design) {
     $('undo').disabled = !app.changes.length;
-    $('over').disabled = !changed();
+    $('over').disabled = !touched();
+    const parking = (list) => fmt(list.filter((b) => b.deck || b.lot).reduce((a, b) => a + parkingArea(b), 0));
+    $('park').textContent = `Parking now covers ${parking(all)} sq ft on all levels. Your design has ${parking(app.plan)}.`;
     $('fill').disabled = !ready().length;
     $('matchAll').disabled = !app.P.some((b) => b.into === undefined && !fits(b));
   }
@@ -106,7 +118,7 @@ function readouts() {
   $('legend').innerHTML =
     (S.view === 'hub' ? key('g0', 'New buildings') + key('pts', 'Points floors', `opacity:${PTS_GLASS}`) : '') +
     (design ? { type: types, zone: zones, white: () => key('white', 'New buildings and decks') }[S.color](key) : '') +
-    (design && S.color !== 'zone' && S.lots && free ? key('open', 'Open lots') : '') +
+    (design && S.color !== 'zone' && S.lots ? openLots(key) : '') +
     key('now', S.view === 'now' ? 'Other buildings' : 'Stays as it is') +
     key('roof', 'Houses') +
     (design && S.lots ? '<span><i class="line" style="background:var(--lot)"></i>Original lots</span>' : '');
@@ -126,6 +138,7 @@ export function show() {
   app.treeG.visible = app.designTrees.visible = app.S.trees;
   app.lotG.visible = app.S.lots;
   app.town.visible = !design || app.S.built;
+  blocks.show();
 }
 
 export function init() {

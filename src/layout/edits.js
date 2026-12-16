@@ -1,13 +1,18 @@
 /*
  * Pure: the design as drawn and a list of changes in, the changed design out. Heights in ft.
  * There are two types of mass, a building and parking. A change is { do: 'more' | 'less' | 'match' | 'clear' | 'back', id },
- * { do: 'put', id, as: 'building' | 'deck' }, { do: 'move', id, by: [x, y] }, { do: 'combine', id, with }, or
- * { do: 'fill' | 'matchAll' | 'reset' }.
+ * { do: 'put', id, as: 'building' | 'deck' }, { do: 'drop', ids, as }, { do: 'move', id, by: [x, y] },
+ * { do: 'pull', id, side, by }, { do: 'erase', id }, { do: 'combine', id, with }, or
+ * { do: 'empty' | 'fill' | 'matchAll' | 'reset' }.
+ *
+ * The records after the plan's own are what is left over of a lot that something covers only in part. slot says which lot.
+ *
+ * into says what became of a record: undefined is on the board, a number is part of that one, and null is off the board.
  * Changes saved by older versions also have { do: 'add' | 'remove' | 'convert', id } and { do: 'build', id, as }, and
  * the use of a floor, which is not read any more.
  */
 import { DECK_LEVELS, ZONES } from '../rules/zones.js';
-import { join, meets, overlap, pairs, polyArea } from './clip.js';
+import { common, join, meets, minus, overlap, pairs, polyArea, sweep } from './clip.js';
 
 const REAL_FLOOR = 7; // a layer lower than this is a step in the roof, not a floor
 const SLIVER = 25; // sq ft
@@ -53,7 +58,7 @@ const roofs = (layers) =>
 
 const isParking = (b) => !!(b.deck || b.lot);
 /** What a building or parking covers on the ground. */
-const groundOf = (b) => (b.foot && (isParking(b) || b.open) ? b.foot : b.layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys));
+export const groundOf = (b) => (b.foot && (isParking(b) || b.open) ? b.foot : b.layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys));
 /** A changed shape: its old count of parking spaces and the use it was switched from no longer fit. */
 const reshaped = (b, o) => ({ ...b, ...o, stalls: undefined, turned: undefined });
 const oneFloor = (polys, y1) => [{ y0: 0, y1, polys, roof: true }];
@@ -273,8 +278,8 @@ const strips = (links, a, b) =>
 /** The buildings and parking that can be combined with one building. One that was moved is not next to anything. */
 export function neighbors(P, links, id) {
   const a = P[id],
-    near = (i) => !P[home(i)].at,
     home = (i) => (P[i].into === undefined ? i : P[i].into),
+    near = (i) => home(i) !== null && !P[home(i)].at,
     out = new Set();
   for (const [i, j] of links) {
     if (home(i) === id && near(j)) out.add(home(j));
@@ -286,7 +291,7 @@ export function neighbors(P, links, id) {
 
 /** The usual heights in the design as drawn: the middle value for ground floors, for upper floors and for parking levels. */
 export function usualFloors(plan) {
-  const s = plan.filter((b) => !isParking(b) && !b.open).map(stack),
+  const s = plan.filter((b) => !isParking(b) && !b.open && !b.site).map(stack),
     heights = (f) => f.map(([y0, y1]) => Math.round((y1 - y0) * 10) / 10);
   return {
     ground: middle(s.map((f) => f[0][1])),
@@ -339,24 +344,137 @@ export function keepOn(b, by, base) {
   });
 }
 
-/** The design after every change, in order. Changes that make no sense are skipped. lots are the original ones, with their zones. */
-export function replay(plan, links, ops, lots = []) {
-  const usual = usualFloors(plan),
-    start = plan.map((b) => ({ ...b, ids: [b.id], changed: false, spaces: isParking(b) ? (b.stalls ?? null) : undefined })),
-    P = [...start],
-    spot = {}; // how far each mass was moved. Its shape is kept as drawn until the end, so any change still fits it
-  let plots;
-  const place = (i) => {
-    if (!spot[i]) return P[i];
-    plots = plots || lots.map((l) => ({ z: l.z, poly: [pairs(l.p)] }));
-    return standsOn(shift(groundOf(P[i]), spot[i]), plots);
+const SIDES = { east: [1, 0], west: [-1, 0], north: [0, 1], south: [0, -1] };
+const LEAST = 400; // sq ft. A building or parking is not pushed in below this
+const SNAP = 8; // ft
+const SLOTS = [1, 2, 3]; // up to this many more buildings or parking can share one lot with the first
+
+/** The furthest point of some polygons on one side. */
+const edge = (polys, [sx, sy]) => polys.reduce((m, p) => p[0].reduce((n, [x, y]) => Math.max(n, x * sx + y * sy), m), -Infinity);
+
+/**
+ * One side of a building or parking moved out (by above 0) or in, in ft, on every floor. Moving out, it stays on the
+ * lots (room) and off what else stands there (others).
+ */
+export function pull(b, side, by, room, others) {
+  const dir = SIDES[side];
+  if (!dir || !by || b.open) return b;
+  const step = dir.map((v) => v * by),
+    known = new Map(),
+    // everything past the line that the side is pushed in to
+    line = edge(groundOf(b), dir) + by,
+    far = 1e5,
+    across = [dir[1], dir[0]],
+    at = (along, side) => [0, 1].map((k) => dir[k] * along + across[k] * side),
+    beyond = [[at(line, -far), at(line + far, -far), at(line + far, far), at(line, far)]];
+  const reshape = (polys) => {
+    // most floors have the same outline
+    const key = JSON.stringify(polys);
+    if (!known.has(key)) {
+      let out;
+      if (by < 0) out = minus(polys, [beyond]);
+      else {
+        const more = minus(common(polys.flatMap((p) => sweep(p, step)), room), [...others, ...polys.map((p) => [p[0]])], true);
+        // a piece on the far side of a street or of another building does not belong to this one
+        out = more.length ? join([...polys, ...more]).filter((p) => overlap([p], polys) > 1) : polys;
+      }
+      known.set(key, out);
+    }
+    return known.get(key);
   };
-  /** True when a mass was moved onto an open lot. */
-  const taken = (b) => Object.keys(spot).some((i) => overlap(b.foot, shift(groundOf(P[i]), spot[i])) > SLIVER);
+  const foot = b.foot && reshape(b.foot),
+    layers = roofs(b.layers.map((l) => ({ ...l, polys: reshape(l.polys) })).filter((l) => l.polys.length));
+  if (sum((b.lot ? foot : layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys)).map(polyArea)) < LEAST) return b;
+  const c = reshaped(b, { foot, layers, was: undefined, base: undefined, pulled: true, boxed: b.boxed });
+  if (b.lot || layers.length === b.layers.length) return c;
+  // a small top floor was pushed away
+  c.H = Math.max(...layers.map((l) => l.y1));
+  return { ...c, floors: stack(c).length };
+}
+
+/** A pull that ends at the edge of a lot or a building when it comes close to one. near: their outlines. */
+export function snap(b, side, by, near) {
+  const dir = SIDES[side],
+    across = [dir[1], dir[0]].map(Math.abs),
+    own = groundOf(b),
+    from = edge(own, dir),
+    [lo, hi] = [-edge(own, across.map((v) => -v)), edge(own, across)];
+  const stops = near
+    .filter((p) => edge(p, across) > lo + 5 && -edge(p, across.map((v) => -v)) < hi - 5)
+    .flatMap((p) => [edge(p, dir), -edge(p, dir.map((v) => -v))])
+    .map((v) => v - from)
+    .filter((v) => Math.abs(v - by) < SNAP);
+  return stops.length ? stops.reduce((p, q) => (Math.abs(p - by) < Math.abs(q - by) ? p : q)) : by;
+}
+
+/**
+ * The design after every change, in order. Changes that make no sense are skipped. lots are the original ones with
+ * their zones, and room is the ground that something can be stretched over.
+ */
+export function replay(plan, links, ops, lots = [], room = []) {
+  const usual = usualFloors(plan),
+    n = plan.length,
+    start = plan.map((b) => ({ ...b, ids: [b.id], changed: false, spaces: isParking(b) ? (b.stalls ?? null) : undefined, into: b.site ? null : undefined }));
+  for (const k of SLOTS)
+    for (const b of plan)
+      start.push({ id: n * k + b.id, slot: b.id, name: b.open || b.site ? b.name : 'Open ground', site: b.site, ids: [n * k + b.id], on: b.on, zone: b.zone, transect: b.transect, min: b.min, H: 0, floors: 0, open: false, into: null, houses: [], foot: [], layers: [], changed: false });
+  const P = [...start],
+    spot = {}; // how far each mass was moved. Its shape is kept as drawn until the end, so any change still fits it
+  let plots,
+    empty = false;
+  const groundAt = (i) => (spot[i] ? shift(groundOf(P[i]), spot[i]) : groundOf(P[i]));
+  const place = (i) => {
+    if (!spot[i] && !P[i].pulled) return P[i];
+    plots = plots || lots.map((l) => ({ z: l.z, poly: [pairs(l.p)] }));
+    return standsOn(groundAt(i), plots);
+  };
+  /** What an open lot looks like with nothing on it, or the ground that something drawn stood on. */
+  const bare = (i) => {
+    const b = start[i];
+    if (b.open || i >= n) return b;
+    if (b.site) return { ...b, open: true, into: undefined };
+    if (empty) return { ...b, into: null, layers: [] };
+    return { ...b, name: 'Open ground', open: true, erased: true, lot: false, deck: false, layers: [], H: 0, floors: 0, stalls: undefined, spaces: undefined, houses: [], foot: b.foot || join(groundOf(b)) };
+  };
+  const free = (i) => P[i].into === undefined && !P[i].open && !!(spot[i] || P[i].pulled || i >= n);
+  /** The ground of everything that was moved or stretched, or that shares a lot. Only those can lie over another lot. */
+  const loose = () => P.flatMap((b, i) => (free(i) ? groundAt(i) : []));
+  /** Opens what is left of each lot that something covers only in part, or was moved away from. */
+  const offer = () => {
+    const over = loose();
+    for (let i = n; i < P.length; i++) if (P[i].open) P[i] = start[i];
+    if (!over.length) return;
+    for (let i = 0; i < n; i++) {
+      const own = P[i].into === undefined ? i : P[i].into,
+        lot = own === null || P[own].open || !free(own) ? null : bare(i);
+      if (!lot || lot.into === null) continue;
+      const foot = minus(lot.foot, over).filter((p) => polyArea(p) > LEAST),
+        k = foot.length ? SLOTS.find((m) => P[n * m + i].into === null) : undefined;
+      if (k) P[n * k + i] = { ...start[n * k + i], foot, open: true, into: undefined, erased: !lot.site && !start[i].open };
+    }
+  };
+  const taken = (b, by = loose()) => overlap(b.foot, by) > SLIVER;
+  const left = (b) => (taken(b) ? minus(b.foot, loose()) : b.foot);
+  const join2 = (i, j) => {
+    const a = P[i],
+      b = P[j].open ? { ...P[j], foot: left(P[j]) } : P[j];
+    if (!b.foot || b.foot.length) P[i] = combine(a, b, strips(links, a, b), usual);
+    else return;
+    for (const k of b.ids) P[k] = { ...P[k], into: i, layers: [] };
+  };
+  const beside = (i, j) => !spot[i] && !spot[j] && neighbors(P, links, i).includes(j);
+  const onto = (i, as) => {
+    const a = P[i],
+      foot = a.open ? left(a) : a.foot;
+    if (!a.open || foot.length) P[i] = put(foot === a.foot ? a : { ...a, foot }, as, usual, place(i));
+  };
   for (const o of ops) {
-    if (o.do === 'reset') {
-      P.splice(0, P.length, ...start);
+    // what is left over depends on everything before, so it is worked out when a change needs it
+    if (o.do === 'fill' || o.id >= n || (Array.isArray(o.ids) && o.ids.some((i) => i >= n))) offer();
+    if (o.do === 'reset' || o.do === 'empty') {
+      empty = o.do === 'empty';
       for (const i in spot) delete spot[i];
+      start.forEach((b, i) => (P[i] = empty ? bare(i) : b));
     }
     if (o.do === 'fill' || o.do === 'matchAll')
       P.forEach((b, i) => {
@@ -364,29 +482,52 @@ export function replay(plan, links, ops, lots = []) {
         if (o.do === 'matchAll') P[i] = match(b, usual, place(i));
         else if (b.open && (b.zone === 'deck' || ruleOf(b)) && !taken(b)) P[i] = put(b, b.zone === 'deck' ? 'deck' : 'building', usual);
       });
+    const here = (i) => P[i] && P[i].into === undefined;
+    if (o.do === 'drop' && Array.isArray(o.ids) && here(o.ids[0])) {
+      const [i, ...rest] = o.ids;
+      onto(i, o.as);
+      // one lot at a time, starting with those that touch, until no more can be reached
+      for (let n = P[i].open ? 0 : rest.length; n > 0; n--) {
+        const j = rest.find((k) => here(k) && P[k].open && beside(i, k));
+        if (j === undefined) break;
+        join2(i, j);
+      }
+    }
     const a = P[o.id];
     if (!a || a.into !== undefined) continue;
     if (o.do === 'more' || o.do === 'add') P[o.id] = addFloor(a, usual);
     else if (o.do === 'less' || o.do === 'remove') P[o.id] = removeFloor(a, usual);
-    else if (o.do === 'put') P[o.id] = put(a, o.as, usual, place(o.id));
+    else if (o.do === 'put') onto(o.id, o.as);
     else if (o.do === 'match') P[o.id] = match(a, usual, place(o.id));
     else if (o.do === 'move' && !a.open && Array.isArray(o.by)) spot[o.id] = [0, 1].map((k) => (spot[o.id] ? spot[o.id][k] : 0) + o.by[k]);
     else if (o.do === 'back') delete spot[o.id];
-    else if (o.do === 'convert') P[o.id] = convert(a, usual);
+    else if (o.do === 'pull' && !a.open) {
+      const own = spot[o.id] || [0, 0],
+        away = own.map((v) => -v),
+        others = P.flatMap((b, i) => (b.into === undefined && !b.open && i !== o.id ? groundAt(i) : []));
+      P[o.id] = pull(a, o.side, o.by, shift(room, away), shift(others, away));
+    } else if (o.do === 'convert') P[o.id] = convert(a, usual);
     else if (o.do === 'build') P[o.id] = build(a, o.as, usual);
-    else if (o.do === 'clear' && a.ids.every((i) => start[i].open)) {
-      for (const i of a.ids) P[i] = start[i];
+    else if ((o.do === 'erase' && !a.open) || (o.do === 'clear' && a.ids.every((i) => start[i].open))) {
       delete spot[o.id];
-    } else if (o.do === 'combine' && !a.open && !spot[o.id] && !spot[o.with] && neighbors(P, links, o.id).includes(o.with)) {
-      const b = P[o.with];
-      P[o.id] = combine(a, b, strips(links, a, b), usual);
-      for (const i of b.ids) P[i] = { ...P[i], into: o.id, layers: [] };
-    }
+      for (const i of a.ids) P[i] = bare(i);
+    } else if (o.do === 'combine' && !a.open && beside(o.id, o.with)) join2(o.id, o.with);
   }
+  offer();
+  const over = loose(),
+    last = P.reduce((m, b, i) => (b.into === null ? m : i), 0);
+  // nothing past the plan's own records when no lot is shared
+  P.length = Math.max(n, last + 1);
   const out = P.map((b, i) => {
+    if (b.into === null) return b;
+    if (b.open) {
+      if (b.into !== undefined || !taken(b, over)) return b;
+      const foot = minus(b.foot, over);
+      return foot.length ? { ...b, foot, taken: true } : { ...b, into: null };
+    }
     if (spot[i]) return { ...moved(b, spot[i]), ...place(i), transect: undefined, min: undefined, home: b.foot, changed: true };
-    if (b === start[i]) return b.open && taken(b) ? { ...b, taken: true } : b;
-    return { ...b, changed: true };
+    if (b === start[i]) return b;
+    return b.pulled && b.into === undefined ? { ...b, ...place(i), home: start[i].foot, changed: true } : { ...b, changed: true };
   });
   if (!Object.keys(spot).length) return out;
   return out.map((b) => {
@@ -405,19 +546,24 @@ export const inside = (poly, [x, y]) =>
     return odd;
   }, false);
 
+/** Moved or stretched, so it can stand on more than its own lots. */
+const wide = (b) => b.into === undefined && !!(b.at || b.pulled);
+
 /**
  * The trees, without the ones that stood on parking or an original lot that was changed, or where something was moved
  * to. Each tree starts with x and y in ft. hidden: the new buildings are not shown, so trees on a deck's roof go too.
  */
 export function treesLeft(trees, P, hidden = false) {
-  const gone = P.filter((b) => b.foot && (b.changed || b.into !== undefined || (hidden && b.deck))).flatMap((b) => b.home || b.foot).concat(P.filter((b) => b.at).flatMap(groundOf));
+  const gone = P.filter((b) => b.foot && !(b.site && b.into === null) && (b.changed || b.erased || b.into !== undefined || (hidden && b.deck)))
+    .flatMap((b) => b.home || b.foot)
+    .concat(P.filter(wide).flatMap(groundOf));
   return gone.length ? trees.filter((t) => !gone.some((p) => inside(p, t))) : trees;
 }
 
 /** The houses, by their place in the list, that stood on the original lots built on or where something was moved to. boxes: [x0, y0, x1, y1] for each. */
 export function housesGone(P, boxes = []) {
-  const gone = new Set(P.filter((b) => b.houses && (!b.open || b.into !== undefined)).flatMap((b) => b.houses)),
-    ground = P.filter((b) => b.at).flatMap(groundOf);
+  const gone = new Set(P.filter((b) => b.houses && b.into !== null && (!b.open || b.into !== undefined)).flatMap((b) => b.houses)),
+    ground = P.filter(wide).flatMap(groundOf);
   if (ground.length)
     boxes.forEach(([x0, y0, x1, y1], h) => {
       if (overlap(ground, [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]) > ON_HOUSE * (x1 - x0) * (y1 - y0)) gone.add(h);

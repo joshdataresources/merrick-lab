@@ -32,7 +32,7 @@ describe('moving one mass', () => {
         P = run(move(i, 100, -40));
       expect(corner(P[i]), plan[i].name).toEqual([expect.closeTo(corner(was[i])[0] + 100, 5), expect.closeTo(corner(was[i])[1] - 40, 5)]);
       expect([P[i].H, P[i].floors, P[i].changed]).toEqual([was[i].H, was[i].floors, true]);
-      P.forEach((b, j) => j !== i && expect(b, b.name).toEqual(was[j]));
+      was.forEach((b, j) => j !== i && expect(P[j], b.name).toEqual(b));
     }
   });
 
@@ -108,8 +108,9 @@ describe('where it lands', () => {
 
   it('keeps an open lot free of a second building when the lots are filled', () => {
     const P = run(move(SMALL, ...onto(ground(plan[SMALL]), T3.foot)), { do: 'fill' });
-    expect([P[T3.id].open, P[T3.id].taken]).toEqual([true, true]);
-    expect(run({ do: 'fill' })[T3.id].open).toBe(false);
+    // the building covers all of this small lot, so it is off the board
+    expect([P[T3.id].made, P[T3.id].into]).toEqual([undefined, null]);
+    expect(run({ do: 'fill' })[T3.id].made).toBe(true);
   });
 });
 
