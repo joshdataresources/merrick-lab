@@ -190,6 +190,7 @@ test('puts parking on an open lot, takes in the lot next door, and switches it t
   await page.getByRole('button', { name: 'Add parking' }).click();
   await expect(info.locator('h2')).toHaveText('New parking');
   await expect(info).toContainText('Height23 ft, 2 levels');
+  await expect(info).toContainText(/ParkingAbout \d+ spaces/);
   await expect(info).toContainText(/Parking area[\d,]+ sq ft/);
   await page.getByRole('button', { name: 'Combine with a neighbor' }).click();
   const p = await page.evaluate((i) => window.__merrick.roof(i), b);
@@ -326,7 +327,7 @@ test('clears the board and brings the design back', async ({ page }) => {
     was = await places(page);
   await tool(page, 'Clear board').click();
   await expect(sum).toHaveText('The board is empty. 153 open lots to build on.');
-  await expect(page.locator('#park')).toHaveText('Parking now covers 0 sq ft on all levels. Your design has 962,805.');
+  await expect(page.locator('#park')).toHaveText('Parking on the board: 0 spaces, 0 sq ft on all levels. In your design: about 1,395 spaces, 962,805 sq ft on all levels.');
   // still empty after a reload
   await page.reload();
   await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
@@ -358,7 +359,7 @@ test('drags the parking block onto a lot, pulls it smaller, and puts a building 
   await page.mouse.move(h.x + 15, h.y + 15);
   await page.mouse.down();
   await page.mouse.move(h.x - 47, h.y + 58, { steps: 6 });
-  await expect(page.locator('#size')).toContainText('sq ft');
+  await expect(page.locator('#size')).toHaveText(/^[\d,]+ sq ft\nabout \d+ spaces$/);
   await page.mouse.up();
   await expect.poll(() => covers(page)).toBeLessThan(full - 50_000);
   // the rest of the lot is open again

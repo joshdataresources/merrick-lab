@@ -59,7 +59,7 @@ const roofs = (layers) =>
 const isParking = (b) => !!(b.deck || b.lot);
 /** What a building or parking covers on the ground. */
 export const groundOf = (b) => (b.foot && (isParking(b) || b.open) ? b.foot : b.layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys));
-/** A changed shape: its old count of parking spaces and the use it was switched from no longer fit. */
+/** A changed shape: the count of parking spaces in the model and the use it was switched from no longer fit. */
 const reshaped = (b, o) => ({ ...b, ...o, stalls: undefined, turned: undefined });
 const oneFloor = (polys, y1) => [{ y0: 0, y1, polys, roof: true }];
 
@@ -142,6 +142,12 @@ export function parkingArea(b) {
   // the two-level deck counts the open level on its roof, which has no height of its own
   return sum(levels) + Math.max(0, b.floors - levels.length) * levels[levels.length - 1];
 }
+
+/**
+ * Parking spaces: { n, about }. As drawn, they are the stalls in the model. Otherwise n is a rough number from the
+ * area, at the rate the same parking had in the model, or at the usual one (each, in sq ft for one space).
+ */
+export const spacesIn = (b, each) => (b.stalls ? { n: b.stalls, about: false } : { n: parkingArea(b) / (b.perSpace ?? each), about: true });
 
 /** The same floors at the usual heights for a building or for parking. */
 function restack(b, usual, parking) {
@@ -254,8 +260,11 @@ export function combine(a, b, strips, usual) {
     polysAt = (x, [y0, y1]) => at(x, (y0 + y1) / 2).flatMap((l) => l.polys),
     joined = (p, q) => join([...p, ...q, ...strips.filter((s) => meets(s, p) && meets(s, q))]).filter((s) => polyArea(s) > SLIVER),
     layers = A.map(([y0, y1], i) => ({ y0, y1, polys: joined(polysAt(a, A[i]), polysAt(c, B[Math.min(i, B.length - 1)])), roof: true })),
-    had = [a, b].map((x) => x.spaces).filter((n) => n !== undefined),
-    spaces = had.length ? (had.includes(null) ? null : sum(had)) : undefined;
+    had = [a, b].flatMap((x) => x.spaces || []),
+    spaces = had.length ? { n: sum(had.map((s) => s.n)), about: had.some((s) => s.about) } : undefined,
+    // each part keeps its own rate, so together they have as many spaces as before
+    ground = [a, c].map((x) => sum(groundOf(x).map(polyArea))),
+    rates = [a, c].map((x) => x.perSpace ?? usual.perSpace);
   return {
     ...reshaped(a, { was: undefined, base: undefined, first: undefined }),
     name: nameOf(a, b),
@@ -266,6 +275,7 @@ export function combine(a, b, strips, usual) {
     foot: joined(groundOf(a), groundOf(b)),
     layers: roofs(layers),
     spaces,
+    perSpace: sum(ground) / sum(ground.map((g, i) => g / rates[i])),
     lost: parking ? undefined : spaces,
     combined: true,
     converted: a.converted || c.converted,
@@ -289,15 +299,20 @@ export function neighbors(P, links, id) {
   return a && a.into === undefined && !a.at ? [...out] : [];
 }
 
-/** The usual heights in the design as drawn: the middle value for ground floors, for upper floors and for parking levels. */
+/**
+ * The usual heights in the design as drawn: the middle value for ground floors, for upper floors and for parking
+ * levels. perSpace is the sq ft for one parking space in the deck with as many levels as a new one gets.
+ */
 export function usualFloors(plan) {
-  const s = plan.filter((b) => !isParking(b) && !b.open && !b.site).map(stack),
+  const two = plan.find((b) => b.deck && b.stalls && b.floors === DECK_LEVELS),
+    s = plan.filter((b) => !isParking(b) && !b.open && !b.site).map(stack),
     heights = (f) => f.map(([y0, y1]) => Math.round((y1 - y0) * 10) / 10);
   return {
     ground: middle(s.map((f) => f[0][1])),
     upper: middle(s.flatMap((f) => heights(f.slice(1)))),
     // the decks with every level drawn
     level: middle(plan.filter((b) => b.deck && b.layers.length === b.floors).flatMap((b) => heights(stack(b)))),
+    perSpace: two && parkingArea(two) / two.stalls,
   };
 }
 
@@ -414,7 +429,14 @@ export function snap(b, side, by, near) {
 export function replay(plan, links, ops, lots = [], room = []) {
   const usual = usualFloors(plan),
     n = plan.length,
-    start = plan.map((b) => ({ ...b, ids: [b.id], changed: false, spaces: isParking(b) ? (b.stalls ?? null) : undefined, into: b.site ? null : undefined }));
+    start = plan.map((b) => ({
+      ...b,
+      ids: [b.id],
+      changed: false,
+      spaces: isParking(b) ? spacesIn(b, usual.perSpace) : undefined,
+      perSpace: b.stalls ? parkingArea(b) / b.stalls : undefined,
+      into: b.site ? null : undefined,
+    }));
   for (const k of SLOTS)
     for (const b of plan)
       start.push({ id: n * k + b.id, slot: b.id, name: b.open || b.site ? b.name : 'Open ground', site: b.site, ids: [n * k + b.id], on: b.on, zone: b.zone, transect: b.transect, min: b.min, H: 0, floors: 0, open: false, into: null, houses: [], foot: [], layers: [], changed: false });

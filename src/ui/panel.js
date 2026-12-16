@@ -2,11 +2,12 @@ import { app } from '../app.js';
 import { change, changed, onChange, touched, undo } from '../changes.js';
 import { LOT_TINT, PTS_GLASS } from '../scene/materials.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
-import { fits, parkingArea, ruleOf } from '../layout/edits.js';
+import { fits, parkingArea, ruleOf, spacesIn } from '../layout/edits.js';
 import { DECK_LEVELS, ZONES } from '../rules/zones.js';
 import { DEFAULTS, fresh, LIMITS } from '../state.js';
 import * as blocks from './blocks.js';
 import { info, select } from './info.js';
+import { spacesText } from './spaces.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -44,6 +45,7 @@ const tools = () => `
     <h2>Buildings and parking</h2>
     <p class="note" style="margin-top:0">Drop a block from the bar over the model onto a lot. Tap a building or parking to pull its sides out over more lots, or drag it to move it. A building dragged onto parking stands on top.</p>
     <p class="note" id="park"></p>
+    <p class="note">Spaces are the stalls drawn in your model. Where it has none, they are a rough number at the rate of your two-level deck, ${fmt(app.perSpace)} sq ft for each space.</p>
     <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Back to the design</button></div>
     <h2>Transect</h2>
     <p class="note" style="margin-top:0">${['T5', 'T4', 'T3'].map((z) => `${z} is ${ZONES[z].floors[0]} to ${ZONES[z].floors[1]} floors`).join(', ')}. Parking decks have ${DECK_LEVELS} levels.</p>
@@ -109,8 +111,11 @@ function readouts() {
   if (design) {
     $('undo').disabled = !app.changes.length;
     $('over').disabled = !touched();
-    const parking = (list) => fmt(list.filter((b) => b.deck || b.lot).reduce((a, b) => a + parkingArea(b), 0));
-    $('park').textContent = `Parking now covers ${parking(all)} sq ft on all levels. Your design has ${parking(app.plan)}.`;
+    const parking = (list) => {
+      const p = list.filter((b) => b.deck || b.lot);
+      return `${spacesText(p.map((b) => spacesIn(b, app.perSpace)))}, ${fmt(p.reduce((a, b) => a + parkingArea(b), 0))} sq ft on all levels`;
+    };
+    $('park').textContent = `Parking on the board: ${parking(all)}. In your design: ${parking(app.plan)}.`;
     $('fill').disabled = !ready().length;
     $('matchAll').disabled = !app.P.some((b) => b.into === undefined && !fits(b));
   }

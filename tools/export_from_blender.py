@@ -143,6 +143,38 @@ LOTS = {
 }
 parking = [{"name": title, "plates": plates([by_name[n]])} for n, title in LOTS.items()]
 
+# --- painted stalls: the middle of each one, between two lines side by side ---
+STRIPES = ("stall stripe", "parking stripe", "Firehouse v12 | stripe", "Parking bay markings", "bay striping")
+rows = defaultdict(set)
+for o in seen:
+    if o.type == "MESH" and any(k in o.name for k in STRIPES):
+        me, home = o.data, list(range(len(o.data.vertices)))
+
+        def root(i):
+            while home[i] != i:
+                i = home[i]
+            return i
+
+        for e in me.edges:
+            home[root(e.vertices[0])] = root(e.vertices[1])
+        lines = defaultdict(list)
+        for v in me.vertices:
+            lines[root(v.index)].append(o.matrix_world @ v.co)
+        for vs in lines.values():
+            (x0, x1), (y0, y1) = [(min(v[i] for v in vs), max(v[i] for v in vs)) for i in (0, 1)]
+            z = r1(max(v.z for v in vs))
+            # long enough to be the side of a stall. A row is every line of one length and place, next to each other
+            if max(x1 - x0, y1 - y0) > 10 and min(x1 - x0, y1 - y0) < 1:
+                across = x1 - x0 > y1 - y0
+                rows[(across, round(x0 if across else y0), round(x1 if across else y1), z)].add(r1((y0 + y1) / 2 if across else (x0 + x1) / 2))
+stalls = []
+for (across, lo, hi, z), at in rows.items():
+    at = sorted(at)
+    for p, q in zip(at, at[1:]):
+        if 7.5 < q - p < 13:  # wider than that is an aisle, or an island with a tree
+            along, side = (lo + hi) / 2, r1((p + q) / 2)
+            stalls.append([along, side, z] if across else [side, along, z])
+
 # --- houses: four walls and a hip roof each ---
 wall, roof = [], []
 for f, nz, a, mat in faces(by_name["suburb homes"]):
@@ -182,6 +214,7 @@ out = {
     "land": land,
     "paint": paint,
     "parking": parking,
+    "stalls": sorted(stalls),
     "walls": [[[r1(c) for c in p] for p in f] for f in wall],
     "roofs": [[[r1(c) for c in p] for p in f] for f in roof],
     "solids": solids,
@@ -189,5 +222,5 @@ out = {
 }
 with open(OUT, "w") as fh:
     json.dump(out, fh, separators=(",", ":"))
-print("EXPORT buildings", len(buildings), "land", {k: len(v) for k, v in land.items()}, "walls", len(wall), "roofs", len(roof), "trees", len(trees), "base", out["base"])
+print("EXPORT buildings", len(buildings), "land", {k: len(v) for k, v in land.items()}, "walls", len(wall), "roofs", len(roof), "trees", len(trees), "stalls", len(stalls), "base", out["base"])
 print("EXPORT tree sizes", Counter(round(t[3] * 2 / 5) * 5 for t in trees).most_common(8))

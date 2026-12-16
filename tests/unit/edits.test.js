@@ -88,10 +88,10 @@ describe('converting parking', () => {
   it('turns a deck into a building with the same outline and levels, and counts the spaces lost', () => {
     const i = id('Two-level parking deck'),
       b = run({ do: 'convert', id: i })[i];
-    expect([b.name, b.deck, b.floors, b.H, b.lost]).toEqual(['Former two-level parking deck', false, 1, 21.5, 367]);
+    expect([b.name, b.deck, b.floors, b.H, b.lost]).toEqual(['Former two-level parking deck', false, 1, 21.5, { n: 367, about: false }]);
     const g = id('Long garage'),
       c = run({ do: 'convert', id: g })[g];
-    expect([c.floors, c.H, c.lost]).toEqual([4, 46, null]); // the model gives no count for this one
+    expect([c.floors, c.H, c.lost.about]).toEqual([4, 46, true]); // the model has no stalls in this one
     expect(areaAt(c, 5)).toBeCloseTo(areaAt(plan[g], 5), -3);
   });
 
@@ -172,7 +172,7 @@ describe('combining lots', () => {
     expect(P[lot].into).toBe(i);
     expect(P[i].floors).toBe(plan[i].floors);
     expect(areaAt(P[i], 5)).toBeGreaterThan(areaAt(plan[i], 5) + polyArea(plan[lot].foot[0]));
-    expect(P[i].lost).toBe(null);
+    expect(P[i].lost).toEqual({ n: 94, about: false });
   });
 
   it('joins every pair side by side into whole floors, with no slivers', () => {

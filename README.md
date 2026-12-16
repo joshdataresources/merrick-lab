@@ -15,7 +15,7 @@ The bar over the model has a building block, a smaller parking block on stilts, 
 - **Cover more than one lot.** With a block picked, press on a lot and drag across the ones next to it. They become one building or one deck. It can't cross a street.
 - **Stretch it.** Tap a building or parking and pull one of the four handles. The side moves out over more lots and stops at the street, at the sidewalk and at other buildings. It snaps to lot lines within 8 ft. Pulled in, it gives the rest of the lot back, and something else can go there. Up to four can share one lot.
 - **Erase** one with the eraser, the button on its card or the Delete key. Its ground opens up, so the same parking can go back there, or bigger parking.
-- The panel compares all parking on the board with the parking in the design, in sq ft on all levels.
+- The panel compares all parking on the board with the parking in the design, in spaces and in sq ft on all levels. The card and the label on a handle show the spaces of one.
 
 ## Change the design
 
@@ -69,7 +69,8 @@ Undo steps back one change at a time, and can undo Back to the design and Clear 
 | Ground floor of a new building | 14 ft | the middle height of all ground floors in the Blender model. The slides say 12 ft, and 45 ft for 4 floors. The model's heights are used so new buildings line up with the ones beside them |
 | Parking levels added | 11.4 ft | the middle height of all levels in the two four-level decks in the Blender model. On taller decks a new level is as tall as the one it copies |
 | Parking area | outline times levels | measured on the boxes. The two-level deck counts its open roof |
-| Parking spaces | 367 in the two-level deck | the Blender model. It gives no count for the other decks and lots, so the app says that |
+| Parking spaces, as drawn | 367 in the two-level deck, 252 in the deck with homes, 94 in the courtyard, 18 in the west annex, 13 at the firehouse, 38 at the office | the Blender model. It gives a count for the two-level deck. The others are the stalls between its painted lines. Counted the same way, the open level of the two-level deck has 180, and the model says 181 |
+| Parking spaces, rough | 681 sq ft for each space, shown as "about", to the nearest 5 | the two-level deck: 249,818 sq ft on two levels and 367 spaces (picked by the user, 2026-12-16). Used for new parking and for the long garage, which has no painted stalls. Parking with a count keeps its own rate when it is changed. All counted parking in the model together comes to 698 sq ft for each space |
 | Where the design sits on the real map | turned 17.08 degrees, not stretched | best fit between its houses and the same houses in the Rhino model. 582 of 790 land within 15 ft |
 
 ## Choices made

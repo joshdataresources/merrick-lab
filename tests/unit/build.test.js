@@ -165,7 +165,7 @@ describe('parking levels', () => {
 
   it('remembers the spaces that were there when a changed deck becomes a building', () => {
     const i = id('Two-level parking deck');
-    expect(run(...step(i, 1), { do: 'convert', id: i })[i].lost).toBe(367);
+    expect(run(...step(i, 1), { do: 'convert', id: i })[i].lost).toEqual({ n: 367, about: false });
   });
 
   it('combines parking with the lot next door into one bigger deck', () => {

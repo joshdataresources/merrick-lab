@@ -1,10 +1,11 @@
 // The card with the numbers of the building or parking that is picked, and what can be done to it.
 import { app } from '../app.js';
 import { change } from '../changes.js';
-import { fits, groundOf, neighbors, parkingArea, ruleOf } from '../layout/edits.js';
+import { fits, groundOf, neighbors, parkingArea, ruleOf, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
 import { DECK_LEVELS, ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
+import { spacesText } from './spaces.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const floors = (n) => `${n} ${n === 1 ? 'floor' : 'floors'}`;
@@ -12,7 +13,7 @@ const floors = (n) => `${n} ${n === 1 ? 'floor' : 'floors'}`;
 const row = (t, d) => `<dt>${t}</dt><dd>${d}</dd>`;
 
 const size = (b) => `${fmt(groundOf(b).reduce((a, p) => a + polyArea(p), 0))} sq ft`;
-const spaces = (n) => (n == null ? 'not counted in the model' : `${fmt(n)} spaces`);
+const spaces = (s) => spacesText([s]).replace('about', 'About');
 const buildings = (n) => (n ? `${n} ${n === 1 ? 'building' : 'buildings'}` : 'Nothing');
 const levels = (n) => `${n} ${n === 1 ? 'level' : 'levels'}`;
 const tallness = (b) => (b.lot ? 'Surface parking' : `${fmt(b.H)} ft`);
@@ -52,8 +53,7 @@ function builtInfo(b) {
     ${b.up ? row('Stands on', app.P[b.under].name) + row('Its roof is at', `${fmt(b.up + b.H)} ft`) : ''}
     ${b.at ? row('Moved', `${fmt(Math.hypot(...b.at))} ft`) : ''}
     ${zone(b)}
-    ${parking ? row('Parking area', `${fmt(parkingArea(b))} sq ft`) : ''}
-    ${b.stalls ? row('Parking', spaces(b.stalls)) : ''}
+    ${parking ? row('Parking', spaces(spacesIn(b, app.perSpace))) + row('Parking area', `${fmt(parkingArea(b))} sq ft`) : ''}
     ${b.lost === undefined ? '' : row('Parking removed', spaces(b.lost))}
     ${b.houses && b.houses.length && !b.at ? row('Buildings removed', b.houses.length) : ''}
     ${b.min === undefined ? '' : row('Walk to the station', `${fmt(b.min)} min`)}

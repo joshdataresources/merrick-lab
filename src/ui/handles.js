@@ -2,11 +2,12 @@
 import { app } from '../app.js';
 import { change, tryOut } from '../changes.js';
 import { polyArea } from '../layout/clip.js';
-import { groundOf, snap } from '../layout/edits.js';
+import { groundOf, snap, spacesIn } from '../layout/edits.js';
 import { onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import THREE from '../three-global.js';
 import { onGround } from './pointer.js';
+import { spacesText } from './spaces.js';
 
 const SIDES = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };
 const OUT = 24; // px from the side to its handle
@@ -65,7 +66,7 @@ function follow() {
   const el = document.querySelector(`#handles [data-side="${pull.side}"]`);
   tag.style.left = el.style.left;
   tag.style.top = el.style.top;
-  tag.textContent = `${Math.round(area(b)).toLocaleString('en-US')} sq ft`;
+  tag.textContent = `${Math.round(area(b)).toLocaleString('en-US')} sq ft${b.deck || b.lot ? `\n${spacesText([spacesIn(b, app.perSpace)])}` : ''}`;
 }
 
 const area = (b) => groundOf(b).reduce((a, p) => a + polyArea(p), 0);

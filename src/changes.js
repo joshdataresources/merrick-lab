@@ -1,6 +1,6 @@
 // The changes made to the design: masses moved, floors added or removed, types switched, lots combined.
 import { app } from './app.js';
-import { replay } from './layout/edits.js';
+import { replay, usualFloors } from './layout/edits.js';
 import { forget, load, save } from './saved.js';
 
 let after = () => {};
@@ -17,6 +17,7 @@ function run() {
 export function init() {
   app.changes = load(app.design);
   app.joining = false;
+  app.perSpace = usualFloors(app.plan).perSpace; // sq ft for one parking space where the model has no stalls
   run();
 }
 

@@ -439,6 +439,11 @@ input:focus-visible {
 }
 #size {
   transform: translate(-50%, calc(-100% - 26px));
+  padding: 5px 12px;
+  border-radius: 14px;
+  line-height: 18px;
+  text-align: center;
+  white-space: pre;
   font-variant-numeric: tabular-nums;
 }
 #names {

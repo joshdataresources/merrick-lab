@@ -34,7 +34,7 @@ describe('two types of mass, a building and parking', () => {
   it('follows the zone as a building: six floors in T5', () => {
     const i = id('Two-level parking deck'),
       b = run(put(i, 'building'))[i];
-    expect([b.name, b.deck, b.floors, b.lost]).toEqual(['Former two-level parking deck', false, 6, 367]);
+    expect([b.name, b.deck, b.floors, b.lost]).toEqual(['Former two-level parking deck', false, 6, { n: 367, about: false }]);
     expect(b.H).toBeCloseTo(14 + 5 * 11.6, 1);
     expect(polyArea(b.layers[0].polys[0])).toBeCloseTo(polyArea(plan[i].foot[0]), 0);
     ok(b);

@@ -299,6 +299,10 @@ def title(p):
     return next((n for k, n in NAMES if k in p["name"]), "Building")
 
 
+# where each painted stall is. A lot or a deck without a count of its own gets the stalls painted on it
+painted = [Point(x, y) for x, y, _ in D["stalls"]]
+stalls_on = lambda f: sum(f.contains(q) for q in painted)
+
 out, feet, check = [], [], Counter()
 for p in low:
     grade = p["z0"]
@@ -336,6 +340,9 @@ for p in low:
         if stalls:
             rec["stalls"] = sum(stalls)
             rec["fl"] = 2  # a covered level and an open one on its roof
+            print("stalls: the model says", stalls, "for the two-level deck, painted on its open level", stalls_on(p["foot"]))
+        elif stalls_on(p["foot"]):
+            rec["stalls"] = stalls_on(p["foot"])  # on every level
         rec["foot"] = rings(p["foot"])
     out.append((rec, unary_union([c[2] for c in cs])))
 out.sort(key=lambda r: (r[0].get("deck", 0), r[0]["min"], r[0]["n"]))
@@ -348,6 +355,8 @@ for l in D["parking"]:
     f = unary_union([solid(pairs(q)) for _, q in l["plates"]]).difference(built.buffer(2, join_style=2))
     c = place(f.centroid.coords[0])
     out.append({"n": l["name"], "lot": 1, "min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "h": 0, "fl": 0, "s": [], "foot": rings(f)})
+    if stalls_on(f):
+        out[-1]["stalls"] = stalls_on(f)
     feet.append(f)
 
 # --- the original lots, traced from the user's regulating plan by trace_lots.py ---
