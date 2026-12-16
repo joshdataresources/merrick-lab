@@ -26,6 +26,14 @@ test('opens on the design from the Blender model', async ({ page }) => {
   expect(await page.evaluate(() => window.__merrick.info().triangles)).toBeGreaterThan(100_000);
 });
 
+// Safari runs the app without its styles while a stylesheet is loading, which made the whole view black
+test('starts without waiting for the web font', async ({ page }) => {
+  await page.route('https://fonts.googleapis.com/**', () => {}); // never answers
+  await page.goto('/merrick-lab.html', { waitUntil: 'commit' });
+  await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0, null, { timeout: 10_000 });
+  await expect(page.locator('#load')).toBeHidden();
+});
+
 test('no view mentions rings', async ({ page }) => {
   for (const name of ['Design', 'Hub massing', 'Today']) {
     await page.getByRole('button', { name }).click();
