@@ -19,7 +19,7 @@ const tallest = (page) => page.evaluate(() => Math.max(...window.__merrick.B.map
 test('opens on the design from the Blender model', async ({ page }) => {
   await expect(page.locator('#load')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Design', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#sum')).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 65 open lots to build on.');
+  await expect(page.locator('#sum')).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 67 open lots to build on.');
   await expect(page.locator('#legend')).toContainText('Parking');
   // the design is shown as drawn, with no rules to pass or fail
   await expect(page.locator('#panel input[type="number"]')).toHaveCount(0);
@@ -169,7 +169,7 @@ test('builds on an open lot, and clears it again', async ({ page }) => {
   await is(page, 'Building', 3);
   await expect(info).toContainText('Buildings removed1');
   await expect(page.locator('#sum')).toContainText('98 buildings, 3 parking decks and 7 parking lots.');
-  await expect(page.locator('#sum')).toContainText('64 open lots to build on. 1 changed.');
+  await expect(page.locator('#sum')).toContainText('66 open lots to build on. 1 changed.');
   await page.getByRole('button', { name: 'Remove a floor' }).click();
   await is(page, 'Building', 2);
   const a = await page.evaluate(() => window.__merrick.sel);
@@ -204,7 +204,7 @@ test('puts parking on an open lot, takes in the lot next door, and switches it t
   await page.reload();
   await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
   await expect(page.locator('#sum')).toContainText('98 buildings');
-  await expect(page.locator('#sum')).toContainText('63 open lots to build on.');
+  await expect(page.locator('#sum')).toContainText('65 open lots to build on.');
 });
 
 test('parking has levels, down to a surface lot', async ({ page }) => {
@@ -326,7 +326,7 @@ test('clears the board and brings the design back', async ({ page }) => {
     drawn = await sum.innerText(),
     was = await places(page);
   await tool(page, 'Clear board').click();
-  await expect(sum).toHaveText('The board is empty. 153 open lots to build on.');
+  await expect(sum).toHaveText('The board is empty. 155 open lots to build on.');
   await expect(page.locator('#park')).toHaveText('Parking on the board: 0 spaces, 0 sq ft on all levels. In your design: about 1,395 spaces, 962,805 sq ft on all levels.');
   // still empty after a reload
   await page.reload();
@@ -335,6 +335,29 @@ test('clears the board and brings the design back', async ({ page }) => {
   await page.getByRole('button', { name: 'Back to the design' }).click();
   await expect(sum).toHaveText(drawn);
   expect(await places(page)).toEqual(was);
+});
+
+test('puts parking and houses on the parks along Sunrise, and compares with the spaces there today', async ({ page }) => {
+  const info = page.locator('#info'),
+    today = page.locator('#today');
+  await expect(today).toHaveText('Near the train today: 1,600 spaces, your count. The board has about 205 fewer.');
+  await expect(page.locator('#legend').getByText('Parks', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  const tapOn = async (name) => {
+    await page.keyboard.press('Escape');
+    const p = await roof(page, name);
+    await page.mouse.click(p.x, p.y);
+    await expect(info.locator('h2')).toHaveText(name);
+  };
+  await tapOn('Festival area');
+  await page.getByRole('button', { name: 'Add parking' }).click();
+  await is(page, 'Parking', 2);
+  await expect(info).toContainText('ParkingAbout 225 spaces');
+  await expect(today).toContainText('The board has about 20 more.');
+  await tapOn('Park along Sunrise');
+  await page.getByRole('button', { name: 'Add a building' }).click();
+  await is(page, 'Building', 3);
+  await expect(info).toContainText('Zone in the planPublic parksThe plan asks forNot set');
 });
 
 test('drags the parking block onto a lot, pulls it smaller, and puts a building on the rest', async ({ page }) => {
@@ -385,7 +408,7 @@ test('covers lots next to each other with one press, and not the one across the 
   expect(await page.evaluate(() => window.__merrick.cam())).toEqual(view);
   await expect(page.locator('#info')).toContainText('Original lots2');
   await expect(page.locator('#sum')).toContainText('1 parking deck');
-  await expect(page.locator('#sum')).toContainText('151 open lots');
+  await expect(page.locator('#sum')).toContainText('153 open lots');
 });
 
 test('erases a deck and a building, and takes the same parking over both', async ({ page }) => {
@@ -447,7 +470,7 @@ test('builds the transect from the plan: fits one building, fills the open lots,
   await undo.click();
   await fill.click();
   await expect(sum).toContainText('152 buildings, 5 parking decks and 7 parking lots.');
-  await expect(sum).toContainText('8 open lots to build on.');
+  await expect(sum).toContainText('10 open lots to build on.');
   await expect(fill).toBeDisabled();
   await all.click();
   await expect(sum).toContainText('The tallest is 96 ft, 7 floors.');
@@ -459,7 +482,7 @@ test('builds the transect from the plan: fits one building, fills the open lots,
   // each of the two is one step back
   await undo.click();
   await undo.click();
-  await expect(sum).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 65 open lots to build on.');
+  await expect(sum).toHaveText('97 buildings, 3 parking decks and 7 parking lots. The tallest is 128 ft, 11 floors. 67 open lots to build on.');
 });
 
 test('shows the buildings and decks in white, and goes back to color', async ({ page }) => {

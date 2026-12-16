@@ -18,7 +18,7 @@ const [A, B] = data.links.find(([i, j]) => [i, j].every((k) => plan[k].open && p
 describe('lots with no new building', () => {
   it('are offered in the plan\'s denser zones, and never under something that is there', () => {
     const n = (z) => open.filter((b) => b.zone === z).length;
-    expect([n('T3'), n('T4'), n('T5'), n('commercial'), n('deck')]).toEqual([48, 6, 1, 8, 2]);
+    expect([n('T3'), n('T4'), n('T5'), n('commercial'), n('deck'), n('park'), n('public')]).toEqual([48, 6, 1, 8, 2, 1, 1]);
     const built = plan.filter((b) => !b.open).flatMap((b) => b.foot || b.layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys));
     const road = data.land.road.map((p) => p.map((r) => r.reduce((o, v, i) => (i % 2 ? [...o.slice(0, -1), [o[o.length - 1][0], v / 10]] : [...o, [v / 10, 0]]), [])));
     for (const b of open) {

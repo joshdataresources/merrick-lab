@@ -178,9 +178,11 @@ export function put(b, as, usual, where = b) {
   if (b.turned && isParking(b.turned) === deck) return b.turned;
   const r = ruleOf(where),
     foot = b.foot || join(groundOf(b)),
-    name = b.open ? { name: `New ${deck ? 'parking' : 'building'}` } : b.lot && deck ? {} : renamed(b, deck);
+    name = b.open ? { name: `New ${deck ? 'parking' : 'building'}` } : b.lot && deck ? {} : renamed(b, deck),
+    // the plan has no height for the parks, so houses there start as tall as on its house lots
+    floors = r ? r.drawn : b.park ? ZONES.T3.drawn : Math.max(1, b.floors);
   return {
-    ...reshaped(b, box(foot, deck ? DECK_LEVELS : r ? r.drawn : Math.max(1, b.floors), deck, usual)),
+    ...reshaped(b, box(foot, deck ? DECK_LEVELS : floors, deck, usual)),
     ...name,
     foot,
     deck,
@@ -360,6 +362,7 @@ export function keepOn(b, by, base) {
 }
 
 const SIDES = { east: [1, 0], west: [-1, 0], north: [0, 1], south: [0, -1] };
+const EDGE = 3; // ft. A tree in a park this close to what is built there goes too
 const LEAST = 400; // sq ft. A building or parking is not pushed in below this
 const SNAP = 8; // ft
 const SLOTS = [1, 2, 3]; // up to this many more buildings or parking can share one lot with the first
@@ -439,7 +442,7 @@ export function replay(plan, links, ops, lots = [], room = []) {
     }));
   for (const k of SLOTS)
     for (const b of plan)
-      start.push({ id: n * k + b.id, slot: b.id, name: b.open || b.site ? b.name : 'Open ground', site: b.site, ids: [n * k + b.id], on: b.on, zone: b.zone, transect: b.transect, min: b.min, H: 0, floors: 0, open: false, into: null, houses: [], foot: [], layers: [], changed: false });
+      start.push({ id: n * k + b.id, slot: b.id, name: b.open || b.site ? b.name : 'Open ground', site: b.site, park: b.park, ids: [n * k + b.id], on: b.on, zone: b.zone, transect: b.transect, min: b.min, H: 0, floors: 0, open: false, into: null, houses: [], foot: [], layers: [], changed: false });
   const P = [...start],
     spot = {}; // how far each mass was moved. Its shape is kept as drawn until the end, so any change still fits it
   let plots,
@@ -576,10 +579,14 @@ const wide = (b) => b.into === undefined && !!(b.at || b.pulled);
  * to. Each tree starts with x and y in ft. hidden: the new buildings are not shown, so trees on a deck's roof go too.
  */
 export function treesLeft(trees, P, hidden = false) {
-  const gone = P.filter((b) => b.foot && !(b.site && b.into === null) && (b.changed || b.erased || b.into !== undefined || (hidden && b.deck)))
-    .flatMap((b) => b.home || b.foot)
-    .concat(P.filter(wide).flatMap(groundOf));
-  return gone.length ? trees.filter((t) => !gone.some((p) => inside(p, t))) : trees;
+  const gone = P.filter((b) => b.foot && !b.park && !(b.site && b.into === null) && (b.changed || b.erased || b.into !== undefined || (hidden && b.deck)))
+      .flatMap((b) => b.home || b.foot)
+      .concat(P.filter(wide).flatMap(groundOf)),
+    // a park keeps its trees on the part that is not built on, except the ones right at the edge
+    parks = P.filter((b) => b.park && !b.open && b.into === undefined).flatMap(groundOf),
+    edge = [[0, 0], [EDGE, 0], [-EDGE, 0], [0, EDGE], [0, -EDGE]];
+  if (!gone.length && !parks.length) return trees;
+  return trees.filter((t) => !gone.some((p) => inside(p, t)) && !parks.some((p) => edge.some(([x, y]) => inside(p, [t[0] + x, t[1] + y]))));
 }
 
 /** The houses, by their place in the list, that stood on the original lots built on or where something was moved to. boxes: [x0, y0, x1, y1] for each. */

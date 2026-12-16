@@ -32,6 +32,17 @@ describe('changes kept between visits', () => {
     expect(load(lots(4, 9))).toHaveLength(1);
   });
 
+  it('carry over from before the parks could be built on, with the numbers moved along', () => {
+    const lot = (on, park) => ({ n: 'Original lot', open: 1, h: 0, on: [on], ...(park && { park }) }),
+      before = { buildings: [...data.buildings, lot(4)], sites: [{}, {}] }, // A, B, a lot and two lots under A and B: 0 to 4
+      now = { ...before, buildings: [...before.buildings, lot(7, 1), lot(8, 1)] }, // the parks are 3 and 4, so those two lots are 5 and 6
+      changes = [{ do: 'empty' }, { do: 'drop', as: 'deck', ids: [2, 3] }, { do: 'pull', id: 4, side: 'east', by: 9 }, { do: 'combine', id: 1, with: 3 }, { do: 'put', id: 5 + 3, as: 'building' }];
+    save(before, changes);
+    expect(load(now)).toEqual([{ do: 'empty' }, { do: 'drop', as: 'deck', ids: [2, 5] }, { do: 'pull', id: 6, side: 'east', by: 9 }, { do: 'combine', id: 1, with: 5 }, { do: 'put', id: 7 + 5, as: 'building' }]);
+    save(now, changes);
+    expect(load(now)).toEqual(changes);
+  });
+
   it('are empty when the browser blocks storage or holds something broken', () => {
     localStorage.setItem('merrick-lab-changes', '{nope');
     expect(load(data)).toEqual([]);

@@ -16,6 +16,7 @@ export const readDesign = (data) =>
     deck: !!b.deck,
     lot: !!b.lot,
     open: !!b.open,
+    park: !!b.park || undefined, // one of the parks along Sunrise
     houses: b.houses,
     stalls: b.stalls,
     on: b.on,

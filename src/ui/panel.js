@@ -3,11 +3,11 @@ import { change, changed, onChange, touched, undo } from '../changes.js';
 import { LOT_TINT, PTS_GLASS } from '../scene/materials.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
 import { fits, parkingArea, ruleOf, spacesIn } from '../layout/edits.js';
-import { DECK_LEVELS, ZONES } from '../rules/zones.js';
+import { DECK_LEVELS, TODAY_SPACES, ZONES } from '../rules/zones.js';
 import { DEFAULTS, fresh, LIMITS } from '../state.js';
 import * as blocks from './blocks.js';
 import { info, select } from './info.js';
-import { spacesText } from './spaces.js';
+import { againstToday, spacesText } from './spaces.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -45,6 +45,7 @@ const tools = () => `
     <h2>Buildings and parking</h2>
     <p class="note" style="margin-top:0">Drop a block from the bar over the model onto a lot. Tap a building or parking to pull its sides out over more lots, or drag it to move it. A building dragged onto parking stands on top.</p>
     <p class="note" id="park"></p>
+    <p class="note" id="today"></p>
     <p class="note">Spaces are the stalls drawn in your model. Where it has none, they are a rough number at the rate of your two-level deck, ${fmt(app.perSpace)} sq ft for each space.</p>
     <div class="btns"><button class="btn" id="undo">Undo</button><button class="btn" id="over">Back to the design</button></div>
     <h2>Transect</h2>
@@ -72,17 +73,22 @@ export function draw() {
   readouts();
 }
 
-const ZONE = { T5: 'T5', T4: 'T4', T3: 'T3', commercial: 'Commercial', deck: 'Parking decks', public: 'Public' };
-const some = (test) => Object.keys(ZONE).filter((z) => app.P.some((b) => b.zone === z && b.into === undefined && test(b)));
+const ZONE = { T5: 'T5', T4: 'T4', T3: 'T3', commercial: 'Commercial', deck: 'Parking decks', park: 'Park', public: 'Public' };
+/** What an open lot is called where it is not just the zone's. */
+const LOTS = { deck: 'Lots for parking', park: 'Parks' };
+const some = (test, zone = (b) => b.zone) => Object.keys(ZONE).filter((z) => app.P.some((b) => zone(b) === z && b.into === undefined && test(b)));
 /** The zones that have something on them now, in the plan's order. */
 const zones = (key) =>
   some((b) => !b.open || app.S.lots)
     .map((z) => key(`z${z}`, ZONE[z]))
     .join('');
-/** The open lots, in the light tint of their zone. */
+/** The open lots, in the light tint of their zone. The festival area is drawn as a park, so it counts as one. */
 const openLots = (key) =>
-  some((b) => b.open)
-    .map((z) => key(`z${z}`, z === 'deck' ? 'Lots for parking' : `${ZONE[z]} lots`, `opacity:${LOT_TINT}`))
+  some(
+    (b) => b.open,
+    (b) => (b.park ? 'park' : b.zone),
+  )
+    .map((z) => key(`z${z}`, LOTS[z] || `${ZONE[z]} lots`, `opacity:${LOT_TINT}`))
     .join('');
 
 const types = (key) => key('g0', 'Buildings') + (!app.cleared && app.P.some((b) => b.into === undefined && b.changed && !b.deck && !b.lot) ? key('g1', 'Buildings, changed') : '') + key('deck', 'Parking');
@@ -111,11 +117,11 @@ function readouts() {
   if (design) {
     $('undo').disabled = !app.changes.length;
     $('over').disabled = !touched();
-    const parking = (list) => {
-      const p = list.filter((b) => b.deck || b.lot);
-      return `${spacesText(p.map((b) => spacesIn(b, app.perSpace)))}, ${fmt(p.reduce((a, b) => a + parkingArea(b), 0))} sq ft on all levels`;
-    };
+    const counts = (list) => list.filter((b) => b.deck || b.lot).map((b) => spacesIn(b, app.perSpace)),
+      area = (list) => list.filter((b) => b.deck || b.lot).reduce((a, b) => a + parkingArea(b), 0),
+      parking = (list) => `${spacesText(counts(list))}, ${fmt(area(list))} sq ft on all levels`;
     $('park').textContent = `Parking on the board: ${parking(all)}. In your design: ${parking(app.plan)}.`;
+    $('today').textContent = `Near the train today: ${fmt(TODAY_SPACES)} spaces, your count. The board has ${againstToday(counts(all))}.`;
     $('fill').disabled = !ready().length;
     $('matchAll').disabled = !app.P.some((b) => b.into === undefined && !fits(b));
   }

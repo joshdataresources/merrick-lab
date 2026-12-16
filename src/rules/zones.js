@@ -18,3 +18,6 @@ export const ZONES = {
 
 /** The plan calls for two-story parking decks. */
 export const DECK_LEVELS = 2;
+
+/** Parking spaces near the train today, counted by the user (2026-12-16). */
+export const TODAY_SPACES = 1600;

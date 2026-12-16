@@ -14,7 +14,7 @@ const row = (t, d) => `<dt>${t}</dt><dd>${d}</dd>`;
 
 const size = (b) => `${fmt(groundOf(b).reduce((a, p) => a + polyArea(p), 0))} sq ft`;
 const spaces = (s) => spacesText([s]).replace('about', 'About');
-const buildings = (n) => (n ? `${n} ${n === 1 ? 'building' : 'buildings'}` : 'Nothing');
+const buildings = (n) => (n ? `${n} ${n === 1 ? 'building' : 'buildings'}` : 'No buildings');
 const levels = (n) => `${n} ${n === 1 ? 'level' : 'levels'}`;
 const tallness = (b) => (b.lot ? 'Surface parking' : `${fmt(b.H)} ft`);
 const button = (id, label) => `<button class="btn" id="${id}">${label}</button>`;

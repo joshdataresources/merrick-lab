@@ -160,7 +160,7 @@ export function buildDesignContext() {
 const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
 const colorOf = (b) => (app.S.color === 'zone' ? zoneColor(b) : app.S.color === 'white' ? 'white' : b.deck ? 'deck' : b.changed && !app.cleared ? 'g1' : 'g0');
 /** Ground with no building on it: surface parking, or an open lot in a light tint of its zone. In white, only buildings and decks are white. */
-const flatColor = (b) => (app.S.color === 'zone' ? zoneColor(b) : b.open ? (C[`o${b.zone}`] ? `o${b.zone}` : 'open') : app.S.color === 'white' ? 'paving' : 'deck');
+const flatColor = (b) => (app.S.color === 'zone' ? zoneColor(b) : b.open ? (b.park ? 'opark' : C[`o${b.zone}`] ? `o${b.zone}` : 'open') : app.S.color === 'white' ? 'paving' : 'deck');
 /** Open lots show when the lots are switched on, and always while there is something to drop on them. */
 export const lotsShown = () => app.S.lots || !!app.tool;
 

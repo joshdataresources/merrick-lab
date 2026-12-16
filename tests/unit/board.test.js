@@ -48,7 +48,7 @@ describe('clearing the board', () => {
   it('leaves only open lots', () => {
     const P = on(run(EMPTY));
     expect(P.every((b) => b.open && !b.changed)).toBe(true);
-    expect(P).toHaveLength(65 + 88);
+    expect(P).toHaveLength(67 + 88);
   });
 
   it('also takes away what was added, moved or combined', () => {
@@ -72,7 +72,7 @@ describe('clearing the board', () => {
       expect([!!b.deck, b.floors], b.zone).toEqual({ T3: [false, 3], T4: [false, 4], T5: [false, 6], deck: [true, 2] }[b.zone]);
       ok(b);
     }
-    expect(new Set(P.filter((b) => b.open).map((b) => b.zone))).toEqual(new Set(['commercial']));
+    expect(new Set(P.filter((b) => b.open).map((b) => b.zone))).toEqual(new Set(['commercial', 'park', 'public']));
   });
 });
 

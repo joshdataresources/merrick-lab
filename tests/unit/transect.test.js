@@ -79,7 +79,7 @@ describe('two types of mass, a building and parking', () => {
 describe('the transect', () => {
   it('fills the open lots by zone and skips the ones with no rule', () => {
     const P = run({ do: 'fill' });
-    expect(P.filter((b) => b.open).map((b) => b.zone)).toEqual(Array(8).fill('commercial'));
+    expect(P.filter((b) => b.open).map((b) => b.zone)).toEqual([...Array(8).fill('commercial'), 'park', 'public']);
     for (const b of P.filter((x) => x.made)) {
       expect([!!b.deck, b.floors]).toEqual({ T3: [false, 3], T4: [false, 4], T5: [false, 6], deck: [true, 2] }[b.zone]);
       ok(b);

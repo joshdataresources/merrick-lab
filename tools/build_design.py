@@ -42,6 +42,9 @@ ALLEY = 15            # ft. Lots this close or closer can be combined. Their bui
 SIDE_BY_SIDE = 10     # ft. Two lots must face each other for at least this long to be combined
 # Lots with no new building, where one can be added. T2 lots, parks, public places and the church are not offered
 OPEN_ZONES = ("T3", "T4", "T5", "commercial", "deck")
+# The two parks between the tracks and Sunrise Hwy can be built on too (the user, 2026-12-16), each by a point in it.
+# They come after the other lots, so layouts saved before they were added can be renumbered (src/saved.js)
+PARKS = {"Park along Sunrise": (1250, -390), "Festival area": (-650, -390)}
 OPEN_LEAST = 1500     # sq ft. Smaller leftovers between streets and buildings are not offered
 NARROW = 12           # ft. Strips of a lot narrower than this are not built on
 HOUSE_ON = 0.25       # share of a house on a lot that makes it stand in the way
@@ -475,20 +478,35 @@ def side_by_side(feet, first=0, done=0):
     return links
 
 
-links = side_by_side(feet)
-
 # --- the lots under the proposed buildings, for when the board is cleared. Nothing proposed stands in the way there ---
 # the model paints the ground under decks and parking like a street. What is left beside the buildings is too thin to be one
 street_only = land["road"].difference(unary_union([f.buffer(12, join_style=2) for f in feet[: len(out) - len(opened)]]).difference(street)).buffer(-8, join_style=2).buffer(8, join_style=2)
 street_only = unary_union([q for q in polys(street_only) if q.area > 20000]).union(street)
 curbs = unary_union([street_only, land["bike"], land["brick"], walks, land["paving"].intersection(street_only.buffer(SIDEWALK)), *[shadow(v) for v in D["solids"].values()]])
+
+
+def ground_of(g):
+    """What can be built on in one lot: all of it that is not a street or a sidewalk, or too narrow."""
+    f = g.difference(curbs).buffer(-NARROW / 2, join_style=2).buffer(NARROW / 2, join_style=2).intersection(g).difference(curbs)
+    return max(polys(f) or [Polygon()], key=lambda q: q.area)
+
+
+# the parks along Sunrise. Their own paths go when something is built there
+for name, spot in PARKS.items():
+    k = next(i for i, (_, g) in enumerate(lots) if g.contains(Point(spot)))
+    f = ground_of(lots[k][1]).simplify(2)
+    c = place(f.centroid.coords[0])
+    opened.append({"n": name, "open": 1, "park": 1, "min": round(walk(Point(c[0] / FT, c[1] / FT)), 1), "h": 0, "fl": 0, "s": [], "foot": rings(f), "z": lots[k][0], "houses": [], "on": [k]})
+    out.append(opened[-1])
+    feet.append(f)
+    print(f"{name}: {round(f.area)} of {round(lots[k][1].area)} sq ft can be built on")
+links = side_by_side(feet)
 sites, site_feet = [], []
 for k in sorted(used):
     z, g = lots[k]
     if z not in OPEN_ZONES:
         continue
-    f = g.difference(curbs).buffer(-NARROW / 2, join_style=2).buffer(NARROW / 2, join_style=2).intersection(g).difference(curbs)
-    f = max(polys(f) or [Polygon()], key=lambda q: q.area)
+    f = ground_of(g)
     if f.area < OPEN_LEAST:
         print(f"  no room on lot {k} ({z}) on a cleared board: {round(f.area)} of {round(g.area)} sq ft")
         continue

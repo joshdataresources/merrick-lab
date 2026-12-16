@@ -15,7 +15,7 @@ The bar over the model has a building block, a smaller parking block on stilts, 
 - **Cover more than one lot.** With a block picked, press on a lot and drag across the ones next to it. They become one building or one deck. It can't cross a street.
 - **Stretch it.** Tap a building or parking and pull one of the four handles. The side moves out over more lots and stops at the street, at the sidewalk and at other buildings. It snaps to lot lines within 8 ft. Pulled in, it gives the rest of the lot back, and something else can go there. Up to four can share one lot.
 - **Erase** one with the eraser, the button on its card or the Delete key. Its ground opens up, so the same parking can go back there, or bigger parking.
-- The panel compares all parking on the board with the parking in the design, in spaces and in sq ft on all levels. The card and the label on a handle show the spaces of one.
+- The panel compares all parking on the board with the parking in the design, in spaces and in sq ft on all levels, and with the 1,600 spaces near the train today. The card and the label on a handle show the spaces of one.
 
 ## Change the design
 
@@ -33,7 +33,7 @@ For the whole transect at once, the panel can:
 
 - **Color by zone** instead of by type, in the regulating plan's own colors.
 - **Show it in white.** Every new building and deck turns plain white, like a paper model. Streets, houses and buildings that stay keep their colors, and surface parking takes the color of paving.
-- **Fill open lots** with what their zone asks for. The 8 commercial lots stay open. The plan gives them no height, and leaving them open is decided. You can still tap one and add a building. A lot that something was moved onto is skipped too.
+- **Fill open lots** with what their zone asks for. The 8 commercial lots and the two parks along Sunrise stay open. The plan gives them no height, and leaving the commercial lots open is decided. You can still tap one and add a building. A lot that something was moved onto is skipped too.
 - **Fit buildings to zones.**
 
 Undo steps back one change at a time, and can undo Back to the design and Clear board too. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes.
@@ -71,6 +71,8 @@ Undo steps back one change at a time, and can undo Back to the design and Clear 
 | Parking area | outline times levels | measured on the boxes. The two-level deck counts its open roof |
 | Parking spaces, as drawn | 367 in the two-level deck, 252 in the deck with homes, 94 in the courtyard, 18 in the west annex, 13 at the firehouse, 38 at the office | the Blender model. It gives a count for the two-level deck. The others are the stalls between its painted lines. Counted the same way, the open level of the two-level deck has 180, and the model says 181 |
 | Parking spaces, rough | 681 sq ft for each space, shown as "about", to the nearest 5 | the two-level deck: 249,818 sq ft on two levels and 367 spaces (picked by the user, 2026-12-16). Used for new parking and for the long garage, which has no painted stalls. Parking with a count keeps its own rate when it is changed. All counted parking in the model together comes to 698 sq ft for each space |
+| Parking near the train today | 1,600 spaces | the user's count (2026-12-16). Compared with all parking on the board |
+| What a new building on the parks starts with | 3 floors | the plan has no height for parks, so this is the start for its house lots (T3). Any number can be set |
 | Where the design sits on the real map | turned 17.08 degrees, not stretched | best fit between its houses and the same houses in the Rhino model. 582 of 790 land within 15 ft |
 
 ## Choices made
@@ -78,7 +80,8 @@ Undo steps back one change at a time, and can undo Back to the design and Clear 
 - **Simple boxes.** Corner detail belongs in a dynamic massing tool (the user, 2026-12-15). So cut corners are squared, window bays and jogs up to 6 ft are drawn straight, and a building under 6,000 sq ft has the same floor all the way up. Four corner lots had a top cut on the diagonal, which is now full floors. Heights and floor counts did not change. Bigger buildings keep their steps in height. Decks are drawn without their ramp openings. The ground covered goes from 835,000 to 844,000 sq ft.
 - **Original lots** are traced from the user's Merrick Downtown Regulating Plan (`data/regulating-plan.png`, one pixel is about 1.3 ft). They are a drawing, not a survey. The plan has the same straight streets as the design but slightly different widths: Merrick Ave is about 60 ft wider in the model. So all lots are stretched a little along each axis, fitted so each house sits on one lot and the downtown buildings sit on theirs. Half the houses are at least 98% on one lot. Lots cut off by the edge of the plan are left out.
 - **Standing on a lot** means covering at least a fifth of it, or having at least a fifth of the building there.
-- **Open lots** are the 65 original lots with no new building in the plan's denser zones: 48 T3, 6 T4, 1 T5, 8 commercial and 2 marked for parking decks. T2 lots, parks, public places and the church are not offered. Each one is trimmed back from streets, sidewalks and buildings that stay. Three are not offered for lack of room: two taken up by a building that stays and its paving, and a 777 sq ft corner.
+- **Open lots** are the 65 original lots with no new building in the plan's denser zones: 48 T3, 6 T4, 1 T5, 8 commercial and 2 marked for parking decks. T2 lots, other parks, public places and the church are not offered. Each one is trimmed back from streets, sidewalks and buildings that stay. Three are not offered for lack of room: two taken up by a building that stays and its paving, and a 777 sq ft corner.
+- **The parks along Sunrise** can be replaced with houses or parking (the user, 2026-12-16). They are the park east of the station and the festival area west of Merrick Ave, which the model draws as a tree-lined park. Less the sidewalk and the tracks, 66,348 and 76,674 sq ft can be built on, 64 ft deep. The police lot between them and the park in the middle of T5 stay as they are. Both show in the plan's park color. The trees go where something is built, and stay on the rest. Layouts saved before this still open.
 - **A house stands on a lot** when at least a quarter of it does, so it goes when that lot is built on. Boxes fill the lot, with no yards. That was decided on 2026-12-15.
 - **Zones** come from the regulating plan, because the user asked for its rules (2026-12-15). A building's zone is the one under most of it. For 25 buildings, such as the Boulevard and Library Row lots, the Blender model says something else. A building put where the plan wants a parking deck follows the zone in the model.
 - **The plan's floors are a starting point, not a limit.** Nothing is marked as too tall or too low, and any number of floors can be set.
