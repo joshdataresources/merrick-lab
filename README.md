@@ -1,5 +1,7 @@
 # Merrick Lab
 
+Open it: https://joshdataresources.github.io/merrick-lab/
+
 A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside the single-family neighborhood around it. Three views share one map:
 
 - **Design** (opens first): the proposed downtown from the Blender working model, with its parking decks, homes and straight streets. Its buildings are simple boxes at the heights in the model, with no height rules, over the original lots. Tap one to change it (below).
@@ -45,6 +47,7 @@ Undo steps back one change at a time, and can undo Back to the design and Clear 
 - `npm install`, then `npm run dev`
 - `npm run build` makes one shareable file: `dist/merrick-lab.html`
 - `npm run check` builds, then runs the unit and smoke tests
+- A push to `main` builds it, runs the unit tests and updates the web page (`.github/workflows/pages.yml`)
 
 ## Where the numbers come from
 
