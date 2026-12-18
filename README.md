@@ -14,6 +14,7 @@ The bar over the model has a building block, a smaller parking block on stilts, 
 - **Drop a block.** Drag it onto a lot, or tap the block and then one lot after another. It fills the lot. A building gets the floors its zone asks for, and parking gets two levels.
 - **Cover more than one lot.** With a block picked, press on a lot and drag across the ones next to it. They become one building or one deck. It can't cross a street.
 - **Stretch it.** Tap a building or parking and pull one of the four handles. The side moves out over more lots and stops at the street, at the sidewalk and at other buildings. It snaps to lot lines within 8 ft. Pulled in, it gives the rest of the lot back, and something else can go there. Up to four can share one lot.
+- **See the size while stretching.** The label on a side handle shows the width (along Sunrise) by the depth at the widest, in ft, and the sq ft. The card shows both too.
 - **Erase** one with the eraser, the button on its card or the Delete key. Its ground opens up, so the same parking can go back there, or bigger parking.
 - The panel compares all parking on the board with the parking in the design, in spaces and in sq ft on all levels, and with the 1,600 spaces near the train today. The card and the label on a handle show the spaces of one.
 
@@ -24,7 +25,8 @@ There are two types of mass in the Design view, **buildings** and **parking**:
 - **Drag one to move it.** Only that one moves, and the ground it leaves opens up. It stays on the model, and can overlap another building. Drag the ground or a house that stays to turn the view, and use two fingers or the wheel to zoom. Houses and trees under it go, and come back when it leaves. Put it back returns it to where it was drawn.
 - **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes up and down with the deck's levels, and back to the ground if the deck is moved away. Dragging a deck never lifts anything.
 - **Tap one to switch its type** between Building and Parking, on the same ground. A building gets the floors its zone asks for, and parking gets two levels. Switched back with nothing else changed, the first one comes back.
-- **Add or remove floors** with + and −. The last floor of a building stays, and parking goes down to a surface lot. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. A step taken back leaves it exactly as it was.
+- **Set the floors.** A picked building or parking has its number of floors or levels over the roof and on its card. Type a number, use + and −, or pull the handle on the roof up or down. One pull or one typed number is one step for Undo. Up to 99 can be typed, which is a guard against slips and not a limit from the plan.
+- **How floors are added.** The last floor of a building stays, and parking goes down to a surface lot. The floor copied or removed is the highest full floor, so a stepped top keeps its shape. A step taken back leaves it exactly as it was.
 - **Build on an open lot** (shaded). Tap it and add a building or parking, or drop a block on it. It covers the whole lot, and the houses and trees on it go. Erase puts them back.
 - **Fit to its zone.** A building with fewer or more floors than its zone asks for can be fitted in one tap.
 - **Combine lots.** Tap Combine with a neighbor, then a neighbor outlined in orange. The new building or deck fills the gap between the lots and gets the first one's type and floors. An open lot is built on. One that was moved can't be combined.

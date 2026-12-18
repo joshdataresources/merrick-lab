@@ -254,23 +254,24 @@ export function showGhost(b) {
   }
 }
 
-/** Shows what is being stretched in its new shape. The design itself changes when it is let go. */
-export function reshape(b) {
+/** Shows what is being stretched in its new shape, and anything that stands on it. The design itself changes when it is let go. */
+export function reshape(b, riders = []) {
   for (const g of [app.heldG, app.selG]) if (g) drop(g);
-  app.heldG = masses([b]);
+  app.heldG = masses([b, ...riders]);
   app.town.add(app.heldG);
   app.selG = designOutline(b);
   scene.add(app.selG);
 }
 
-/** The design's buildings, parking and open lots. What is being dragged is a group of its own, so it can move alone. */
+/** The design's buildings, parking and open lots. What is being dragged or stretched is a group of its own, so it can change alone. */
 export function buildDesignScene(G) {
   plant();
   settle();
   app.pick.push(...app.designHouses.children);
   const all = app.P.filter((b) => b.into === undefined);
-  G.add(masses(all.filter((b) => b.id !== app.held)));
-  app.heldG = app.held == null ? null : masses([app.P[app.held]]);
+  const held = (b) => b.id === app.held || (app.lifting && b.under === app.held);
+  G.add(masses(all.filter((b) => !held(b))));
+  app.heldG = app.held == null ? null : masses(all.filter(held));
   if (app.heldG) G.add(app.heldG);
 }
 

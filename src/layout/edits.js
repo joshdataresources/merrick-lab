@@ -59,6 +59,12 @@ const roofs = (layers) =>
 const isParking = (b) => !!(b.deck || b.lot);
 /** What a building or parking covers on the ground. */
 export const groundOf = (b) => (b.foot && (isParking(b) || b.open) ? b.foot : b.layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys));
+/** How far some polygons reach from west to east and from south to north, in ft. */
+export const spread = (polys) =>
+  [0, 1].map((k) => {
+    const at = polys.flatMap((p) => p[0].map((c) => c[k]));
+    return Math.max(...at) - Math.min(...at);
+  });
 /** A changed shape: the count of parking spaces in the model and the use it was switched from no longer fit. */
 const reshaped = (b, o) => ({ ...b, ...o, stalls: undefined, turned: undefined });
 const oneFloor = (polys, y1) => [{ y0: 0, y1, polys, roof: true }];
@@ -125,6 +131,21 @@ export function removeFloor(b, usual) {
     H = Math.max(...layers.map((l) => l.y1));
   }
   return reshaped(b, { layers: roofs(layers), H, floors: b.floors - 1, was: b });
+}
+
+/** Not a limit from the plan. It only keeps a slip of the keyboard from drawing thousands of floors. */
+export const MOST_FLOORS = 99;
+
+/** The closest number of floors or levels it can have. Parking can be a surface lot, with none. */
+export const floorsFor = (b, n) => Math.min(MOST_FLOORS, Math.max(isParking(b) ? 0 : 1, n));
+
+/** A building or parking with n floors or levels. */
+export function setFloors(b, n, usual) {
+  if (b.open || !Number.isInteger(n) || n < 0) return b;
+  const to = floorsFor(b, n);
+  while (b.floors < to) b = addFloor(b, usual);
+  while (b.floors > to) b = removeFloor(b, usual);
+  return b;
 }
 
 /** A first building, or a first level of parking, on an original lot that has none. It covers the whole lot. */
@@ -522,6 +543,7 @@ export function replay(plan, links, ops, lots = [], room = []) {
     if (!a || a.into !== undefined) continue;
     if (o.do === 'more' || o.do === 'add') P[o.id] = addFloor(a, usual);
     else if (o.do === 'less' || o.do === 'remove') P[o.id] = removeFloor(a, usual);
+    else if (o.do === 'floors') P[o.id] = setFloors(a, o.n, usual);
     else if (o.do === 'put') onto(o.id, o.as);
     else if (o.do === 'match') P[o.id] = match(a, usual, place(o.id));
     else if (o.do === 'move' && !a.open && Array.isArray(o.by)) spot[o.id] = [0, 1].map((k) => (spot[o.id] ? spot[o.id][k] : 0) + o.by[k]);

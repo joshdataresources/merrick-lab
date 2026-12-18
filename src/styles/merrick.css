@@ -210,11 +210,27 @@ input:focus-visible {
   align-items: center;
   gap: 4px;
 }
-.step output {
-  min-width: 32px;
+/* 16px, or a phone zooms in on the page to type */
+.row .step input[type='number'],
+#floors input {
+  width: 48px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--hair2);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--ink);
   text-align: center;
-  font-weight: 600;
+  font:
+    600 16px Inter,
+    sans-serif;
   font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.step input::-webkit-inner-spin-button,
+#floors input::-webkit-inner-spin-button {
+  display: none;
 }
 .step button {
   width: 40px;
@@ -405,7 +421,7 @@ input:focus-visible {
   overflow: hidden;
   pointer-events: none;
 }
-#handles button {
+#handles [data-side] {
   position: absolute;
   transform: translate(-50%, -50%);
   width: 30px;
@@ -421,7 +437,7 @@ input:focus-visible {
   touch-action: none;
 }
 /* a bigger target than it looks */
-#handles button::after {
+#handles [data-side]::after {
   content: '';
   position: absolute;
   inset: -9px;
@@ -437,6 +453,47 @@ input:focus-visible {
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+#floors {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 12px;
+  pointer-events: auto;
+}
+#floors[hidden] {
+  display: none;
+}
+#floors button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font:
+    500 20px/1 Inter,
+    sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#floors button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#floors label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font:
+    500 13px Inter,
+    sans-serif;
+}
+#floors input {
+  width: 34px;
+  height: 28px;
 }
 #size {
   transform: translate(-50%, calc(-100% - 26px));

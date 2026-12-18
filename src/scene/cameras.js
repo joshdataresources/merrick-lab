@@ -13,7 +13,7 @@ const CORE = 760;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Screen width the rail and the panel cover, so the view centers between them. */
-const covered = () => (app.VW > 1100 ? [88, 332] : app.VW > 760 ? [88, 300] : [0, 0]);
+export const covered = () => (app.VW > 1100 ? [88, 332] : app.VW > 760 ? [88, 300] : [0, 0]);
 
 function controls() {
   const t = app.ctl ? app.ctl.target.clone() : new THREE.Vector3();

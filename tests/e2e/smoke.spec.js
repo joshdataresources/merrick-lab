@@ -64,7 +64,7 @@ test('tapping a building in the design shows its numbers', async ({ page }) => {
 /** The type on the card, and its number of floors or levels. */
 const is = async (page, type, n) => {
   await expect(page.locator('#info').getByRole('button', { name: type, exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#count')).toHaveText(`${n}`);
+  await expect(page.locator('#count')).toHaveValue(`${n}`);
 };
 const turnInto = (page, type) => page.locator('#info').getByRole('button', { name: type, exact: true }).click();
 /** Hub massing still draws and can be tapped. */
@@ -205,6 +205,58 @@ test('puts parking on an open lot, takes in the lot next door, and switches it t
   await page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
   await expect(page.locator('#sum')).toContainText('98 buildings');
   await expect(page.locator('#sum')).toContainText('65 open lots to build on.');
+});
+
+test('sets the floors on the model: typed, stepped, or by pulling the roof', async ({ page }) => {
+  const info = page.locator('#info'),
+    box = page.getByRole('group', { name: 'Number of floors' }),
+    undo = page.getByRole('button', { name: 'Undo' }),
+    up = page.getByRole('button', { name: 'Pull the roof up or down' });
+  await expect(box).toBeHidden();
+  await tap(page, 'Grocery building');
+  await expect(box).toContainText('floors');
+  await expect(box.getByRole('spinbutton')).toHaveValue('7');
+  await box.getByRole('spinbutton').fill('12');
+  await page.keyboard.press('Enter');
+  await is(page, 'Building', 12);
+  await expect(info).toContainText(', 12 floors');
+  await undo.click(); // one step, not five
+  await is(page, 'Building', 7);
+  await expect(undo).toBeDisabled();
+  await box.getByRole('button', { name: 'One floor less' }).click();
+  await is(page, 'Building', 6);
+  // the card's number can be typed over too, and refuses what is not a number of floors
+  await page.locator('#count').fill('9');
+  await page.keyboard.press('Enter');
+  await expect(box.getByRole('spinbutton')).toHaveValue('9');
+  await page.locator('#count').fill('');
+  await page.keyboard.press('Tab');
+  await is(page, 'Building', 9);
+  // pulling the roof: down to fewer floors, and Escape puts it back
+  const grab = async (dy) => {
+    const h = await up.boundingBox();
+    await page.mouse.move(h.x + 15, h.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(h.x + 15, h.y + 15 + dy, { steps: 6 });
+  };
+  await grab(500);
+  await expect(page.locator('#size')).toHaveText(/^1 floor, \d+ ft$/);
+  await expect(box).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await is(page, 'Building', 9);
+  await grab(500);
+  await page.mouse.up();
+  await is(page, 'Building', 1);
+  await grab(-60);
+  await page.mouse.up();
+  await expect(async () => expect(+(await page.locator('#count').inputValue())).toBeGreaterThan(3)).toPass();
+  // it has nothing to do with the view, or with an open lot
+  await page.keyboard.press('Escape');
+  await expect(box).toBeHidden();
+  await tapLot(page);
+  await expect(box).toBeHidden();
+  await expect(up).toBeHidden();
 });
 
 test('parking has levels, down to a surface lot', async ({ page }) => {
@@ -382,7 +434,7 @@ test('drags the parking block onto a lot, pulls it smaller, and puts a building 
   await page.mouse.move(h.x + 15, h.y + 15);
   await page.mouse.down();
   await page.mouse.move(h.x - 47, h.y + 58, { steps: 6 });
-  await expect(page.locator('#size')).toHaveText(/^[\d,]+ sq ft\nabout \d+ spaces$/);
+  await expect(page.locator('#size')).toHaveText(/^\d+ by \d+ ft\n[\d,]+ sq ft\nabout \d+ spaces$/);
   await page.mouse.up();
   await expect.poll(() => covers(page)).toBeLessThan(full - 50_000);
   // the rest of the lot is open again

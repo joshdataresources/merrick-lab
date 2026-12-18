@@ -1,8 +1,10 @@
-// Four handles around the building or parking that is picked. Pulling one moves that side out over more lots, or in.
+// What floats around the building or parking that is picked: a handle on each side that moves it out over more lots, or in,
+// one on the roof that adds or takes away floors, and the number of floors itself.
 import { app } from '../app.js';
 import { change, tryOut } from '../changes.js';
 import { polyArea } from '../layout/clip.js';
-import { groundOf, snap, spacesIn } from '../layout/edits.js';
+import { floorsFor, groundOf, MOST_FLOORS, snap, spacesIn, spread } from '../layout/edits.js';
+import { covered } from '../scene/cameras.js';
 import { onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import THREE from '../three-global.js';
@@ -12,8 +14,13 @@ import { spacesText } from './spaces.js';
 const SIDES = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };
 const OUT = 24; // px from the side to its handle
 const KEY = 10; // ft for each press of an arrow key
+const ABOVE = 34; // px from the roof to its handle
+const APART = 46; // px between two handles, so a finger finds the right one
+const COUNT = [36, 80]; // px from the roof's handle up to the middle of the count, and half the count's width
+const TOP = 148; // px. The handle stays this far down, so the count is below the bar at the top of the screen
+const LEAST_PX = 6; // px of pulling for one floor, when the view is too far away or too steep to show one
 const v = new THREE.Vector3();
-let pull = null; // { id, side, from, by, shape } while one is held
+let pull = null; // { id, side, from, by, shape } while one is held. On the roof, by is in floors
 
 const now = () => {
   const b = app.sel == null || app.S.view !== 'design' || app.joining || app.tool || !app.town.visible ? null : pull && pull.shape ? pull.shape : app.P[app.sel];
@@ -45,10 +52,53 @@ function screen([x, y], h) {
   return [((v.x + 1) / 2) * app.VW, ((1 - v.y) / 2) * app.VH];
 }
 
-/** Keeps the handles at the sides while the view turns. */
+/** The middle of the roof, or of the ground for a surface lot, and how high it is. */
+function roofOf(b) {
+  const top = b.layers.filter((l) => l.y1 > b.H - 0.5).flatMap((l) => l.polys),
+    pts = (top.length ? top : groundOf(b)).flatMap((p) => p[0]);
+  return [[0, 1].map((k) => (Math.min(...pts.map((c) => c[k])) + Math.max(...pts.map((c) => c[k]))) / 2), (b.up || 0) + b.H];
+}
+
+/** On a phone the legend is at the top, and has more rows when more is on the board. */
+const highest = () => (app.VW > 760 ? TOP : document.getElementById('legend').getBoundingClientRect().bottom + 24 + COUNT[0]);
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const unit = (b) => (b.deck || b.lot ? 'level' : 'floor');
+const units = (b) => `${unit(b)}${b.floors === 1 ? '' : 's'}`;
+
+/** The handle on the roof and the count over it. Both stay on the screen while the building is, and clear of the side handles. */
+function followRoof(b, sides) {
+  const el = document.querySelector('#handles [data-side="up"]'),
+    box = document.getElementById('floors');
+  el.hidden = !b || (pull && pull.side !== 'up');
+  box.hidden = !b || !!pull;
+  if (!b) return;
+  const [x, y] = screen(...roofOf(b)),
+    [l, r] = covered(),
+    seen = x > l && x < app.VW - r && y < app.VH,
+    X = seen ? clamp(x, l + COUNT[1] + 8, app.VW - r - COUNT[1] - 8) : x,
+    // on something low the side handles are close by: step up over the ones under the handle, or under the count
+    clear = sides.reduce((m, [sx, sy]) => Math.min(m, Math.abs(sx - X) < APART ? sy - APART : Math.abs(sx - X) < COUNT[1] + 15 ? sy : m), y - ABOVE),
+    Y = seen ? Math.max(clear, highest()) : clear;
+  el.style.left = `${X}px`;
+  el.style.top = `${Y}px`;
+  box.style.left = `${X}px`;
+  box.style.top = `${Y - COUNT[0]}px`;
+  // the number is left alone while it is being typed
+  const n = box.querySelector('input');
+  if (document.activeElement !== n || n.dataset.id !== `${b.id}`) n.value = b.floors;
+  n.dataset.id = b.id;
+  n.setAttribute('aria-label', `${b.deck || b.lot ? 'Levels' : 'Floors'} on the model`);
+  box.querySelector('span').textContent = units(b);
+  box.querySelector('[data-by="-1"]').disabled = floorsFor(b, b.floors - 1) === b.floors;
+  box.querySelector('[data-by="1"]').disabled = b.floors >= MOST_FLOORS;
+  for (const k of [-1, 1]) box.querySelector(`[data-by="${k}"]`).setAttribute('aria-label', `One ${unit(b)} ${k < 0 ? 'less' : 'more'}`);
+}
+
+/** Keeps the handles where they belong while the view turns. */
 function follow() {
-  const b = now();
-  for (const el of document.querySelectorAll('#handles button')) {
+  const b = now(),
+    sides = [];
+  for (const el of document.querySelectorAll('#handles [data-side]:not([data-side="up"])')) {
     el.hidden = !b || (pull && pull.side !== el.dataset.side);
     if (el.hidden) continue;
     const dir = SIDES[el.dataset.side],
@@ -56,17 +106,21 @@ function follow() {
       [x, y] = screen(p, b.up || 0),
       [x1, y1] = screen([p[0] + dir[0] * 20, p[1] + dir[1] * 20], b.up || 0),
       l = Math.hypot(x1 - x, y1 - y) || 1;
-    el.style.left = `${x + ((x1 - x) / l) * OUT}px`;
-    el.style.top = `${y + ((y1 - y) / l) * OUT}px`;
+    sides.push([x + ((x1 - x) / l) * OUT, y + ((y1 - y) / l) * OUT]);
+    el.style.left = `${sides[sides.length - 1][0]}px`;
+    el.style.top = `${sides[sides.length - 1][1]}px`;
     el.firstElementChild.style.transform = `rotate(${Math.atan2(y1 - y, x1 - x)}rad)`;
   }
+  followRoof(b, sides);
   const tag = document.getElementById('size');
   tag.hidden = !pull || !b;
   if (tag.hidden) return;
   const el = document.querySelector(`#handles [data-side="${pull.side}"]`);
   tag.style.left = el.style.left;
   tag.style.top = el.style.top;
-  tag.textContent = `${Math.round(area(b)).toLocaleString('en-US')} sq ft${b.deck || b.lot ? `\n${spacesText([spacesIn(b, app.perSpace)])}` : ''}`;
+  const lines = pull.side === 'up' ? [`${b.floors} ${units(b)}, ${Math.round(b.H)} ft`] : [`${spread(groundOf(b)).map(Math.round).join(' by ')} ft`, `${Math.round(area(b)).toLocaleString('en-US')} sq ft`];
+  if (b.deck || b.lot) lines.push(spacesText([spacesIn(b, app.perSpace)]));
+  tag.textContent = lines.join('\n');
 }
 
 const area = (b) => groundOf(b).reduce((a, p) => a + polyArea(p), 0);
@@ -75,34 +129,85 @@ const along = (p, [sx, sy]) => p[0] * sx + p[1] * sy;
 
 function end(keep) {
   if (!pull) return;
-  const { id, side, by } = pull;
+  const { id, side, by, base } = pull;
   pull = null;
   app.held = null;
-  if (keep && Math.abs(by) >= 1) change({ do: 'pull', id, side, by });
+  app.lifting = false;
+  if (keep && side === 'up' && by) change({ do: 'floors', id, n: base.floors + by });
+  else if (keep && Math.abs(by) >= 1) change({ do: 'pull', id, side, by });
   else buildDowntownScene();
+  // put back in place now, so the next press finds them
+  follow();
+}
+
+/** Sets the number of floors or levels of one building or parking, as typed or stepped. */
+export function setCount(id, text) {
+  const b = app.P[id],
+    n = Math.round(parseFloat(text));
+  if (!b || b.open || b.into !== undefined || !Number.isFinite(n) || floorsFor(b, n) === b.floors) return false;
+  change({ do: 'floors', id, n: floorsFor(b, n) });
+  return true;
+}
+
+/** Takes hold of the roof. A floor is added for as far up as it looks on the screen. */
+function grabRoof(e, b) {
+  const [mid, h] = roofOf(b),
+    up = tryOut({ do: 'floors', id: b.id, n: b.floors + 1 })[b.id],
+    ft = up.H - b.H || 10,
+    px = screen(mid, h)[1] - screen(mid, h + ft)[1];
+  pull = { id: b.id, side: 'up', from: e.clientY, by: 0, base: b, pointer: e.pointerId, px: Math.max(LEAST_PX, px) };
+  app.lifting = true;
+}
+
+function pullRoof(e) {
+  const { id, base, from, px } = pull,
+    n = floorsFor(base, base.floors + Math.round((from - e.clientY) / px));
+  if (n - base.floors === pull.by) return;
+  pull.by = n - base.floors;
+  const P = pull.by ? tryOut({ do: 'floors', id, n }) : app.P;
+  pull.shape = P[id];
+  reshape(pull.shape, P.filter((m) => m.under === id));
+  app.shadows();
 }
 
 export function init() {
   const box = document.getElementById('handles');
   box.innerHTML = `${Object.keys(SIDES)
     .map((s) => `<button data-side="${s}" aria-label="Stretch the ${s} side" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>`)
-    .join('')}<span class="name pin" id="size" hidden></span>`;
+    .join('')}<button data-side="up" aria-label="Pull the roof up or down" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M6.5 8.5L12 3l5.5 5.5M6.5 15.5L12 21l5.5-5.5"/></svg></button>
+    <div id="floors" class="glass" role="group" aria-label="Number of floors" hidden><button data-by="-1">−</button><label><input type="number" inputmode="numeric" min="0" max="${MOST_FLOORS}" step="1" /><span></span></label><button data-by="1">+</button></div>
+    <span class="name pin" id="size" hidden></span>`;
+  const count = box.querySelector('#floors');
+  count.addEventListener('click', (e) => {
+    const { by } = e.target.dataset;
+    if (by && app.sel != null) setCount(app.sel, app.P[app.sel].floors + +by);
+  });
+  count.addEventListener('change', (e) => {
+    // what was typed belongs to the building it was typed for
+    if (+e.target.dataset.id === app.sel && !setCount(app.sel, e.target.value)) e.target.value = app.P[app.sel].floors;
+    else if (app.sel != null) e.target.value = app.P[app.sel].floors;
+  });
+  count.addEventListener('focusin', (e) => e.target.select && e.target.select());
   box.addEventListener('pointerdown', (e) => {
-    const el = e.target.closest('button'),
+    const el = e.target.closest('[data-side]'),
       b = now();
     if (!el || e.button || !b || pull) return;
     const at = onGround(e, b.up || 0);
-    if (!at) return;
+    if (!at && el.dataset.side !== 'up') return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
-    pull = { id: b.id, side: el.dataset.side, from: along(at, SIDES[el.dataset.side]), by: 0, base: b, pointer: e.pointerId };
-    // edges to stop at: every lot, and what stands on them
-    pull.near = [...app.plan.filter((l) => l.open || l.site).map((l) => l.foot), ...app.P.filter((m) => m.into === undefined && !m.open && m.id !== b.id).map(groundOf)];
+    if (el.dataset.side === 'up') grabRoof(e, b);
+    else {
+      pull = { id: b.id, side: el.dataset.side, from: along(at, SIDES[el.dataset.side]), by: 0, base: b, pointer: e.pointerId };
+      // edges to stop at: every lot, and what stands on them
+      pull.near = [...app.plan.filter((l) => l.open || l.site).map((l) => l.foot), ...app.P.filter((m) => m.into === undefined && !m.open && m.id !== b.id).map(groundOf)];
+    }
     app.held = b.id;
     buildDowntownScene();
   });
   box.addEventListener('pointermove', (e) => {
     if (!pull || e.pointerId !== pull.pointer) return;
+    if (pull.side === 'up') return pullRoof(e);
     const at = onGround(e, pull.base.up || 0);
     if (!at) return;
     const by = Math.round(snap(pull.base, pull.side, along(at, SIDES[pull.side]) - pull.from, pull.near) * 10) / 10;
@@ -118,10 +223,11 @@ export function init() {
   box.addEventListener('pointerup', () => end(true));
   box.addEventListener('pointercancel', () => end(false));
   box.addEventListener('keydown', (e) => {
-    const el = e.target.closest('button'),
+    const el = e.target.closest('[data-side]'),
       n = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (!el || !n || pull || !now()) return;
     e.preventDefault();
+    if (el.dataset.side === 'up') return setCount(app.sel, app.P[app.sel].floors + n);
     const op = { do: 'pull', id: app.sel, side: el.dataset.side, by: n * KEY };
     if (!same(tryOut(op)[app.sel], app.P[app.sel])) change(op);
   });

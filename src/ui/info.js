@@ -1,10 +1,11 @@
 // The card with the numbers of the building or parking that is picked, and what can be done to it.
 import { app } from '../app.js';
 import { change } from '../changes.js';
-import { fits, groundOf, neighbors, parkingArea, ruleOf, spacesIn } from '../layout/edits.js';
+import { fits, groundOf, MOST_FLOORS, neighbors, parkingArea, ruleOf, spacesIn, spread } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
 import { DECK_LEVELS, ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
+import { setCount } from './handles.js';
 import { spacesText } from './spaces.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -39,7 +40,7 @@ const openInfo = (b) => `<dl>
 const shape = (b, parking) => `<div class="seg" role="group" aria-label="Type">
       <button id="putB" aria-pressed="${!parking}">Building</button><button id="putD" aria-pressed="${parking}">Parking</button>
     </div>
-    <div class="row"><span>${parking ? 'Levels' : 'Floors'}</span><span class="step"><button id="less" aria-label="Remove a ${parking ? 'level' : 'floor'}" ${b.lot || (!parking && b.floors < 2) ? 'disabled' : ''}>−</button><output id="count">${b.floors}</output><button id="more" aria-label="Add a ${parking ? 'level' : 'floor'}">+</button></span></div>`;
+    <div class="row"><span>${parking ? 'Levels' : 'Floors'}</span><span class="step"><button id="less" aria-label="Remove a ${parking ? 'level' : 'floor'}" ${b.lot || (!parking && b.floors < 2) ? 'disabled' : ''}>−</button><input type="number" inputmode="numeric" id="count" min="${parking ? 0 : 1}" max="${MOST_FLOORS}" step="1" value="${b.floors}" aria-label="${parking ? 'Levels' : 'Floors'}" /><button id="more" aria-label="Add a ${parking ? 'level' : 'floor'}">+</button></span></div>`;
 
 function builtInfo(b) {
   const was = app.plan[b.slot ?? b.id],
@@ -48,6 +49,7 @@ function builtInfo(b) {
     near = neighbors(app.P, app.links, b.id).length;
   return `${shape(b, parking)}<dl>
     ${row('Covers', size(b))}
+    ${row('Width and depth', `${spread(groundOf(b)).map(fmt).join(' by ')} ft`)}
     ${row('Height', b.lot ? tallness(b) : `${tallness(b)}, ${many(b.floors)}`)}
     ${b.floors !== was.floors && !b.converted && !b.combined && !b.made ? row('As drawn', was.lot ? tallness(was) : `${fmt(was.H)} ft, ${(was.deck ? levels : floors)(was.floors)}`) : ''}
     ${b.up ? row('Stands on', app.P[b.under].name) + row('Its roof is at', `${fmt(b.up + b.H)} ft`) : ''}
@@ -74,6 +76,11 @@ function designInfo(el, b) {
   };
   on('infoX', () => select(null));
   for (const what of ['less', 'more', 'match', 'back', 'erase']) on(what, () => change({ do: what, id: b.id }));
+  const count = document.getElementById('count');
+  if (count) {
+    count.onchange = () => setCount(b.id, count.value) || (count.value = b.floors);
+    count.onfocus = () => count.select();
+  }
   // pressing the type it already is changes nothing
   on('putB', () => (b.open || b.deck || b.lot) && change({ do: 'put', id: b.id, as: 'building' }));
   on('putD', () => !b.deck && !b.lot && change({ do: 'put', id: b.id, as: 'deck' }));

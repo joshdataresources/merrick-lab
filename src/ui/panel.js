@@ -43,7 +43,7 @@ const rules = () => `
 /** The design can be changed building by building, from the card that opens on a tap. */
 const tools = () => `
     <h2>Buildings and parking</h2>
-    <p class="note" style="margin-top:0">Drop a block from the bar over the model onto a lot. Tap a building or parking to pull its sides out over more lots, or drag it to move it. A building dragged onto parking stands on top.</p>
+    <p class="note" style="margin-top:0">Drop a block from the bar over the model onto a lot. Tap a building or parking to set its floors, or pull its sides and roof to stretch it. Drag it to move it. A building dragged onto parking stands on top.</p>
     <p class="note" id="park"></p>
     <p class="note" id="today"></p>
     <p class="note">Spaces are the stalls drawn in your model. Where it has none, they are a rough number at the rate of your two-level deck, ${fmt(app.perSpace)} sq ft for each space.</p>
