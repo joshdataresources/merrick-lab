@@ -24,6 +24,12 @@ export const BUILT = ['T5', 'mix', 'T4', 'T3', 'T2', 'commercial'];
 /** The plan calls for two-story parking decks. */
 export const DECK_LEVELS = 2;
 
+/**
+ * The opening for the car ramp in a deck, in ft. w and l: the one in the user's two-level deck. side and end: how far the
+ * opening in their four-level deck stays from its sides and its ends. A deck without room for that has no opening.
+ */
+export const RAMP = { w: 29, l: 192, side: 33, end: 41 };
+
 /** Parking spaces near the train today, counted by the user (2026-12-16). */
 export const TODAY_SPACES = 1600;
 

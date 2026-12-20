@@ -1,6 +1,10 @@
-/* The user's changes to the board and the plan, kept in this browser so a reload doesn't lose them. */
-const KEY = 'merrick-lab-board';
-const BEFORE = 'merrick-lab-changes'; // the version before the lots could be cut and their zones changed. Left as it is
+/* The user's changes to the board, kept in this browser so a reload doesn't lose them. */
+const KEY = 'merrick-lab-one-board';
+/** Layouts from the versions before this one. Each opens in its own version, at its own address, and is left as it is. */
+const BEFORE = [
+  ['merrick-lab-board', 'two-views/'], // with a Plan and a Design view, until 2026-12-19
+  ['merrick-lab-changes', 'before/'], // before the lots could be cut and their zones changed
+];
 
 const hash = (list) => {
   let h = 0;
@@ -23,8 +27,8 @@ export function load(data) {
   return s && s.mark === mark(data) && Array.isArray(s.changes) ? s.changes.filter((c) => c && typeof c.do === 'string') : [];
 }
 
-/** True when there is a layout from the version before this one. It opens in that version. */
-export const earlier = () => !!read(BEFORE)?.changes?.length;
+/** The address of the version that holds the latest layout from before this one, or nothing. */
+export const earlier = () => BEFORE.find(([key]) => read(key)?.changes?.length)?.[1];
 
 export function save(data, changes) {
   try {

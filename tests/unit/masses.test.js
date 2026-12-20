@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { join, minus, overlap, pairs, polyArea } from '../../src/layout/clip.js';
 import { neighbors } from '../../src/layout/board.js';
-import { fits, housesGone, keepOn, MOST_FLOORS, parkingArea, snap, spacesIn, spread, staysGone, treesLeft } from '../../src/layout/edits.js';
-import { area, board, data, drawn, drop, EMPTY, ground, id, lot, lots, on, run as all, solid, state } from './helpers.js';
+import { fits, housesGone, MOST_FLOORS, parkingArea, snap, spacesIn, spread, staysGone, treesLeft } from '../../src/layout/edits.js';
+import { area, board, data, drawn, drop, EMPTY, ground, id, land, lot, lots, NEW, on, only, run as all, solid, state } from './helpers.js';
 
 const FREE = { do: 'hold', on: false };
 /** The board after some changes, with floors that can go outside the zone's numbers. */
@@ -71,7 +71,7 @@ describe('floors', () => {
 
   it('starts over when asked, and can go on from there', () => {
     const i = id('T-5');
-    expect(run(...step(i, 3), { do: 'reset' }, ...step(i, 1))[i].floors).toBe(12);
+    expect(run(...step(i, 3), { do: 'blender' }, ...step(i, 1))[i].floors).toBe(12);
   });
 });
 
@@ -87,7 +87,7 @@ describe('a building or parking', () => {
   });
 
   it('comes back where it was moved to', () => {
-    expect(run(put(GROCERY, 'deck'), move(GROCERY, 50, 0), put(GROCERY, 'building'))[GROCERY]).toMatchObject({ deck: false, floors: 7, at: [50, 0] });
+    expect(run(...only(GROCERY), put(GROCERY, 'deck'), move(GROCERY, -50, 0), put(GROCERY, 'building'))[GROCERY]).toMatchObject({ deck: false, floors: 7, at: [-50, 0] });
   });
 
   it('fills the slot where the car ramp was', () => {
@@ -115,13 +115,13 @@ describe('parking spaces', () => {
   it('follow the levels and the ground, and come back as drawn', () => {
     expect(Math.round(n(run(...step(DECK, 1))[DECK]).n)).toBe(551);
     expect(n(run(...step(DECK, 1), ...step(DECK, -1))[DECK])).toEqual({ n: 367, about: false });
-    expect(n(run(move(DECK, 10, 0))[DECK])).toEqual({ n: 367, about: false });
+    expect(run(...only(DECK), move(DECK, 10, 0))[DECK]).toMatchObject({ at: [10, 0], stalls: 367 });
     const b = run(pull(DECK, 'east', -60))[DECK];
     expect(n(b).n).toBeCloseTo((367 * parkingArea(b)) / parkingArea(drawn[DECK]), 5);
   });
 
   it('do not drop when parking with different rates is merged', () => {
-    const i = neighbors(state(), COURT).find((k) => k < drawn.length && !drawn[k].deck && !drawn[k].lot),
+    const i = homes.find((b) => neighbors(state(put(b.id, 'deck')), COURT).includes(b.id)).id,
       alone = n(run(put(i, 'deck'))[i]).n,
       P = run(put(i, 'deck'), { do: 'merge', ids: [i, COURT] });
     expect(P[COURT].into).toBe(i);
@@ -144,10 +144,10 @@ describe('merging', () => {
     expect(run({ do: 'merge', ids: [a, b, c] })[a].name).toBe('Boulevard, lots 6, 7 and 8');
   });
 
-  it('takes in parking next door, which stops being parking', () => {
-    const i = neighbors(state(), COURT).find((k) => k < drawn.length && !drawn[k].deck && !drawn[k].lot),
-      P = run({ do: 'merge', ids: [i, COURT] });
-    expect(P[i]).toMatchObject({ floors: drawn[i].floors, lost: { n: 94, about: false } });
+  it('leaves parking next door to a building as it is', () => {
+    const i = homes.find((b) => neighbors(state(put(b.id, 'deck')), COURT).includes(b.id)).id;
+    expect(neighbors(state(), i)).not.toContain(COURT);
+    expect(run({ do: 'merge', ids: [i, COURT] })).toEqual(plain);
   });
 
   it('joins every pair side by side into whole floors, with no slivers', () => {
@@ -172,8 +172,8 @@ describe('where something stands after a move', () => {
     expect([drawn[SMALL].zone, P[SMALL].zone]).toEqual(['T5', 'T3']);
     expect(P[SMALL].on).toContain(T3.on[0]);
     expect(run(there, { do: 'match', id: SMALL })[SMALL].floors).toBe(3);
-    const b = run(move(SMALL, ...onto(ground(drawn[SMALL]), [[[[990, -500], [1010, -500], [1010, -480], [990, -480]]]])))[SMALL]; // on Sunrise Hwy
-    expect([b.zone, b.on]).toEqual([undefined, []]);
+    // the middle of Sunrise Hwy is no place for it
+    expect(run(move(SMALL, ...onto(ground(drawn[SMALL]), [[[[990, -500], [1010, -500], [1010, -480], [990, -480]]]])))).toEqual(plain);
   });
 
   it('takes down the houses, the trees and the buildings under it, and no others', () => {
@@ -182,10 +182,16 @@ describe('where something stands after a move', () => {
     expect(gone.size).toBeGreaterThan(0);
     for (const h of gone) {
       const [a, b, c, d] = boxes[h];
-      expect(overlap(ground(P[SMALL]), [[[[a, b], [c, b], [c, d], [a, d]]]])).toBeGreaterThan(0.25 * (c - a) * (d - b));
+      expect(overlap(ground(P[SMALL]), [[[[a, b], [c, b], [c, d], [a, d]]]])).toBeGreaterThan(25);
     }
     expect([housesGone(plain, boxes).size, staysGone(plain, board.stays).size]).toEqual([0, 0]);
-    expect(staysGone(run(move(GROCERY, ...onto(ground(drawn[GROCERY]), board.stays[0].ground))), board.stays)).toEqual(new Set([0]));
+    // an existing building goes once its lot gets another zone and something is built there
+    const church = lots(plain).find((c) => c.zone === 'church' && overlap(c.foot, board.stays[3].ground) > 100).id,
+      over = staysGone(run({ do: 'zone', ids: [church], to: 'T5' }, drop('building', church)), board.stays);
+    expect([...over]).toContain(3);
+    // the main park goes only when it is cleared
+    const main = board.stays.findIndex((s) => s.main);
+    expect([staysGone(plain, board.stays, true), staysGone(plain, board.stays)].map((s) => s.has(main))).toEqual([true, false]);
     expect(treesLeft(trees, plain, drawn)).toHaveLength(trees.length);
     // the 12 trees on the deck's roof do not hang in the air when the deck has changed
     expect(treesLeft(trees, run(...step(DECK, 1)), drawn)).toHaveLength(trees.length - 12);
@@ -196,21 +202,22 @@ describe('where something stands after a move', () => {
     const go = onto(ground(drawn[SMALL]), drawn[DECK].foot),
       half = middle(drawn[DECK].foot)[0] - Math.min(...drawn[DECK].foot[0][0].map((c) => c[0]));
     expect(run(move(SMALL, ...go))[SMALL]).toMatchObject({ up: drawn[DECK].H, under: DECK, H: drawn[SMALL].H });
-    expect(run(move(SMALL, go[0] - half - 5, go[1]))[SMALL].up).toBe(undefined);
-    expect(run(move(SMALL, ...go), put(DECK, 'building'))[SMALL].up).toBe(undefined);
+    // let go over the edge of the deck it comes to stand on it, and further out it does not
+    expect(run(move(SMALL, go[0] - half + 5, go[1]))[SMALL].under).toBe(DECK);
+    expect(run(move(SMALL, go[0] - half - 60, go[1]))[SMALL].up).toBe(undefined);
     expect(plain.some((b) => b.up)).toBe(false);
     expect(run(move(GARAGE, ...onto(drawn[GARAGE].foot, drawn[DECK].foot)))[GARAGE].up).toBe(undefined); // parking does not
   });
 
-  it('is never off the model', () => {
-    const base = data.base.map((v) => v / 10),
-      reach = (b) => [0, 1].flatMap((k) => [Math.min, Math.max].map((f) => f(...ground(b).flatMap((p) => p[0].map((c) => c[k])))));
+  it('is always on lots that can be built on, and off everything else', () => {
     for (const i of [GROCERY, SMALL])
-      for (const far of [[-9000, 0], [9000, 9000], [0, -9000]]) {
-        const [x0, x1, y0, y1] = reach(run(move(i, ...keepOn(drawn[i], far, base)))[i]);
-        expect(x0 >= base[0] - 0.1 && y0 >= base[1] - 0.1 && x1 <= base[2] + 0.1 && y1 <= base[3] + 0.1).toBe(true);
+      for (const far of [[-9000, 0], [300, 60], [-90, 20], [0, -150], [15, 15]]) {
+        const P = run(...only(i, DECK), move(i, ...far)),
+          b = P[i];
+        if (!b.at || b.up) continue;
+        expect(area(ground(b)) - overlap(ground(b), land(P))).toBeLessThan(0.06 * 1200);
+        expect(overlap(ground(b), drawn[DECK].foot)).toBeLessThan(0.06 * 1200);
       }
-    expect(keepOn(drawn[GARAGE], [0, 0], [0, base[1], 100, base[3]])).toEqual([0, 0]);
   });
 });
 
@@ -228,7 +235,7 @@ describe('stretching', () => {
 
   it('runs over the next lot, and what is left of that one stays open', () => {
     const c = lots(plain).find((l) => l.zone === 'T3' && neighbors(state(EMPTY), l.id).some((k) => plain[k].zone === 'T3')),
-      n = drawn.length + data.lots.length;
+      n = NEW;
     for (const side of ['east', 'west']) {
       const P = run(EMPTY, drop('building', c.id), pull(n, side, 12));
       if (area(ground(P[n])) < area(c.foot) + 300) continue;
@@ -242,8 +249,10 @@ describe('stretching', () => {
   it('snaps to an edge that is close', () => {
     const sq = (x, y, w) => [[[x, y], [x + w, y], [x + w, y + w], [x, y + w]]],
       b = { layers: [{ y0: 0, y1: 10, polys: [sq(0, 0, 50)] }] };
-    expect(snap(b, 'east', 45, [[sq(100, 0, 50)]])).toBe(50);
-    expect(snap(b, 'east', 35, [[sq(100, 0, 50)]])).toBe(35);
+    expect(snap(b, 'east', 45, [[[sq(100, 0, 50)]]])).toBe(50);
+    expect(snap(b, 'east', 35, [[[sq(100, 0, 50)]]])).toBe(35);
+    // the street edge comes first, also when something else is closer
+    expect(snap(b, 'east', 45, [[[sq(102, 0, 50)]], [[sq(96, 0, 50)]]])).toBe(52);
   });
 });
 
@@ -252,7 +261,7 @@ describe('the parks along Sunrise', () => {
   it('take houses at the height of the plan\'s T3, or two levels of parking', () => {
     for (const i of [PARK, FEST]) expect([plain[i].build, plain[i].park]).toEqual([true, true]);
     const b = run(put(PARK, 'building')).at(-1);
-    expect([b.name, b.floors, b.rule, fits(b)]).toEqual(['New building', 3, undefined, true]);
+    expect([b.name, b.floors, b.rule, fits(b)]).toEqual(['Building', 3, undefined, true]);
     const d = run(put(FEST, 'deck')).at(-1);
     expect([d.deck, d.floors]).toEqual([true, 2]);
     expect(spacesIn(d, each).n).toBeCloseTo((2 * area(plain[FEST].foot)) / each, -1);

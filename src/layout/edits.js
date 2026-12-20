@@ -2,9 +2,9 @@
  * Pure: what can be done to one building or one parking: floors, its type, its zone's height, a side moved, a neighbor
  * taken in. There are two types of mass, a building and parking. Heights in ft. board.js puts these together.
  */
-import { DECK_LEVELS, planRules, ruleIn } from '../rules/zones.js';
-import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
-import { bounds, turn } from './shape.js';
+import { DECK_LEVELS, planRules, RAMP, ruleIn } from '../rules/zones.js';
+import { common, join, meets, minus, overlap, polyArea, ringArea, sweep } from './clip.js';
+import { bounds, boxIn, turn } from './shape.js';
 
 const REAL_FLOOR = 7; // a layer lower than this is a step in the roof, not a floor
 const SLIVER = 25; // sq ft
@@ -85,6 +85,8 @@ export function addFloor(b, usual) {
   if (b.open) return b;
   if (b.was) return b.was; // put back what was just removed
   if (b.lot) return reshaped(b, { deck: true, lot: false, layers: oneFloor(b.foot, usual.level), H: usual.level, floors: 1, base: b });
+  // the two-level deck is drawn as one tall level with parking on its roof. With one more, every level is drawn
+  if (b.deck && stack(b).length < b.floors) return { ...restacked({ ...b, floors: b.floors + 1 }, b.foot, usual), base: b, boxed: b.boxed };
   const mid = typical(b);
   let layers, h;
   if (mid) {
@@ -149,12 +151,35 @@ export function setFloors(b, n, usual) {
   return b;
 }
 
+/** The opening for the ramp in the middle of a deck, along the longer way: [x0, y0, x1, y1, 1], or nothing where there is no room for it. */
+export function rampIn(foot) {
+  const { w, l, side, end } = RAMP,
+    box = boxIn(foot);
+  if (!box) return undefined;
+  const [x0, y0, x1, y1] = bounds([box]);
+  // a box that stands on a slant has no room along the streets
+  if (Math.abs(polyArea(box) - (x1 - x0) * (y1 - y0)) > 0.02 * polyArea(box)) return undefined;
+  const long = y1 - y0 >= x1 - x0,
+    [a, b] = long ? [x1 - x0, y1 - y0] : [y1 - y0, x1 - x0];
+  if (a < w + 2 * side || b < l + 2 * end) return undefined;
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2],
+    [p, q] = long ? [w / 2, l / 2] : [l / 2, w / 2];
+  return [cx - p, cy - q, cx + p, cy + q, 1].map((v) => Math.round(v * 10) / 10);
+}
+const rampBox = ([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]];
+/** The ramp opening of a deck with more than one level. The one it had stays where it is for as long as it is inside. */
+export function rampOf(b) {
+  if (!b.deck || b.floors < 2) return undefined;
+  if (b.ramp && overlap([rampBox(b.ramp)], b.foot) > 0.98 * polyArea(rampBox(b.ramp))) return b.ramp;
+  return b.made || b.ramp || b.converted || b.combined ? rampIn(b.foot) : undefined;
+}
+
 /** A first building, or a first level of parking, on an original lot that has none. It covers the whole lot. */
 export function build(b, as, usual) {
   if (!b.open || (as !== 'building' && as !== 'parking')) return b;
   const deck = as === 'parking',
     H = deck ? usual.level : usual.ground;
-  return { ...b, name: `New ${as}`, open: false, made: true, deck, layers: oneFloor(b.foot, H), H, floors: 1 };
+  return { ...b, name: deck ? 'Parking' : 'Building', open: false, made: true, deck, layers: oneFloor(b.foot, H), H, floors: 1 };
 }
 
 /** Parking on every level, in sq ft. */
@@ -183,7 +208,7 @@ function restack(b, usual, parking) {
 
 /** "Grocery building, now parking", or "Former long garage", or the first name again when the type is the first one again. */
 function renamed(b, parking) {
-  if (b.made) return { name: b.name.replace(/^New (building|parking)/, `New ${parking ? 'parking' : 'building'}`) };
+  if (b.made) return { name: b.name.replace(/^(Building|Parking)/, parking ? 'Parking' : 'Building') };
   const first = b.first || { name: b.name, parking: !parking },
     back = first.parking === parking;
   return { first, converted: !back, name: back ? first.name : parking ? `${first.name}, now parking` : `Former ${first.name[0].toLowerCase()}${first.name.slice(1)}` };
@@ -191,8 +216,8 @@ function renamed(b, parking) {
 
 /**
  * A building or a parking deck in place of what stands there, on the same ground. A building follows the zone it is
- * in, and a deck gets the plan's two levels. Switched back with nothing else changed, the old one returns.
- * where has the zone, which is a different one after a move.
+ * in, and a deck gets the plan's two levels. Switched back with nothing else changed, the old one returns. With a change in
+ * between, it still gets the floors or the levels it had. where has the zone, which is a different one after a move.
  */
 export function put(b, as, usual, where = b, rules = planRules()) {
   const deck = as === 'deck';
@@ -200,12 +225,17 @@ export function put(b, as, usual, where = b, rules = planRules()) {
   if (b.turned && isParking(b.turned) === deck) return b.turned;
   const r = ruleOf(where, rules),
     foot = b.foot || join(groundOf(b)),
-    name = b.open ? { name: `New ${deck ? 'parking' : 'building'}` } : b.lot && deck ? {} : renamed(b, deck),
+    name = b.open ? { name: deck ? 'Parking' : 'Building' } : b.lot && deck ? {} : renamed(b, deck),
+    had = { ...b.had, ...(b.open ? {} : { [isParking(b) ? 'deck' : 'building']: b.floors }), ...(b.ramp && { ramp: b.ramp }) },
     // the plan has no height for the parks, so houses there start as tall as on its house lots
-    floors = r ? r.start : (where.park && ruleIn(rules, 'T3')?.start) || Math.max(1, b.floors);
+    first = r ? r.start : (where.park && ruleIn(rules, 'T3')?.start) || Math.max(1, b.floors),
+    floors = had.building === undefined ? first : r ? Math.min(r.most, Math.max(r.least, had.building)) : had.building,
+    levels = (!b.lot && had.deck) || rules.deck.start;
   return {
-    ...reshaped(b, box(foot, deck ? rules.deck.start : floors, deck, usual)),
+    ...reshaped(b, box(foot, deck ? levels : floors, deck, usual)),
     ...name,
+    had,
+    ramp: deck ? had.ramp : undefined,
     foot,
     deck,
     lot: false,
@@ -215,9 +245,12 @@ export function put(b, as, usual, where = b, rules = planRules()) {
     turned: b.open ? undefined : b,
     was: undefined,
     base: undefined,
-    lost: deck ? undefined : b.spaces,
+    lost: deck ? undefined : spacesLost(b, usual),
   };
 }
+
+/** The parking that goes when a building takes its place. */
+const spacesLost = (b, usual) => b.spaces || (isParking(b) && !b.open ? spacesIn(b, usual.perSpace) : undefined);
 
 /** The floors that would fit a building to a zone, or its own when there is no rule for it. */
 function fitted(b, where, rules) {
@@ -254,7 +287,7 @@ export function convert(b, usual) {
     lot: false,
     foot: parking ? join(groundOf(b)) : b.foot,
     stalls: undefined,
-    lost: parking ? undefined : b.spaces,
+    lost: parking ? undefined : spacesLost(b, usual),
     layers,
     H: Math.max(...layers.map((l) => l.y1)),
     floors: b.lot ? 1 : Math.min(b.floors, stack(b).length),
@@ -273,12 +306,16 @@ function nameOf(a, b) {
   return a.name === 'Building' ? 'Combined building' : a.name.replace(/(, combined)?$/, ', combined');
 }
 
-/** One building, or one parking deck, on both lots, with the first one's use and floors. strips are the gaps between them. */
+/** One building, or one parking deck, on both lots. A building has the first one's floors, and parking the most levels of the two. strips are the gaps between them. */
 export function combine(a, b, strips, usual) {
   const parking = isParking(a);
+  if (parking && isParking(b) && b.floors > a.floors) a = { ...setFloors(a, b.floors, usual), min: a.min };
+  // a deck drawn as one tall level takes the levels of the other one
+  if (parking && a.deck && stack(a).length < a.floors) a = restacked(a, a.foot, usual);
   let c = b.open ? build(b, parking ? 'parking' : 'building', usual) : isParking(b) === parking ? b : convert(b, usual);
   while (c.floors < a.floors) c = addFloor(c, usual);
   while (c.floors > a.floors) c = removeFloor(c, usual);
+  if (parking && c.deck && stack(c).length < c.floors) c = restacked(c, c.foot, usual);
   const A = stack(a),
     B = stack(c),
     polysAt = (x, [y0, y1]) => at(x, (y0 + y1) / 2).flatMap((l) => l.polys),
@@ -294,7 +331,7 @@ export function combine(a, b, strips, usual) {
     name: nameOf(a, b),
     min: Math.min(a.min, b.min),
     ids: [...a.ids, ...b.ids],
-    on: [...new Set([...a.on, ...b.on])],
+    on: [...new Set([...(a.on || []), ...(b.on || [])])],
     houses: [...new Set([...(a.houses || []), ...(b.houses || [])])],
     foot: joined(groundOf(a), groundOf(b)),
     layers: roofs(layers),
@@ -333,25 +370,6 @@ export function landing(P, b) {
   return P.filter((d) => d.deck && d.into === undefined && overlap(ground, d.foot) > half).sort((p, q) => q.H - p.H)[0];
 }
 
-/** A mass moved on the ground, in ft. */
-export const moved = (b, by) => ({
-  ...b,
-  at: b.at ? [b.at[0] + by[0], b.at[1] + by[1]] : by,
-  foot: b.foot && shift(b.foot, by),
-  layers: b.layers.map((l) => ({ ...l, polys: shift(l.polys, by) })),
-});
-
-/** As much of a move as keeps the whole mass on the model, in tenths of a foot. base: [x0, y0, x1, y1]. */
-export function keepOn(b, by, base) {
-  const corners = groundOf(b).flatMap((p) => p[0]);
-  return [0, 1].map((k) => {
-    const at = corners.map((c) => c[k]),
-      lo = Math.min(0, base[k] - Math.min(...at)),
-      hi = Math.max(0, base[k + 2] - Math.max(...at));
-    return Math.round(Math.min(hi, Math.max(lo, by[k])) * 10) / 10 || 0;
-  });
-}
-
 const SIDES = { east: [1, 0], west: [-1, 0], north: [0, 1], south: [0, -1] };
 export const LEAST = 400; // sq ft. A building or parking is not pushed in below this
 const SNAP = 8; // ft
@@ -374,6 +392,7 @@ export function pull(b, side, by, room, others) {
     across = [dir[1], dir[0]],
     at = (along, side) => [0, 1].map((k) => dir[k] * along + across[k] * side),
     beyond = [[at(line, -far), at(line + far, -far), at(line + far, far), at(line, far)]];
+  const wide = dir[0] ? [0, NARROW] : [NARROW, 0];
   const reshape = (polys) => {
     // most floors have the same outline
     const key = JSON.stringify(polys);
@@ -384,13 +403,17 @@ export function pull(b, side, by, room, others) {
         const more = minus(common(polys.flatMap((p) => sweep(p, step)), room), [...others, ...polys.map((p) => [p[0]])], true);
         // a piece on the far side of a street or of another building does not belong to this one
         out = more.length ? join([...polys, ...more]).filter((p) => overlap([p], polys) > 1) : polys;
+        if (out !== polys) out = closed(slim(out, polys, wide), others, room);
       }
       known.set(key, out);
     }
     return known.get(key);
   };
   const foot = b.foot && reshape(b.foot),
-    layers = roofs(b.layers.map((l) => ({ ...l, polys: reshape(l.polys) })).filter((l) => l.polys.length));
+    size = (polys) => sum(polys.map(polyArea));
+  // it is up against something on that side
+  if (Math.abs(size(b.lot || b.deck ? foot : reshape(groundOf(b))) - size(groundOf(b))) < 2) return b;
+  const layers = roofs(b.layers.map((l) => ({ ...l, polys: reshape(l.polys) })).filter((l) => l.polys.length));
   if (sum((b.lot ? foot : layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys)).map(polyArea)) < LEAST) return b;
   const c = reshaped(b, { foot, layers, was: undefined, base: undefined, pulled: true, boxed: b.boxed });
   if (b.lot || layers.length === b.layers.length) return c;
@@ -398,6 +421,18 @@ export function pull(b, side, by, room, others) {
   c.H = Math.max(...layers.map((l) => l.y1));
   return { ...c, floors: stack(c).length };
 }
+
+const NARROW = 10; // ft. A building or a deck does not grow a strip narrower than this
+/** A shape that grew, without the strips that are narrower than NARROW. was: what it grew from, which stays whole. */
+function slim(polys, was, [dx, dy]) {
+  // every place where a line of that length fits, and then all ground that such lines cover
+  const from = common(polys, shift(polys, [-dx, -dy])),
+    wide = common(from.flatMap((p) => sweep(p, [dx, dy])), polys);
+  return join([...was, ...wide]).filter((p) => overlap([p], was) > 1);
+}
+/** The same without holes, except where something else stands in one, or where there is a street or the main park in it. */
+const closed = (polys, others, room) =>
+  polys.map((p) => [p[0], ...p.slice(1).filter((h) => overlap([[h]], others) > SLIVER || overlap([[h]], room) < Math.abs(ringArea(h)) - SLIVER)]);
 
 /** The same for a straight box, along its own sides. It stays a box, so it stops where a lot or a neighbor is in the way. */
 function pullBox(b, dir, by, room, others) {
@@ -424,8 +459,15 @@ function pullBox(b, dir, by, room, others) {
   return { ...reshaped(b, { foot, layers: b.layers.map((l) => ({ ...l, polys: foot })) }), was: undefined, base: undefined, pulled: true };
 }
 
-/** A pull that ends at the edge of a lot or a building when it comes close to one. near: their outlines. */
-export function snap(b, side, by, near) {
+/** A pull that ends at an edge when it comes close to one. tiers: lists of outlines, the ones that matter most first. */
+export function snap(b, side, by, tiers) {
+  for (const near of tiers) {
+    const to = snapTo(b, side, by, near);
+    if (to !== by) return to;
+  }
+  return by;
+}
+function snapTo(b, side, by, near) {
   if (b.box) near = near.map((p) => turn(p, -b.box));
   const dir = SIDES[side],
     across = [dir[1], dir[0]].map(Math.abs),
@@ -451,8 +493,8 @@ export const inside = (poly, [x, y]) =>
   }, false);
 
 const EDGE = 3; // ft. A tree this close to what is built goes too
-const ON_HOUSE = 0.25; // share of a house under a mass that takes the house down. Same as tools/build_design.py
-const ON_STAY = 0.1; // the same for a bigger building that stays. It can't stand through a new one
+const ON_HOUSE = 25; // sq ft of a house under a mass that take it down, so no piece of it sticks out
+export const ON_STAY = 0.1; // the same for a bigger building that stays. It can't stand through a new one
 const NEAR = [[0, 0], [EDGE, 0], [-EDGE, 0], [0, EDGE], [0, -EDGE]];
 
 /** The ground of everything that is not as it was drawn. */
@@ -463,9 +505,10 @@ const over = (list, [x, y]) => list.some(([p, b]) => x > b[0] - EDGE && x < b[2]
 /**
  * The trees, without the ones under something that was built, moved or stretched, or on the roof of a deck that changed.
  * Each tree starts with x, y and the height of its ground in ft. hidden: the new buildings are not shown, so trees on a
- * deck's roof go too.
+ * deck's roof go too. park: the ground of the main park when it was cleared. Its trees go with it.
  */
-export function treesLeft(trees, P, plan, hidden = false) {
+export function treesLeft(trees, P, plan, hidden = false, park = null) {
+  if (park) trees = trees.filter(([x, y]) => !park.some((p) => inside(p, [x, y])));
   const roofs = boxed(plan.filter((b) => b.deck && (hidden || P[b.id].changed || P[b.id].into !== undefined)).flatMap((b) => b.foot)),
     built = boxed(covered(P));
   if (!roofs.length && !built.length) return trees;
@@ -478,13 +521,13 @@ export function housesGone(P, boxes) {
     gone = new Set();
   if (ground.length)
     boxes.forEach(([x0, y0, x1, y1], h) => {
-      if (overlap(ground, [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]) > ON_HOUSE * (x1 - x0) * (y1 - y0)) gone.add(h);
+      if (overlap(ground, [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]) > ON_HOUSE) gone.add(h);
     });
   return gone;
 }
 
-/** The same for the bigger buildings that stay, like the church. stays: { ground } for each. */
-export function staysGone(P, stays) {
+/** The same for the bigger buildings that stay, like the church. stays: { ground } for each. The main park only goes when it is cleared. */
+export function staysGone(P, stays, parkGone = false) {
   const ground = covered(P);
-  return new Set(stays.map((s, i) => i).filter((i) => ground.length && overlap(ground, stays[i].ground) > ON_STAY * sum(stays[i].ground.map(polyArea))));
+  return new Set(stays.map((s, i) => i).filter((i) => (stays[i].main ? parkGone : ground.length && overlap(ground, stays[i].ground) > ON_STAY * sum(stays[i].ground.map(polyArea)))));
 }

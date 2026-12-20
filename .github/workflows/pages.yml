@@ -29,12 +29,16 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
-      - run: mkdir -p site/before && cp dist/merrick-lab.html site/index.html
-      # the version before the lots could be cut and painted. Layouts that were made in it still open there
+      - run: mkdir -p site && cp dist/merrick-lab.html site/index.html
+      # the versions before this one, each at its own address, so the layouts that were made in them still open:
+      # before the lots could be cut and painted, and with a Plan view and a Design view
       - run: |
-          git worktree add ../before 2ad99c5
-          cd ../before && npm ci && npm run build
-          cp dist/merrick-lab.html "$GITHUB_WORKSPACE/site/before/index.html"
+          for v in before:2ad99c5 two-views:c791ca4; do
+            git worktree add "../${v%%:*}" "${v##*:}"
+            (cd "../${v%%:*}" && npm ci && npm run build)
+            mkdir -p "site/${v%%:*}"
+            cp "../${v%%:*}/dist/merrick-lab.html" "site/${v%%:*}/index.html"
+          done
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

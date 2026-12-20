@@ -1,20 +1,20 @@
-// The proposed design from the Blender model: its own straight streets, houses, parks and buildings, turned to sit on the
-// real map. The lots are tiles in their zone's color, and the plan view shows only those.
+// The board: the straight streets of the design, its houses, parks and lots, and the blocks on them, turned to sit on the
+// real map.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { common, pairs } from '../layout/clip.js';
+import { common, minus, pairs } from '../layout/clip.js';
 import { housesGone, inside, staysGone, treesLeft } from '../layout/edits.js';
-import { inset } from '../layout/shape.js';
-import { ZONES } from '../rules/zones.js';
+import { faceOf } from '../look/skins.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
-import { C, floorTex } from './materials.js';
+import { C, floorTex, surface } from './materials.js';
 import { scene } from './renderer.js';
 
-const lambert = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
-const FLAT_Y = 0.9; // surface parking, where the ground is bare
-const TILE_Y = 1.6; // lots, just above the paving
-const TILE_GAP = 2.5; // ft from the lot line to its tile, so each lot reads as its own
-const MOVED_Y = 1.5; // surface parking that was moved, over any street or paving
+// Heights of the ground, in ft. They keep the layers apart and make a curb. A look, not a measurement.
+export const ROAD_Y = 0.3,
+  WALK_Y = 0.8;
+const TILE_Y = 0.8, // lots are level with the sidewalk
+  COVER_Y = 1; // a zone's color over the paving on a lot that keeps it
+const FLAT_Y = 1; // surface parking
 const LIFT = new THREE.Color(0x2e2e2e); // keeps white walls in shade light gray. A look, not a measurement
 const BELOW = -2; // a tap on this means the lot under it
 const STRIPE = 22; // ft. How wide the stripes of the block with two zones are
@@ -60,12 +60,15 @@ const swap = (old, g) => {
 /** Still the same as last time, so there is nothing to draw again. */
 const stays = (g, key) => !!g && g.parent === app.designG && g.userData.key === key;
 
+/** The ground of the main park, as it is drawn. */
+const mainPark = () => app.board.lots.find((l) => l.main).foot;
+
 let trees;
 /** The design's trees, without the ones where something was built or moved to. */
 function plant() {
   const D = app.design;
   trees = trees || Array.from({ length: D.trees.length / 5 }, (_, i) => D.trees.slice(i * 5, i * 5 + 5).map((v, k) => (k > 2 ? v / 10 : v)));
-  const t = treesLeft(trees, app.P, app.plan, !app.S.built);
+  const t = treesLeft(trees, app.P, app.plan, !app.loaded, app.parkGone ? mainPark() : null);
   if (stays(app.designTrees, t.length)) return;
   app.designTrees = swap(app.designTrees, treeGroup(t));
   app.designTrees.userData.key = t.length;
@@ -96,7 +99,7 @@ function settle() {
     for (const f of along ? [[c[3], c[0], p], [c[1], c[2], q]] : [[c[0], c[1], p], [c[2], c[3], q]]) pushFace(walls, f, false, id);
   }
   const G = new THREE.Group();
-  G.add(mesh(walls, lambert(C.house), { cast: true }), mesh(roofs, lambert(C.roof, { side: THREE.DoubleSide }), { cast: true }));
+  G.add(mesh(walls, surface('house'), { cast: true }), mesh(roofs, surface('roof', { side: THREE.DoubleSide }), { cast: true }));
   app.designHouses = swap(app.designHouses, G);
   G.userData.key = key;
 }
@@ -108,7 +111,7 @@ const faces = (A, f, id) => {
 };
 /** The raised park and the buildings that stay, as drawn in the model, without the ones that something was built over. */
 function keep() {
-  const gone = staysGone(app.P, app.board.stays),
+  const gone = staysGone(app.P, app.board.stays, app.parkGone),
     key = [...gone].join();
   if (stays(app.designStays, key)) return;
   const solid = { now: acc(), grass: acc(), paving: acc() };
@@ -116,10 +119,13 @@ function keep() {
     if (!gone.has(i)) for (const [tag, f] of s.f) faces(solid[!s.park ? 'now' : tag === 'grass' ? 'grass' : 'paving'], f, BELOW);
   });
   const G = new THREE.Group();
-  for (const k in solid) if (solid[k].ix.length) G.add(mesh(solid[k], lambert(C[k], { side: THREE.DoubleSide }), { cast: true }));
+  for (const k in solid) if (solid[k].ix.length) G.add(mesh(solid[k], surface(k, { side: THREE.DoubleSide }), { cast: true }));
   app.designStays = swap(app.designStays, G);
   G.userData.key = key;
 }
+
+const boxed = (polys) => polys.map((p) => [p, [0, 1].flatMap((k) => [Math.min(...p[0].map((c) => c[k])), Math.max(...p[0].map((c) => c[k]))])]);
+const over = (list, [x, y]) => list.some(([p, b]) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inside(p, [x, y]));
 
 /** What stays the same when buildings change. */
 export function buildDesignContext() {
@@ -137,20 +143,27 @@ export function buildDesignContext() {
     land = acc();
   pushPrism(side, slab, -app.half * 0.03, -0.5);
   pushFlat(land, slab, 0, -1);
-  G.add(mesh(side, lambert(C.side)), mesh(land, lambert(C.grass)));
-  for (const [key, color, y] of [['road', 'road', 0.6], ['paving', 'paving', 1], ['brick', 'brick', 1.2], ['bike', 'bike', 1.4]]) {
+  G.add(mesh(side, surface('side')), mesh(land, surface('grass')));
+  // streets, then the sidewalk up to the lots, a curb higher. Then what is on the lots that keep theirs
+  const shapes = {};
+  for (const [key, color, y] of [['road', 'road', ROAD_Y], ['bike', 'bike', ROAD_Y + 0.05], ['walk', 'paving', WALK_Y], ['brick', 'brick', WALK_Y + 0.1], ['drive', 'road', 0.5], ['paving', 'paving', 0.6]]) {
     const A = acc();
-    for (const p of D.land[key]) pushFlat(A, inScene(p.map(pairs)), y, -1);
-    G.add(mesh(A, lambert(C[color])));
+    shapes[key] = D.land[key].map((p) => p.map(pairs));
+    for (const p of shapes[key]) key === 'walk' ? pushPrism(A, inScene(p), 0, y) : pushFlat(A, inScene(p), y, -1);
+    G.add(mesh(A, surface(color)));
   }
+  const street = boxed([...shapes.road, ...shapes.bike]);
   for (const k of ['white', 'yellow']) {
     const A = acc();
-    for (const p of D.paint[k]) pushFlat(A, inScene(p.map(pairs)), 1.1, -1);
-    G.add(mesh(A, lambert(C['paint-' + k])));
+    for (const q of D.paint[k]) {
+      const p = q.map(pairs);
+      pushFlat(A, inScene(p), over(street, p[0][0]) ? ROAD_Y + 0.1 : WALK_Y + 0.15, -1);
+    }
+    G.add(mesh(A, surface('paint-' + k)));
   }
   const rail = acc();
   for (const [, f] of D.rail) faces(rail, f, -1);
-  app.railG = mesh(rail, lambert(C.rail3d, { side: THREE.DoubleSide }), { cast: true });
+  app.railG = mesh(rail, surface('rail3d', { side: THREE.DoubleSide }), { cast: true });
   G.add(app.railG);
   plant();
   settle();
@@ -159,18 +172,8 @@ export function buildDesignContext() {
 
 /** Anything off the lots has the color of paving. */
 const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
-const colorOf = (b) => (app.S.color === 'zone' ? zoneColor(b) : app.S.color === 'white' ? 'white' : b.deck ? 'deck' : b.changed && !app.cleared ? 'g1' : 'g0');
-/** Surface parking. In white, only buildings and decks are white. */
-const flatColor = (b) => (app.S.color === 'zone' ? zoneColor(b) : app.S.color === 'white' ? 'paving' : 'deck');
-/** Open lots show when the lots are switched on, and always while there is something to do with them. */
-export const lotsShown = () => app.S.view === 'plan' || app.S.lots || app.tool !== 'select';
+const colorOf = (b) => (app.S.colors ? zoneColor(b) : b.lot ? (app.S.white ? 'paving' : 'deck') : app.S.white ? 'white' : b.deck ? 'deck' : 'g0');
 
-const small = new WeakMap();
-/** A lot as a tile, a little inside its lines. */
-const tile = (poly) => {
-  if (!small.has(poly)) small.set(poly, inset(poly, TILE_GAP));
-  return small.get(poly);
-};
 const striped = new WeakMap();
 /** The stripes over a lot that is in two zones at once. */
 function stripes(poly) {
@@ -180,7 +183,7 @@ function stripes(poly) {
       [lo, hi] = [Math.min(...ys) - 5, Math.max(...ys) + 5],
       bands = [];
     for (let k = Math.min(...xs); k < Math.max(...xs); k += 2 * STRIPE) bands.push([[[k - lo, lo], [k + STRIPE - lo, lo], [k + STRIPE - hi, hi], [k - hi, hi]]]);
-    striped.set(poly, common(tile(poly), bands));
+    striped.set(poly, common([poly], bands));
   }
   return striped.get(poly);
 }
@@ -191,50 +194,57 @@ const loops = (polys, y, E = []) => {
   return E;
 };
 
-/** Every lot as a tile. On the plan they have the zone's full color and nothing stands on them. Otherwise only the open ground shows, in a light tint. */
+/**
+ * The lots: the open ground of each as a tile, and the lot lines that no building covers. With the zone colors on, every
+ * lot has the color of its zone, and the line around the transect shows.
+ */
 function lots(list) {
-  const plan = app.S.view === 'plan',
-    by = {},
+  const by = {},
     near = [],
     far = [],
     T = placed(),
-    to = (c) => (by[c] = by[c] || acc());
+    to = (c) => (by[c] = by[c] || acc()),
+    colors = app.S.colors;
   for (const c of list) {
-    if (!plan && !c.build) {
-      loops(c.foot, TILE_Y, far);
-      continue;
-    }
-    const full = plan || app.S.color === 'zone',
-      // the festival area is drawn as a park
-      color = full ? (c.zone === 'mix' && plan ? 'zT5' : `z${c.zone}`) : `o${c.park && !ZONES[c.zone].build ? 'park' : c.zone}`;
-    for (const p of plan ? c.foot : c.free) {
-      for (const q of tile(p)) pushFlat(to(color), inScene(q), TILE_Y, c.id);
-      loops(tile(p), TILE_Y + 0.1, near);
-      if (plan && c.zone === 'mix') for (const q of stripes(p)) pushFlat(to('zcommercial'), inScene(q), TILE_Y + 0.15, c.id);
-    }
+    // the parks along Sunrise stay green until something is built there
+    const color = colors ? (c.zone === 'mix' ? 'zT5' : `z${c.zone}`) : !c.build ? null : c.park ? 'grass' : 'open';
+    if (color)
+      for (const p of c.build ? c.free : c.foot) {
+        pushFlat(to(color), inScene(p), colors && !c.build ? COVER_Y : TILE_Y, c.id);
+        if (colors && c.zone === 'mix') for (const q of stripes(p)) pushFlat(to('zcommercial'), inScene(q), TILE_Y + 0.05, c.id);
+      }
+    if (app.S.lots && !app.look && !app.drawing && !app.clean)
+      for (const [p, q] of c.lines) {
+        const [a, b] = [ground(p), ground(q)];
+        (c.build ? near : far).push(a[0], TILE_Y + 0.1, a[1], b[0], TILE_Y + 0.1, b[1]);
+      }
   }
   for (const k in by) {
-    const m = mesh(by[k], lambert(C[k]));
+    const m = mesh(by[k], surface(k));
     app.pick.push(m);
     T.add(m);
   }
-  T.add(lines(far, C.lot, 0.3), lines(near, C.lot, plan ? 0.35 : 0.8));
+  if (app.loaded) T.add(...drawnGround());
+  T.add(lines(far, C.lot, 0.22), lines(near, C.lot, 0.45));
+  if (colors) {
+    const E = [];
+    for (const p of app.design.edge) loops([p.map(pairs)], TILE_Y + 0.5, E);
+    T.add(fatLines(E, C.plan, 4));
+  }
   T.updateMatrixWorld(true);
   return T;
 }
 
-/** The plan: the lots, the line around the transect, and where the buildings stand. */
-function drawPlan(G) {
-  const E = [],
-    T = placed(),
-    feet = [];
-  for (const p of app.design.edge) loops([p.map(pairs)], TILE_Y + 0.5, E);
-  for (const b of app.P) if (b.into === undefined && !b.cell) loops(b.deck || b.lot ? b.foot : b.layers.filter((l) => !l.y0).flatMap((l) => l.polys), TILE_Y + 0.3, feet);
-  const edge = fatLines(E, C.plan, 4);
-  edge.material.depthTest = false;
-  if (app.S.built) T.add(lines(feet, C.plan, 0.5));
-  T.add(edge);
-  G.add(lots(app.P.filter((b) => b.cell && b.into === undefined)), T);
+/** The plazas, parking and paint that the Blender model has inside the lots. They come and go with its buildings. */
+function drawnGround() {
+  const D = app.design.inside;
+  return [['road', 'deck', 0.05], ['paving', 'paving', 0.07], ['white', 'paint-white', 0.15], ['yellow', 'paint-yellow', 0.15]]
+    .filter(([k]) => D[k]?.length)
+    .map(([k, color, y]) => {
+      const A = acc();
+      for (const p of D[k]) pushFlat(A, inScene(p.map(pairs)), TILE_Y + y, -1);
+      return mesh(A, surface(color));
+    });
 }
 
 // How parking on stilts looks, in ft. A look, not a measurement.
@@ -269,28 +279,45 @@ function postsOf(poly) {
   return out;
 }
 
-/** Some of the design's masses, floor by floor, as one group. ghost: see-through, and not there to be tapped. */
+const opened = new WeakMap();
+/** The slab of one level, with the opening for the ramp. */
+function slab(b, p, top) {
+  const r = b.ramp;
+  // the top one of some decks is closed
+  if (!r || (top && !r[4])) return [p];
+  const key = r.join();
+  if (opened.get(p)?.key !== key) {
+    const [x0, y0, x1, y1] = r;
+    opened.set(p, { key, polys: minus([p], [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]], true) });
+  }
+  return opened.get(p).polys;
+}
+
+/** Some of the masses, floor by floor, as one group. ghost: see-through, and not there to be tapped. */
 function masses(list, ghost = false) {
   const by = {},
     solid = acc(),
     edges = [],
     to = (c) => (by[c] = by[c] || acc()),
     T = placed();
+  // real materials, unless the colors are there to say something
+  const real = app.look && !app.S.colors && !app.S.white;
   for (const b of list) {
     const up = b.up || 0,
-      A = to(b.layers.length ? colorOf(b) : flatColor(b));
-    if (b.lot) for (const p of b.foot) pushFlat(A, inScene(p), b.changed ? MOVED_Y + 0.2 : FLAT_Y, b.id);
+      A = to(!real ? colorOf(b) : b.lot ? 'road' : b.deck ? 'concrete' : faceOf(b));
+    if (b.lot) for (const p of b.foot) pushFlat(A, inScene(p), FLAT_Y, b.id);
     for (const l of b.layers)
       for (const p of l.polys) {
         if (!b.deck) {
-          pushPrism(A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+          pushPrism(real && l.y0 === 0 && !up ? to('glass') : A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
           continue;
         }
         // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
-        pushPrism(A, inScene(p), l.y1 - SLAB, l.y1, { id: b.id, E: edges });
-        if (l.y0 === 0) pushFlat(A, inScene(p), MOVED_Y, b.id);
+        for (const q of slab(b, p, l.y1 > b.H - 0.5)) pushPrism(A, inScene(q), l.y1 - SLAB, l.y1, { id: b.id, E: edges, under: true });
+        if (l.y0 === 0) pushFlat(A, inScene(p), FLAT_Y, b.id);
         for (const [x, y] of postsOf(p)) {
           const h = POST / 2;
+          if (b.ramp && x > b.ramp[0] && x < b.ramp[2] && y > b.ramp[1] && y < b.ramp[3]) continue;
           pushPrism(A, inScene([[[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]]]), l.y0, l.y1 - SLAB, { id: b.id, roof: false });
         }
         pushPrism(solid, inScene(p), l.y0, l.y1, { id: b.id });
@@ -298,7 +325,7 @@ function masses(list, ghost = false) {
   }
   for (const k in by) {
     if (!by[k].ix.length) continue;
-    const m = mesh(by[k], lambert(C[k], { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...(ghost && { transparent: true, opacity: 0.8 }) }), { cast: !ghost });
+    const m = mesh(by[k], surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...(ghost && { transparent: true, opacity: 0.8 }) }), { cast: !ghost });
     if (!ghost) app.pick.push(m);
     T.add(m);
   }
@@ -307,7 +334,9 @@ function masses(list, ghost = false) {
     app.pick.push(m);
     T.add(m);
   }
-  T.add(lines(edges, C.edge, 0.45));
+  // a line drawing shows every floor
+  if (app.drawing) for (const b of list) if (!b.deck) for (const l of b.layers) loops(l.polys, (b.up || 0) + l.y0 + (l.y0 ? 0 : TILE_Y), edges);
+  if (!app.look) T.add(lines(edges, C.edge, 0.45));
   // put them in place now, so a tap before the next frame finds them
   T.updateMatrixWorld(true);
   return T;
@@ -325,7 +354,7 @@ export function mark(name, g) {
   if (g) scene.add(g);
 }
 /** Lines on the ground around some polygons, seen through anything that stands there. */
-export function around(polys, color, { px = 3, y = TILE_Y + 0.4 } = {}) {
+export function around(polys, color, { px = 3, y = TILE_Y + 0.6 } = {}) {
   const T = placed(),
     l = fatLines(loops(polys, y), color, px);
   l.material.depthTest = false;
@@ -358,28 +387,25 @@ export function reshape(b, riders = []) {
   scene.add(app.selG);
 }
 
-/** The design's buildings, parking and open lots. What is being dragged or stretched is a group of its own, so it can change alone. */
+/** Everything on the board. What is being dragged or stretched is a group of its own, so it can change alone. */
 export function buildDesignScene(G) {
-  if (app.S.view === 'plan') return drawPlan(G);
   plant();
   settle();
   keep();
   app.pick.push(...app.designHouses.children, ...app.designStays.children);
   const here = app.P.filter((b) => b.into === undefined),
     all = here.filter((b) => !b.cell),
-    held = (b) => b.id === app.held || (app.lifting && b.under === app.held);
-  G.add(masses(all.filter((b) => !held(b))));
-  if (lotsShown()) G.add(lots(here.filter((b) => b.cell)));
+    held = (b) => b.id === app.held || app.riders.includes(b.id) || (app.lifting && b.under === app.held);
+  G.add(masses(all.filter((b) => !held(b))), lots(here.filter((b) => b.cell)));
   app.heldG = app.held == null ? null : masses(all.filter(held));
   if (app.heldG) G.add(app.heldG);
 }
 
-/** Shows what is being dragged by ft away from where it was, standing up ft above the ground. The design itself changes when it is let go. */
+/** Shows what is being dragged by ft away from where it was, standing up ft above the ground. The board itself changes when it is let go. */
 export function carry(by, up) {
   const b = app.P[app.held],
-    [X, Z] = onMap(by), // the group's own place, plus the step
-    h = b.lot ? MOVED_Y + 0.3 - (b.changed ? MOVED_Y + 0.2 : FLAT_Y) : up - (b.up || 0);
-  for (const g of [app.heldG, app.selG]) g.position.set(X, h, Z);
+    [X, Z] = onMap(by); // the group's own place, plus the step
+  for (const g of [app.heldG, app.selG]) g.position.set(X, up - (b.up || 0), Z);
 }
 
 /** The outline of a building, a parking lot or a lot, and of the original lots that a mass stands on. */
@@ -391,9 +417,11 @@ export function designOutline(b, { color = C.meas, px = 2, under = false } = {})
   if (b.lot) for (const p of b.foot) pushPrism(acc(), inScene(p), FLAT_Y, 2.2, { E });
   for (const l of b.layers) for (const p of l.polys) pushPrism(acc(), inScene(p), up + l.y0, up + l.y1, { E, roof: l.roof });
   T.add(fatLines(E, color, px));
-  if (under && app.S.lots && b.cells.length) {
-    const l = fatLines(loops(b.cells.flatMap((i) => app.P[i].foot), TILE_Y + 0.4), C.com, px);
-    l.material.depthTest = false; // seen through the building that stands on them
+  // the lots it stands on, where their lines still show, so the block and its lot read as one thing
+  if (under && b.cells.length) {
+    const L = [];
+    for (const i of b.cells) for (const [p, q] of app.P[i].lines) L.push(p, q);
+    const l = fatLines(L.flatMap((p) => [ground(p)[0], TILE_Y + 0.4, ground(p)[1]]), color, px);
     T.add(l);
   }
   return T;

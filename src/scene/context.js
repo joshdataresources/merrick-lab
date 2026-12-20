@@ -3,10 +3,9 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { acc, clearGroup, ground, lines, mesh, pushFace, pushFlat, pushPrism, pushRibbon, treeGroup } from './geometry.js';
-import { C } from './materials.js';
+import { C, surface } from './materials.js';
 import { scene } from './renderer.js';
 
-const lambert = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
 const polyOf = (rings) => rings.map((r) => pairs(r).map(ground));
 const triples = (flat) => {
   const out = [];
@@ -30,7 +29,7 @@ export function buildContext() {
     land = acc();
   pushPrism(side, square, -H * 0.03, -0.5);
   pushFlat(land, square, 0, -1);
-  G.add(mesh(side, lambert(C.side)), mesh(land, lambert(C.land)));
+  G.add(mesh(side, surface('side')), mesh(land, surface('land')));
 
   // flat layers, each a little above the last so they never flicker
   for (const [key, color, y] of [
@@ -42,7 +41,7 @@ export function buildContext() {
   ]) {
     const A = acc();
     for (const rings of D[key]) pushFlat(A, polyOf(rings), y, -1);
-    G.add(mesh(A, lambert(C[color])));
+    G.add(mesh(A, surface(color)));
   }
   const creek = [];
   for (const l of D.waterway) {
@@ -63,20 +62,21 @@ export function buildContext() {
     pushFace(roofs, [d, a, r0]);
     pushFace(roofs, [b, c, r1]);
   }
-  G.add(mesh(walls, lambert(C.house), { cast: true }));
-  G.add(mesh(roofs, lambert(C.roof, { side: THREE.DoubleSide }), { cast: true }));
+  G.add(mesh(walls, surface('house'), { cast: true }));
+  G.add(mesh(roofs, surface('roof', { side: THREE.DoubleSide }), { cast: true }));
 
   // other buildings that stay
   const stay = acc(),
     edges = [];
   for (const o of D.others) if (o.lot < 0) for (const rings of o.p) pushPrism(stay, polyOf(rings), 0, o.h / 10, { E: edges });
-  G.add(mesh(stay, lambert(C.now), { cast: true }), lines(edges, C.edge, 0.25));
+  G.add(mesh(stay, surface('now'), { cast: true }));
+  if (!app.look) G.add(lines(edges, C.edge, 0.25));
 
   // the station: viaduct, platform, canopy, head houses and track, and the rails beyond it
   const st = acc();
   for (const part of Object.values(D.station3d)) for (const face of part) pushFace(st, triples(face));
   for (const l of D.rail) pushRibbon(st, pairs(l).map(ground), 4, 2.4);
-  G.add(mesh(st, lambert(C.rail3d, { side: THREE.DoubleSide }), { cast: true }));
+  G.add(mesh(st, surface('rail3d', { side: THREE.DoubleSide }), { cast: true }));
 
   // trees, placed and sized as in the model
   const trees = [];

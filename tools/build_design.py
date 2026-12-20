@@ -10,12 +10,14 @@ import re
 from collections import Counter, defaultdict
 from itertools import combinations
 
+import numpy as np
+import shapely
 from shapely import affinity, set_precision
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import linemerge, nearest_points, unary_union
 from shapely.strtree import STRtree
 
-from fit_lots import fit
+from fit_lots import fit, REACH, street_edge
 from walking import FT, ROOT, raw as rhino, walk
 
 # --- choices, all in one place -------------------------------------------------------------------
@@ -33,20 +35,22 @@ OWN = [(-735, -545), (-735, -150), (-400, 770), (-60, 770), (-60, 1400), (700, 1
 STRIP = [(-1258, 1243.5), (-30, 1243.5)]
 JOIN = 25             # ft. A real street this close to one of the design's roads is that road, or runs into it
 PAINT_EXTRA = 0.35    # ft added around painted lines so they show from above
-RAMP = 36             # ft. Openings in a deck up to this wide are for its ramp, and close when the deck is converted
+RAMP = 36             # ft. Openings in a deck up to this wide are for its ramp. The outline closes over them and the opening is kept apart
+# The openings themselves, measured in the plates of the two decks that have one: x0, y0, x1, y1, and 1 where the top level has it too
+RAMPS = {"Two-level": (307, 209, 336, 400, 1), "Parking 2": (-202, 61, -174, 267, 0)}
 # Buildings are drawn as simple boxes. The detail belongs in a dynamic massing tool
 JOG = 3               # ft. Window bays, piers and steps in a wall up to twice this deep are drawn straight
 CUT = 50              # ft. A corner cut off at an angle, up to this long, is squared
 SMALL = 6000          # sq ft. A building this small has full floors all the way up, with no partial top floors
 ON_LOT = 0.2          # share of a lot, or of a building, that counts as standing on it
-ALLEY = 15            # ft. A gap this wide or less between lots can be built over
 # The two parks between the tracks and Sunrise Hwy can be built on too (the user, 2026-12-16), each by a point in it
 PARKS = {"Park along Sunrise": (1250, -390), "Festival area": (-650, -390)}
 LONG_GARAGE = (-1316, -230)  # the long garage by the tracks runs 600 ft past the west edge of the plan. So does its lot
-EDGE = 48             # ft. Half the widest street that the line around the transect runs across
+MAIN_PARK = (415, -90)  # a point in the main park, the one area that is protected (the user, 2026-12-20)
+EDGE = 72             # ft. Half the widest street that the line around the transect runs across: Sunrise Hwy with its sidewalks is 142 ft
 STAY_GAP = 1          # ft. Parts of an existing building closer than this are one building
 HOUSE_ON = 0.25       # share of a house on a lot that makes it stand in the way
-SIDEWALK = 22         # ft. Paving this close to a street is its sidewalk. Paving farther in belongs to the lot
+LIBRARY_LOT = (30, -817, 166, -700)  # the parking lot beside the library. The model paints it like a street and joins it to one
 # -------------------------------------------------------------------------------------------------
 
 D = json.loads((ROOT / "data/merrick-design.json").read_text())
@@ -345,6 +349,7 @@ for p in low:
         elif stalls_on(p["foot"]):
             rec["stalls"] = stalls_on(p["foot"])  # on every level
         rec["foot"] = rings(p["foot"])
+        rec.update({"ramp": r for k, r in RAMPS.items() if k in p["name"]})
     out.append((rec, unary_union([c[2] for c in cs])))
 out.sort(key=lambda r: (r[0].get("deck", 0), r[0]["min"], r[0]["n"]))
 feet = [f for _, f in out]
@@ -423,7 +428,10 @@ shadow = lambda fs: unary_union([q for q in (Polygon([p[:2] for p in zip(f[::3],
 stays = []
 for key in ("stay", "library", "park"):
     fs = D["solids"][key]
-    grounds = polys(shadow(fs).buffer(STAY_GAP)) if key != "park" else [unary_union([q for q in polys(shadow(fs).buffer(STAY_GAP)) if q.centroid.x > 0])]
+    grounds = polys(shadow(fs).buffer(STAY_GAP))
+    if key == "park":
+        # the main park, and the small one at the corner of Merrick Ave. Each is drawn in pieces
+        grounds = [unary_union([q for q in grounds if (q.centroid.x > 0) == main]) for main in (True, False)]
     held = [[] for _ in grounds]
     for m, f in fs:
         c = LineString(list(zip(f[::3], f[1::3]))).centroid
@@ -436,13 +444,21 @@ stays = [s for s in stays if s["ground"].area > 100]
 # --- the lots in the user's regulating plan, fitted to the streets block by block (read_plan.py, fit_lots.py) ---
 # the model paints the ground under decks and parking like a street. What is left beside the buildings is too thin to be one
 street_only = land["road"].difference(unary_union([f.buffer(12, join_style=2) for f in feet]).difference(street)).buffer(-8, join_style=2).buffer(8, join_style=2)
-street_only = unary_union([q for q in polys(street_only) if q.area > 20000]).union(street)
-curbs = unary_union([street_only, land["bike"], land["brick"], walks, land["paving"].intersection(street_only.buffer(SIDEWALK)), shadow(D["solids"]["rail"])])
+street_only = unary_union([q for q in polys(street_only) if q.area > 20000]).union(street).difference(box(*LIBRARY_LOT))
+tracks = shadow(D["solids"]["rail"])
+hard = unary_union([street_only, land["bike"], tracks]).buffer(0.3, join_style=2)
 plan = json.loads((ROOT / "data/merrick-lots.json").read_text())
-fitted, skipped = fit([Polygon(b["block"]) for b in plan["blocks"]], [[(l, max(polys(solid(l["p"])), key=lambda q: q.area)) for l in b["lots"]] for b in plan["blocks"]], frame.difference(curbs), [Point(LONG_GARAGE)])
+blocks = [Polygon(b["block"]) for b in plan["blocks"]]
+grounds, jogs = street_edge(frame, hard, land["paving"], street_only, unary_union(blocks))
+fitted, skipped = fit(blocks, [[(l, max(polys(solid(l["p"])), key=lambda q: q.area)) for l in b["lots"]] for b in plan["blocks"]], grounds, [Point(LONG_GARAGE)], lambda a, b: a["zone"] == b["zone"])
+print("the back of the sidewalk:", len(grounds), "outlines. Straightened:", len(jogs), "jogs")
+for at, d, l in jogs:
+    print(f"  at {at}, {d} ft deep, {l} ft long")
 print("plan blocks with no ground in the design:", [round(c) for i in skipped for c in Polygon(plan["blocks"][i]["block"]).centroid.coords[0]])
 spots = [box(*(c / 10 for c in h[:4])) for h in houses]
 lots, tiles = [], []
+MAIN = next(g for l, _, g in fitted if g.contains(Point(MAIN_PARK)))
+assert next(l for l, _, g in fitted if g is MAIN)["zone"] == "park"
 for l, block, g in fitted:
     c = place(g.centroid.coords[0])
     park = next((n for n, at in PARKS.items() if g.contains(Point(at))), None)
@@ -450,7 +466,7 @@ for l, block, g in fitted:
     there = [i for i, h in enumerate(spots) if h.intersection(g).area > HOUSE_ON * h.area]
     here = [i for i, s in enumerate(stays) if s["ground"].intersection(g).area > HOUSE_ON * s["ground"].area]
     name = park or (l["name"][:1] + l["name"][1:].lower() if l["name"] else None)
-    lots.append({**rec, **({"h": there} if there else {}), **({"s": here} if here else {}), **({"n": name} if name else {}), **({"park": 1} if park else {})})
+    lots.append({**rec, **({"h": there} if there else {}), **({"s": here} if here else {}), **({"n": name} if name else {}), **({"park": 1} if park else {}), **({"main": 1} if g is MAIN else {})})
     tiles.append(g)
 tree = STRtree(tiles)
 for rec, f in zip(out, feet):
@@ -471,22 +487,75 @@ within = unary_union([g for (l, _, _), g in zip(fitted, tiles) if inner.contains
 wide = lambda g, d: g.buffer(d, join_style=2, mitre_limit=3)
 edge = unary_union([Polygon(q.exterior) for q in polys(wide(wide(within, EDGE), 8 - EDGE))])
 print("lots inside the transect:", sum(1 for l, _, _ in fitted if inner.contains(solid(l["p"]).representative_point())), "in", len(polys(edge)), "pieces")
-# where a building or parking can be stretched to: every lot and the alleys between them, up to the streets and sidewalks
-room = unary_union(tiles).buffer(ALLEY / 2, join_style=2).buffer(-ALLEY / 2, join_style=2).difference(curbs).buffer(-1, join_style=2).buffer(1, join_style=2)
+
+# --- the ground as the board shows it: streets, one clean sidewalk up to the lots, and nothing left over from the model on a lot that can be built on ---
+OPEN = ("T2", "public", "park", "church")  # lots that keep the paths and paving drawn on them
+# without hairlines. One piece at a time: all of them together in one buffer lost the sidewalk around two blocks
+tidy = lambda g: unary_union([q for p in polys(g) for q in polys(p.buffer(-0.3, join_style=2).buffer(0.3, join_style=2)) if q.area > 1])
+cut = lambda a, b: shapely.difference(set_precision(a, 0.1), set_precision(b, 0.1), grid_size=0.1)
+build_on = unary_union([g for l, g in zip(lots, tiles) if l["z"] not in OPEN or l.get("main")])
+every = set_precision(unary_union(tiles), 0.1)
+edges = unary_union(grounds)
+core = unary_union([street_only, land["bike"]]).intersection(frame)
+# everything between a street and the lots beside it is sidewalk
+beside = [q for q in polys(cut(edges.buffer(REACH, join_style=2, mitre_limit=2).intersection(street_only.buffer(REACH)).intersection(frame), unary_union([core, edges, tracks, land["brick"]]))) if q.distance(edges) < 1]
+raw = land
+walk = cut(unary_union([raw["paving"].difference(edges), raw["road"].difference(edges).difference(street_only), *beside]).buffer(0.2, join_style=2), unary_union([core, every]))
+land = {
+    "road": cut(core.difference(raw["bike"]), every),  # streets
+    "drive": cut(raw["road"].intersection(edges), build_on),  # driveways and parking on the lots that keep theirs
+    "walk": cut(tidy(walk).simplify(0.1), unary_union([core, every, edges])),
+    "paving": cut(raw["paving"].intersection(edges), build_on),
+    "brick": raw["brick"],
+    "bike": raw["bike"],
+}
+assert land["walk"].area > 0.99 * walk.area, "a piece of sidewalk got lost"
+inside = {k: g.intersection(build_on) for k, g in {"road": raw["road"], "paving": raw["paving"], **paint}.items()}
+paint = {k: g.difference(build_on) for k, g in paint.items()}
+
+
+def trim(faces, lot):
+    """Faces of a park, cut off where its lot ends."""
+    out = []
+    for m, f in faces:
+        pts = list(zip(f[::3], f[1::3], f[2::3]))
+        flat = Polygon([p[:2] for p in pts]).buffer(0)
+        if flat.area < 0.5:  # a wall
+            if lot.buffer(0.5).contains(LineString([p[:2] for p in pts]).centroid):
+                out.append([m, f])
+            continue
+        if lot.contains(flat):
+            out.append([m, f])
+            continue
+        # the plane through the face gives the height of its new corners
+        a0 = np.array(pts)
+        k, *_ = np.linalg.lstsq(np.c_[a0[:, :2], np.ones(len(a0))], a0[:, 2], rcond=None)
+        out += [[m, [c for x, y in list(q.exterior.coords)[:-1] for c in (x, y, float(k @ (x, y, 1)))]] for q in polys(flat.intersection(lot)) if q.area > 0.5]
+    return out
+
+
+for s in stays:
+    if s["key"] == "park":
+        lot = next(g for l, g in zip(lots, tiles) if l["z"] == "park" and g.contains(s["ground"].centroid))
+        was, s["faces"] = s["ground"], trim(s["faces"], lot)
+        s["ground"] = s["ground"].intersection(lot)
+        s["main"] = lot is MAIN
+        print("park", round(lot.area), "sq ft. Drawn in the model:", round(was.area), "and cut off outside the lot:", round(was.area - s["ground"].area))
 
 flat3 = lambda f: [t(c) for c in f]
 data = {
     "turn": {"a": round(a, 5), "x": round(tx, 1), "y": round(ty, 1)},
     "base": [t(c) for c in base],
     "buildings": out,
-    "room": rings(room, 100, 0.5),
     "lots": lots,
     "edge": rings(edge, 3000, 3),
     "houses": [c for h in houses for c in h],
-    "land": {k: rings(g, 40, 0.5) for k, g in land.items()},
+    "land": {k: rings(g, 10 if k == "walk" else 40, 0 if k == "walk" else 0.3) for k, g in land.items()},
     "paint": {k: rings(g, 1, 0.25) for k, g in paint.items()},
+    "inside": {k: rings(g, 1 if k in paint else 40, 0.25 if k in paint else 0.5) for k, g in inside.items()},
+    "blocks": [[[c for q in list(r.coords)[:-1] for c in (t(q[0]), t(q[1]))] for r in (g.exterior, *g.interiors)] for g in grounds],
     "rail": [[m, flat3(f)] for m, f in D["solids"]["rail"]],
-    "stays": [{"p": rings(s["ground"], 1, 0.5), "f": [[m, flat3(f)] for m, f in s["faces"]], **({"park": 1} if s["key"] == "park" else {})} for s in stays],
+    "stays": [{"p": rings(s["ground"], 1, 0.5), "f": [[m, flat3(f)] for m, f in s["faces"]], **({"park": 1} if s["key"] == "park" else {}), **({"main": 1} if s.get("main") else {})} for s in stays],
     "trees": [c for x, y, z, s, h in trees for c in (round(x), round(y), round(z), t(s), t(h))],
 }
 (ROOT / "src/data/design.json").write_text(json.dumps(data, separators=(",", ":")))

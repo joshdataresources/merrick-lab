@@ -2,55 +2,76 @@
 
 Open it: https://joshdataresources.github.io/merrick-lab/
 
-A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside the single-family neighborhood around it. Four views:
+A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside the single-family neighborhood around it. One board, like a game board: the real streets, sidewalks and lots, tidied so the lines are straight and meet. Buildings and parking decks are placed on the lots and lock to the street edge.
 
-- **Design** (opens first): the proposed downtown from the Blender working model, with its parking decks, homes and straight streets. Its buildings are simple boxes at the heights in the model, over the lots of the regulating plan.
-- **Plan**: the user's regulating plan as a map, with a zone for each lot, the line around the transect, and a table with the massing rules. All of it can be changed.
-- **Hub massing**: today's downtown buildings replaced with hub massing on their own lots, under one set of rules.
-- **Today**: downtown as it is, from the Rhino model.
+It opens generic. Every lot whose zone has floors in the rules has a plain block in the lot's own shape, at the floors its zone starts with. Deck lots have a plain deck. Nothing on it comes from the Blender model.
 
-Plan and Design share the same lots, rules and buildings. A change in one shows in the other.
+There is one board and one camera. The tabs change what the panel is for, and never what is on the board:
+
+- **Build**: what is on the board, the parking count, Fill from rules, Clear board, Undo, Back to the plan and Load Blender design.
+- **Zones**: the zone colors, painting zones onto lots, and the table with the massing rules.
+- **Display**: downtown today, white buildings, trees, lot lines, street names, the street camera, the Render look and Export view.
+
+Looking straight down is the **Top** button, not a view of its own. **Today** shows downtown as it is now from the same camera, only to look at.
 
 ## The tools
 
-The bar over the model says what a tap or a drag does. It is on **Select** unless another tool is picked, and Escape goes back to it. Dropping a block goes back to it too, so what was dropped can be moved and stretched right away.
+The bar over the board has the same tools in every tab. It is on **Select** unless another tool is picked, and Escape goes back to it. Dropping a block goes back to it too, so what was dropped can be moved and stretched right away.
 
-- **Select.** Tap something to pick it. Drag a building or parking to move only that one. With a mouse, hovering shows how big a lot or a building is.
+- **Select.** A tap picks a lot and the block on it as one thing, also when the tap is on the ground beside the block. The card shows the block, its zone and its lots together. Drag a block to move only that one. With a mouse, hovering shows how big a lot or a block is.
 - **Building** and **Parking.** Tap a lot to fill it, press and drag over lots side by side to cover them with one, or drag the block from the bar. **Whole lot** follows the lot's shape, also a triangle. **Straight box** puts the biggest box in it that has four straight corners. The card can switch between the two later.
-- **Cut.** Tap a building or a lot and it is cut straight across there, the shorter way. Close to a corner, like the notch of an L, it goes through the corner. Or draw a line through it. The label shows the size of both parts first.
-- **Merge.** Press on one and drag over the ones beside it. The first one sets the type and the floors, or the zone for lots. With Select, dragging a building over one beside it of the same type does the same, and the label says so before it is let go.
+- **Cut.** Tap a block or a lot and it is cut straight across there, the shorter way. Close to a corner, like the notch of an L, it goes through the corner. Or draw a line through it. The label shows the size of both parts first. On the Zones tab it cuts lots.
+- **Merge.** Press on one and drag over the ones beside it. The first one sets the floors, or the zone for lots on the Zones tab. Two decks keep the most levels of the two. A building and a deck do not merge, so switch one of them first.
 - **Erase** one. The Delete key erases what is picked.
-- **Clear board** takes away every proposed building and deck. Zones, rules and cuts in the lots stay.
-- **Paint** (Plan view): pick a zone in the bar and tap lots, or press and drag over them.
 
-## What happens to what is there
+**Fill from rules** puts a plain block on every lot again. **Clear board** takes every block away. Both keep the zones, the rules and the cut lots. **Back to the plan** brings back the zones, lot lines, rules and main park as they were drawn.
 
-- **One small building on a lot makes room** for a new one when together less than half of the lot is covered. Anything bigger stays, and the new one takes the rest of the lot.
-- **Houses, trees and buildings that stay**, like the one on the parking lot west of Merrick Ave, go where something is built over them and come back when it leaves.
-- **House lots (T2), public lots and churches are not built on.** Give the lot another zone first, on its card or in the Plan view. A height for T2 in the rules opens the T2 lots too.
+## The street edge
+
+- **The back of the sidewalk is the front lot line.** Each block has one street edge, made from the design's own streets and sidewalks, and every lot reaches exactly to it. Where a driveway up to 36 ft wide opens the sidewalk, the lots stop behind it.
+- **A block takes the lot's shape** up to the lot lines. The plan and the rules have no setbacks, so there are none.
+- **Moving and stretching snap** to the street edge first, then to lot lines, then to other walls, each within 8 ft. Nothing can be moved or stretched past the street edge. A block that is dragged over the street waits at the last place with room, and the label says "No room there".
+- **A lot line under one block that covers both sides is hidden** and comes back when the block leaves. Lot lines are never deleted.
+- `python3 tools/check_fit.py` measures all of this: lots in a street or over a sidewalk, gaps, and blocks off their lots. Add `--all` for every lot.
 
 ## Change a building or parking
 
-- **Stretch it** with the handles on its sides. The orange line shows how far that side can go: to the street, the sidewalk or the next building. It snaps to lot lines within 8 ft. A straight box stays a straight box.
-- **Move it.** It lines up with lot lines and walls within 8 ft. The ground it leaves opens up. Put it back returns it to where it was drawn.
-- **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes up and down with the deck's levels.
+- **Stretch it** with the handles on its sides. The orange line shows how far that side can go. A straight box stays a straight box.
+- **Move it.** The ground it leaves opens up. Put it back returns it to where it was.
+- **Drag it over one of the same type** and the two become one. The label says so before it is let go. Side by side, they join where they stand.
+- **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes along when the deck is moved, and up and down with its levels. While something stands on it, the deck can't become a building, lose its last level, or be pulled in from under it.
 - **Set the floors** over the roof, on the card, or by pulling the handle on the roof.
-- **Switch its type** between Building and Parking, on the same ground. Switched back with nothing else changed, the first one comes back.
+- **Switch its type** between Building and Parking, on the same ground. Each remembers its floors or levels, and a deck its ramp opening.
 - **Cut it into equal parts** from the card, or at the lot lines under it.
-- **How floors are added.** The floor copied or removed is the highest full floor, so a stepped top keeps its shape. A step taken back leaves it exactly as it was.
+- **How floors are added.** The floor copied or removed is the highest full floor, so a stepped top keeps its shape.
+
+## What stays
+
+- **The main park is protected.** It is the green lot marked Park in the regulating plan, just north of the station and east of Merrick Ave. Nothing is placed on it, moved over it or cut into it. **Clear main park** on its card, with a question first, turns it into a lot like any other. **Restore main park** and Back to the plan bring it back exactly as drawn.
+- **House lots (T2), public lots and churches are not built on** until they get another zone, on the card or with paint. A height for T2 in the rules opens the T2 lots too.
+- **One small building on a lot makes room** for a new one when together less than half of the lot is covered. Anything bigger stays. Eight lots with a rule stay open for that reason. One of the buildings, west of Merrick Ave, stands on two of them.
+- **Houses, trees and buildings that stay** go where something is built over them and come back when it leaves.
 
 ## The rules
 
-The table in the Plan view has the least floors, the most floors and what a new building starts with, for each zone. A blank one has no number in the plan, and none is made up. Decks have the levels a new one starts with.
+The table on the Zones tab has the least floors, the most floors and what a new block starts with, for each zone. A blank one has no number in the plan, and none is made up, so those lots stay open.
 
-- **New buildings follow the table right away**, and so do lots whose zone changes. Floors set by hand stay, within the zone's numbers.
-- **The drawn buildings stay as drawn** until Fit buildings to zones.
-- **Hold buildings to the rules** keeps floors within the zone's numbers. A drawn building that is outside them can only come closer. Switched off, any number up to 99 can be set. That is a guard against slips, not a limit from the plan.
-- **Back to the plan** brings back the zones, the lot lines and the rules. Back to the design brings back the buildings.
+- **Plain blocks follow the table right away**, and so do lots whose zone changes. Floors set by hand stay, within the zone's numbers.
+- **Hold buildings to the rules** keeps floors within the zone's numbers. Switched off, any number up to 99 can be set. That is a guard against slips, not a limit from the plan.
 
-For the whole transect at once, the Design view can color by zone, show everything in white, and **Fill open lots** with what their zone asks for. The 9 commercial lots and the two parks along Sunrise stay open, because the plan gives them no height. A lot with an existing building on it is skipped too.
+## The Blender design
 
-Undo steps back one change at a time, over both views. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes. Layouts from the version before 2026-12-19 open at https://joshdataresources.github.io/merrick-lab/before/.
+**Load Blender design** puts the modeled buildings on the board in place of the plain blocks, as they were drawn. They were made before the lots were fitted to the sidewalks, so most of them stand over lot lines and some over a sidewalk. `tools/check_fit.py` lists each one. What stood on the main park is cut back while the park is there. Fill from rules brings the plain blocks back.
+
+## The street and the Render look
+
+- **Street** in the bar on the left puts the camera on a sidewalk or a street that is tapped, at the eye height set on the Display tab. That height has no default. It is the user's to set. Drag to look around, tap the ground to walk there, or use the arrow keys. A tap on a building picks it, and its card works from here too.
+- **The Render look** comes on by itself on the street and can be switched on from above: asphalt, concrete, grass, brick and plaster, a glass ground floor and concrete decks, in daylight. The sun stands where it does over Merrick at the day and the time that are set.
+- **It stays quick.** While the view moves, one picture is drawn each time. When it holds still, 144 are laid over each other in about two and a half seconds, each with the sun and the sky from a slightly other point. That makes soft shadows, corners that darken because less sky reaches them, and smooth edges. Then it stops.
+- **All its colors are in one file**, `src/look/palette.js`.
+- **Export view** saves one zip file with four files of the same size from the same camera: `render.png`, `lines.png` (edges only, on white), `depth.png` (near is white) and `camera.txt` with the latitude, longitude, height above the ground, direction and lens. What is picked, the labels, the lot lines and the zone colors stay out of it.
+
+Undo steps back one change at a time. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes. Layouts from earlier versions open in the version they were made in: https://joshdataresources.github.io/merrick-lab/two-views/ (until 2026-12-20) and https://joshdataresources.github.io/merrick-lab/before/ (before 2026-12-19).
 
 ## Run it
 
@@ -64,23 +85,18 @@ Undo steps back one change at a time, over both views. Changes are kept in this 
 | What | Value | Source |
 | --- | --- | --- |
 | Houses, roofs, trees, streets, station | as drawn | the Rhino model |
-| Height cap | 65 ft | 6 floors, counted in the Merrick vision (joshua-butler.com/merrick-tod) and confirmed by the user on 2026-12-15 for the lots by the station. Now used for all of downtown |
-| Points floors | up to 4 | same: counted as 10 floors at the tallest. The Blender model has 11 floors (128 ft to the roof) at the tallest, west of Merrick Ave by the tracks, on land that is not a lot in the hub massing view |
-| Floor heights | shops 15 ft, homes 10 ft | Hub Massing Lab |
-| Street wall | 1 times the street width, never above the cap | lowest multiple in Hub Massing Lab |
-| Setback slope | twice the street wall multiple | Hub Massing Lab |
-| Smallest lot | 4,000 sq ft | the lower of the two sizes in Hub Massing Lab |
-| Upper floors | up to 70 ft deep | a 100 ft Hub Massing Lab lot less its 30 ft rear yard |
-| Merrick Ave width | 77 ft, building to building | measured in the model, picked by the user |
-| Side streets | 60 ft | the least the Hub Massing Lab rule counts. The model draws them at 41 to 43 ft with sidewalks |
 | Walking | 3 mph along the streets, from the station label | Hub Massing Lab speed, model streets |
-| Buildings with points 20%, shortest building 55% | | Hub Massing Lab defaults |
 | Design buildings, floors, decks, parking spaces, transect zones | heights and floors as drawn, outlines as simple boxes | `Merrick-Working-Model.blend` |
 | Floors in each zone | T5 6 to 8, T4 4 to 6, T3 2 to 3 | the transect slide of the user's "Merrick TOD, node to place" slides (spring 2026) |
 | What a new building starts with | 6 floors in T5, 4 in T4, 3 in T3 | the building drawings per zone in the same slides |
 | The block that is striped in the plan | T5's numbers | the plan stripes it in T5 and commercial, and only T5 has a height. It can be changed in the table |
 | New decks | 2 levels | "two-story decks" in the same slides |
-| Lots, zones and the line around the transect | 624 lots | the user's regulating plan, `RegulatingPlans.svg` (2026-12-19) |
+| Lots, zones and the line around the transect | 628 lots | the user's regulating plan, `RegulatingPlans.svg` (2026-12-19). It was 624 until 2026-12-20. Where a lot of the plan runs across a street or a driveway of the design, its parts are lots of their own now |
+| Main park | 116,342 sq ft | the plan's Park lot, fitted to the sidewalks. Picked by the user on 2026-12-20 |
+| Ramp opening in a plain deck | 29 by 192 ft | the size of the opening in the Blender model's two-level deck (the user, 2026-12-20). Only where it fits. Smaller decks have none |
+| Setbacks | none | the plan and the rules have no number for them |
+| Latitude and longitude | Merrick station is at 40.663769, -73.550709 | [Wikipedia](https://en.wikipedia.org/wiki/Merrick_station), read on 2026-12-20, tied to the station marker in the Rhino model. One point sets the place, and the model's north is taken as true north |
+| The sun | by day, time and latitude | NOAA's published formulas |
 | Floors added on a one-floor building | 11.6 ft | the middle height of all upper floors in the Blender model. On taller buildings a new floor is as tall as the one it copies |
 | Ground floor of a new building | 14 ft | the middle height of all ground floors in the Blender model. The slides say 12 ft, and 45 ft for 4 floors. The model's heights are used so new buildings line up with the ones beside them |
 | Parking levels added | 11.4 ft | the middle height of all levels in the two four-level decks in the Blender model. On taller decks a new level is as tall as the one it copies |
@@ -93,11 +109,11 @@ Undo steps back one change at a time, over both views. Changes are kept in this 
 
 ## Choices made
 
-- **Simple boxes.** Corner detail belongs in a dynamic massing tool (the user, 2026-12-15). So cut corners are squared, window bays and jogs up to 6 ft are drawn straight, and a building under 6,000 sq ft has the same floor all the way up. Four corner lots had a top cut on the diagonal, which is now full floors. Heights and floor counts did not change. Bigger buildings keep their steps in height. Decks are drawn without their ramp openings. The ground covered goes from 835,000 to 844,000 sq ft.
-- **Lots** are read from the lines in the user's regulating plan (`data/regulating-plan.svg`). They are a drawing, not a survey. The plan has the same straight streets as the design but slightly different widths, so each block is fitted on its own to the ground between the design's streets and sidewalks. Lots reach the sidewalk and share their sides, with no gaps. A block that fits when it is stretched along the streets stays straight. One that doesn't is fitted corner to corner. Widths can be some feet off the plan's. Scraps too small to be a lot go to the one beside them. Four blocks on the edge of the plan have no ground in the model.
+- **Simple boxes in the Blender design.** Corner detail belongs in a dynamic massing tool (the user, 2026-12-15). So cut corners are squared, window bays and jogs up to 6 ft are drawn straight, and a building under 6,000 sq ft has the same floor all the way up. Heights and floor counts did not change. Bigger buildings keep their steps in height.
+- **Lots** are read from the lines in the user's regulating plan (`data/regulating-plan.svg`). They are a drawing, not a survey. The plan has the same straight streets as the design but slightly different widths, so each block is fitted on its own to the back of the design's sidewalks. Side and rear lines stay where the plan has them and move with the fit of their block. Jogs shorter than 16 ft are slips in the drawing and are drawn straight. All 91 are listed in [docs/straightened-lines.md](docs/straightened-lines.md). Leftovers under 350 sq ft go to the lot beside them when it has the same zone. Four blocks on the edge of the plan have no ground in the model, and nine house lots along that edge have no street in front of them.
 - **The two parks along Sunrise** can be replaced with houses or parking (the user, 2026-12-16). They are the park east of the station and the festival area west of Merrick Ave, which the plan marks as public.
 - **Standing on a lot** means covering at least a fifth of it, or having at least a fifth of the building there.
-- **An open lot**, for Fill open lots, has at least three quarters of its ground free.
+- **A look, not a measurement:** curb heights, the posts and slabs of decks, facade patterns, leaves, clouds, haze, the far trees and the strength of the light.
 - **No part under 400 sq ft** comes out of a cut or a push.
 - **A house stands on a lot** when at least a quarter of it does, so it goes when that lot is built on. Boxes fill the lot, with no yards. That was decided on 2026-12-15.
 - **Zones** come from the regulating plan, because the user asked for its rules (2026-12-15). A building's zone is the one under most of it. For 35 buildings, such as the Boulevard and Library Row lots, the Blender model says something else. A building put where the plan wants a parking deck follows the zone in the model.
@@ -108,10 +124,8 @@ Undo steps back one change at a time, over both views. Changes are kept in this 
 - **Houses have gable roofs** with the ridge along the longer side (the user, 2026-12-16). The model draws them as pyramids. The ridge height is the one in the model.
 - **Side by side** means lots at most 15 ft apart that face each other for at least 10 ft.
 - **Surface parking** is the seven paved lots with painted stalls next to downtown buildings. House driveways and the library's parking are left out.
+- **No hub massing.** The view with hub massing on today's lots was taken out on 2026-12-20 (the user), so there is one board.
 - **No rings.** Buildings go on their lots and heights are worked out there, not by distance from the station (decided by the user on 2026-12-15). Walking times are shown as plain facts.
-- **Lots.** The model has no lot lines and Nassau County is not in the state's public parcel data. Each downtown building's outline is its lot. Small buildings side by side join until they reach the smallest lot area. The ones that can't stay as they are.
-- **Downtown.** Flat-roofed buildings on and near Merrick Ave, north of the tracks. The school stays.
-- **Points** go to the lots closest to the station on foot.
 - **Design heights** are measured from each building's ground floor to its roof, without the parapet.
 - **Design streets.** The Blender model has the main roads, drawn straight, with their paint. It has no streets between the houses. Those come from the Rhino model (26 ft wide, 41 ft with sidewalks), turned to fit and joined to the design's roads. They run through the gaps between the design's own houses. 143 yard trees that would stand in them are left out, and 7 of 790 houses touch one.
 - **Design walking times** follow the real streets to each building's center, since the straight streets are a drawing choice.
@@ -124,7 +138,10 @@ Undo steps back one change at a time, over both views. Changes are kept in this 
 - `tools/build_design.py` turns that into `src/data/design.json`: the map fit, floors and the ground. `npm run data` runs both data steps.
 - `tools/read_plan.py` reads the lots, zones and lines of the regulating plan into `data/merrick-lots.json`, and `tools/fit_lots.py` fits them to the design's streets. `npm run lots` does both. They need numpy as well as shapely 2.1.
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
-- `src/rules/` is copied from Hub Massing Lab at commit 345dc23, except `zones.js`, which holds the transect rules. `src/layout/lots.js` applies it to each lot.
-- `src/layout/board.js` holds the board: lots, masses and rules, and every change to them as one step. `src/layout/edits.js` has what can be done to one building, and `src/layout/shape.js` the cuts and boxes. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser. `src/scene/design.js` draws the design and the plan.
-- `src/scene/context.js` draws what stays, `src/scene/downtown.js` what changes, `src/ui/panel.js` the rules. `src/ui/blocks.js` is the bar with the tools, `src/ui/pointer.js` what each does on the model, `src/ui/info.js` the card, and `src/ui/handles.js` the handles.
-- `src/state.js` holds the starting rules for hub massing.
+- `tools/check_fit.py` measures how well lots and blocks fit the street edge, and `tools/opening_board.mjs` gives it the board as the app opens it.
+- `src/rules/zones.js` holds the zones and the transect rules.
+- `src/layout/` is the board without any drawing: `board.js` has every change as one step, `edits.js` what can be done to one block, `shape.js` cuts, boxes and snapping, and `fit.js` what is on the lots and how to get there. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser.
+- `src/scene/` draws it: `design.js` the board, `context.js` and `downtown.js` today, `cameras.js` the view from above.
+- `src/look/` is the Render look: `palette.js` the colors, `skins.js` the materials, `sky.js` and `sun.js` the light, `trees.js`, and `render.js` the pictures laid over each other. It runs on three.js 0.128, which already has what it needs.
+- `src/view/` has the street camera (`street.js`), Export view (`export.js`), places on the real map (`place.js`) and the zip file (`zip.js`).
+- `src/ui/panel.js` is the panel with its tabs, `blocks.js` the bar with the tools, `pointer.js` what each does on the board, `info.js` the card, and `handles.js` the handles.

@@ -1,6 +1,8 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { ringArea } from '../layout/clip.js';
+import { leafyTrees } from '../look/trees.js';
+import { facing } from './facing.js';
 import { C } from './materials.js';
 
 /** Triangles being collected for one mesh. own: which lot each triangle belongs to, for tapping. */
@@ -16,24 +18,24 @@ function vertex(A, x, y, z, n, u, v) {
   return A.p.length / 3 - 1;
 }
 
-/** A flat polygon facing up. poly: outer ring then holes, in scene x and z. */
-export function pushFlat(A, poly, y, id) {
+/** A flat polygon facing up, or down when side is -1. poly: outer ring then holes, in scene x and z. */
+export function pushFlat(A, poly, y, id, side = 1) {
   const v2 = poly.map((r) => r.map((p) => new THREE.Vector2(p[0], p[1]))),
     all = poly.flat(),
-    b = all.map((p) => vertex(A, p[0], y, p[1], [0, 1, 0], 0.5, 0.5));
+    b = all.map((p) => vertex(A, p[0], y, p[1], [0, side, 0], 0.5, 0.5));
   for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v2[0], v2.slice(1))) {
     const [p, q, r] = [all[i], all[j], all[k]],
       up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]);
-    A.ix.push(b[i], ...(up > 0 ? [b[j], b[k]] : [b[k], b[j]]));
+    A.ix.push(b[i], ...(up * side > 0 ? [b[j], b[k]] : [b[k], b[j]]));
     A.own.push(id);
   }
 }
 
 /**
  * A polygon raised from y0 to y1. fh is the floor height for the floor lines. E collects its edges.
- * roof: false leaves the top open, for a floor with another floor on it.
+ * roof: false leaves the top open, for a floor with another floor on it. under: it can be seen from below.
  */
-export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true } = {}) {
+export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true, under = false } = {}) {
   const t = fh ? (y1 - y0) / fh : 0.5;
   poly.forEach((ring, h) => {
     // outer ring one way round, holes the other, so every wall faces out
@@ -58,12 +60,14 @@ export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true } = {})
     });
   });
   if (roof) pushFlat(A, poly, y1, id);
+  if (under) pushFlat(A, poly, y0, id, -1);
 }
 
 /** A flat face anywhere in space, as drawn in the model: [x, y, z] corners, z up. */
 export function pushFace(A, pts, up, id = -1) {
   const q = pts.map(([x, y, z]) => new THREE.Vector3(x, z, -y)),
-    n = new THREE.Vector3().crossVectors(q[1].clone().sub(q[0]), q[2].clone().sub(q[0])).normalize();
+    [nx, ny, nz] = facing(pts),
+    n = new THREE.Vector3(nx, nz, -ny);
   const flip = up && n.y < 0;
   if (flip) n.negate();
   const b = q.map((v) => vertex(A, v.x, v.y, v.z, [n.x, n.y, n.z], 0.5, 0.5));
@@ -124,6 +128,7 @@ export function fatLines(arr, color, px) {
 
 /** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
 export function treeGroup(list) {
+  if (app.look) return leafyTrees(list);
   const n = list.length,
     lambert = (color) => new THREE.MeshLambertMaterial({ color }),
     crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), lambert(C.crown), n),
@@ -136,7 +141,8 @@ export function treeGroup(list) {
     o.updateMatrix();
     crowns.setMatrixAt(i, o.matrix);
     o.position.set(x, z + t * 0.26, -y);
-    o.scale.set(r * 0.1, t * 0.52, r * 0.1);
+    const w = app.drawing === 'slim' ? t * 0.017 : r * 0.1; // as thin as in the Render look
+    o.scale.set(w, t * 0.52, w);
     o.updateMatrix();
     trunks.setMatrixAt(i, o.matrix);
   });
@@ -149,7 +155,7 @@ export function treeGroup(list) {
 export function clearGroup(g) {
   g.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
+    if (o.material && !o.material.userData.keep) o.material.dispose();
   });
   while (g.children.length) g.remove(g.children[0]);
 }

@@ -1,0 +1,49 @@
+/* Pure: where the sun is over Merrick, from the day and the time on the clock. The formulas are the ones NOAA publishes. */
+import { STATION } from '../view/place.js';
+
+const RAD = Math.PI / 180;
+
+/** The days to choose from: the longest, one with equal day and night, and the shortest. utc: hours from the clock to UTC. */
+export const DAYS = {
+  jun: { name: 'June 21', day: 172, utc: 4 },
+  sep: { name: 'September 22', day: 265, utc: 4 },
+  dec: { name: 'December 21', day: 355, utc: 5 },
+};
+
+/** The sun's height over the horizon and the direction it stands in, clockwise from north, both in degrees. hour: on the clock, 0 to 24. */
+export function sunAt(key, hour) {
+  const { day, utc } = DAYS[key],
+    g = ((2 * Math.PI) / 365) * (day - 1 + (hour + utc - 12) / 24),
+    late = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g)),
+    d = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g),
+    solar = hour * 60 + late + 4 * STATION.lon + 60 * utc, // minutes on a sundial
+    h = (solar / 4 - 180) * RAD,
+    lat = STATION.lat * RAD,
+    up = Math.asin(Math.sin(lat) * Math.sin(d) + Math.cos(lat) * Math.cos(d) * Math.cos(h)),
+    from = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(lat) - Math.tan(d) * Math.cos(lat)) / RAD + 180;
+  return { up: up / RAD, from: (from + 360) % 360 };
+}
+
+/** When the sun's middle crosses the horizon, in hours on the clock. */
+export function daylight(key) {
+  const cross = (lo, hi) => {
+    const rising = sunAt(key, hi).up > sunAt(key, lo).up;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (sunAt(key, mid).up > 0 === rising) hi = mid;
+      else lo = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  return { rise: cross(3, 12), set: cross(13, 22.5) };
+}
+
+/** The way to the sun in the scene, where x is east, y is up and z is south. */
+export const towardSun = ({ from, up }) => [Math.sin(from * RAD) * Math.cos(up * RAD), Math.sin(up * RAD), -Math.cos(from * RAD) * Math.cos(up * RAD)];
+
+/** "3:15 pm" */
+export function clock(hour) {
+  const m = Math.round(hour * 60),
+    h = Math.floor(m / 60) % 24;
+  return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}

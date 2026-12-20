@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { overlap } from '../../src/layout/clip.js';
-import { isBox } from '../../src/layout/shape.js';
-import { neighbors, openLots, underLine } from '../../src/layout/board.js';
-import { area, board, data, drawn, drop, EMPTY, ground, id, lot, lotAt, lots, on, run, solid, state } from './helpers.js';
+import { boxIn, isBox } from '../../src/layout/shape.js';
+import { neighbors, openLots, spot, underLine } from '../../src/layout/board.js';
+import { area, board, data, drawn, drop, EMPTY, ground, id, land, lot, lotAt, lots, NEW, on, only, opened, run, solid, state } from './helpers.js';
 
 const cut = (line, ...ids) => ({ do: 'cut', ids, line });
 const merge = (...ids) => ({ do: 'merge', ids });
@@ -14,7 +14,7 @@ const PINK = lotAt(PLAIN.P, [-232, 1134]), // the parking deck lot west of Merri
   BOXES = [67, 71, 75, 77].map((i) => lot(PLAIN.P[i].on[0])), // the block with four small buildings
   SLANT = 90; // the white building on the slanted street
 
-describe('the board as it is drawn', () => {
+describe('the Blender design', () => {
   it('has every building, and a lot under each of them that stays there', () => {
     expect(on(PLAIN.P)).toHaveLength(drawn.length);
     expect(lots(PLAIN.P)).toHaveLength(data.lots.length);
@@ -47,11 +47,11 @@ describe('dropping a building or parking on a lot', () => {
     const { P, made } = run(EMPTY, drop('building', T5)),
       b = P[made[0]];
     expect(made).toEqual([P.length - 1]);
-    expect(b).toMatchObject({ name: 'New building', deck: false, floors: 6, zone: 'T5', changed: true });
+    expect(b).toMatchObject({ name: 'Building', deck: false, floors: 6, zone: 'T5', changed: true });
     expect(area(ground(b))).toBeCloseTo(area(P[T5].foot), -1);
     expect(P[T5].free).toEqual([]);
     const p = run(EMPTY, drop('deck', T5));
-    expect(p.P[p.made[0]]).toMatchObject({ name: 'New parking', deck: true, floors: 2 });
+    expect(p.P[p.made[0]]).toMatchObject({ name: 'Parking', deck: true, floors: 2 });
   });
 
   it('puts a straight box on an odd lot when asked', () => {
@@ -64,9 +64,9 @@ describe('dropping a building or parking on a lot', () => {
       expect(overlap(ground(b), c.foot)).toBeGreaterThan(0.98 * area(ground(b)));
       // and back to the whole lot, and to the box again
       const whole = run(EMPTY, { ...drop('building', c.id), fit: 'box' }, { do: 'shape', id: b.id, fit: 'lot' }).P[b.id];
-      expect(area(ground(whole))).toBeCloseTo(area(c.foot), -2);
+      expect(area(ground(whole)) / area(c.foot)).toBeCloseTo(1, 2);
       expect(whole.floors).toBe(b.floors);
-      expect(area(ground(run(EMPTY, drop('building', c.id), { do: 'shape', id: b.id, fit: 'box' }).P[b.id]))).toBeCloseTo(area(ground(b)), -1);
+      expect(area(ground(run(EMPTY, drop('building', c.id), { do: 'shape', id: b.id, fit: 'box' }).P[b.id])) / area(ground(b))).toBeCloseTo(1, 2);
     }
   });
 
@@ -225,10 +225,12 @@ describe('merging', () => {
     expect(solid(b)).toBe(true);
   });
 
-  it('gives the first one\'s type and floors', () => {
+  it('gives the first one\'s floors, and never joins a building with parking', () => {
     const i = id('Library Row, lot 3'),
       j = neighbors(state(), i).find((k) => !PLAIN.P[k].cell),
-      r = run({ do: 'put', id: i, as: 'deck' }, merge(i, j));
+      deck = { do: 'put', id: i, as: 'deck' };
+    expect(run(deck, merge(i, j)).P).toEqual(run(deck).P);
+    const r = run(deck, { do: 'put', id: j, as: 'deck' }, merge(i, j));
     expect(r.P[i]).toMatchObject({ deck: true, floors: 2 });
     expect(r.P[j].into).toBe(i);
   });
@@ -248,22 +250,26 @@ describe('merging', () => {
     expect(r.P[n].into).toBe(a.id);
     expect(r.P[a.id].foot).toHaveLength(1);
     expect(area(r.P[a.id].foot)).toBeGreaterThan(area(a.foot) + area(PLAIN.P[n].foot) - 50);
-    expect(run(merge(a.id, n), { do: 'plan' }).P).toEqual(PLAIN.P);
+    const back = opened(merge(a.id, n), { do: 'plan' }).P;
+    expect(lots(back).map((c) => [c.id, c.foot])).toEqual(lots(opened().P).map((c) => [c.id, c.foot]));
+    expect(on(back).map((b) => area(ground(b))).sort()).toEqual(on(opened().P).map((b) => area(ground(b))).sort());
   });
 
-  it('moves one beside the other first when asked, and never joins two that are apart', () => {
+  it('takes in one that is let go over it, and never joins two that are apart', () => {
     const [i, j] = [GROCERY, id('Library Row, lot 3')];
     expect(run(merge(i, j)).P).toEqual(PLAIN.P);
-    const mid = (b) => [0, 1].map((k) => { const v = ground(b)[0][0].map((p) => p[k]); return (Math.min(...v) + Math.max(...v)) / 2; }),
-      by = mid(PLAIN.P[i]).map((v, k) => v - mid(PLAIN.P[j])[k]),
+    const mid = (r) => [0, 1].map((k) => { const v = r.map((p) => p[k]); return (Math.min(...v) + Math.max(...v)) / 2; }),
+      by = mid(boxIn(ground(PLAIN.P[i]))[0]).map((v, k) => v - mid(ground(PLAIN.P[j])[0][0])[k]),
       r = run({ ...merge(i, j), by });
+    expect(spot(state(), j, by)).toEqual({ by, onto: i });
     expect(r.P[j].into).toBe(i);
+    expect(overlap(ground(r.P[i]), on(r.P).filter((b) => b.id !== i).flatMap(ground))).toBeLessThan(60);
   });
 });
 
 describe('the plan\'s rules', () => {
   const T5 = lots(PLAIN.P).filter((c) => c.zone === 'T5' && area(c.foot) > 4000).map((c) => c.id),
-    n = data.lots.length + drawn.length; // the first new one
+    n = NEW;
 
   it('keep floors within the zone, until that is switched off', () => {
     const at = (f, ...more) => run(EMPTY, ...more, drop('building', T5[0]), { do: 'floors', id: n, n: f }).P[n].floors;
@@ -295,15 +301,14 @@ describe('the plan\'s rules', () => {
     expect(run(...ops, { do: 'zone', ids: [T5[0]], to: 'moon' }).P[n].zone).toBe('T3');
   });
 
-  it('fit the drawn buildings when asked', () => {
-    const r = run({ do: 'matchAll' });
-    for (const b of on(r.P)) if (b.rule) expect([b.floors >= b.rule.least, b.floors <= b.rule.most], b.name).toEqual([true, true]);
-    expect(on(r.P).every(solid)).toBe(true);
-    const looser = run({ do: 'rule', zone: 'T5', set: { least: 1 } }, { do: 'matchAll' });
-    expect(on(looser.P).filter((b) => b.changed).length).toBeLessThan(on(r.P).filter((b) => b.changed).length);
+  it('fit a drawn building when asked', () => {
+    for (const { id: i } of drawn) {
+      const b = run({ do: 'match', id: i }).P[i];
+      if (b.rule) expect([b.floors >= b.rule.least, b.floors <= b.rule.most, solid(b)], b.name).toEqual([true, true, true]);
+    }
   });
 
-  it('fill the open lots, and leave the commercial ones, the parks and the existing buildings', () => {
+  it('fill the lots, and leave the commercial ones, the parks and the existing buildings', () => {
     const r = run(EMPTY, { do: 'fill' }),
       made = on(r.P);
     expect(made.length).toBeGreaterThan(80);
@@ -317,13 +322,18 @@ describe('the plan\'s rules', () => {
 
 describe('moving, stretching and erasing', () => {
   const T5 = lots(PLAIN.P).find((c) => c.zone === 'T5' && area(c.foot) > 6000).id,
-    n = data.lots.length + drawn.length;
+    n = NEW;
 
   it('moves one and nothing else, and puts it back', () => {
-    const r = run({ do: 'move', id: GROCERY, by: [100, -40] });
-    expect(ground(r.P[GROCERY])[0][0][0]).toEqual(ground(PLAIN.P[GROCERY])[0][0][0].map((v, k) => expect.closeTo(v + [100, -40][k], 5)));
-    on(PLAIN.P).forEach((b) => b.id !== GROCERY && expect(r.P[b.id]).toEqual(b));
-    expect(run({ do: 'move', id: GROCERY, by: [100, 0] }, { do: 'back', id: GROCERY }).P).toEqual(PLAIN.P);
+    const i = id('Library Row, lot 3'),
+      alone = only(i, GROCERY),
+      to = { do: 'move', id: GROCERY, by: [-60, -20] },
+      was = run(...alone).P,
+      r = run(...alone, to);
+    expect(r.P[GROCERY].at).toEqual([-60, -20]);
+    expect(ground(r.P[GROCERY])[0][0][0]).toEqual(ground(PLAIN.P[GROCERY])[0][0][0].map((v, k) => expect.closeTo(v + [-60, -20][k], 5)));
+    expect(r.P[i]).toEqual(was[i]);
+    expect(run(...alone, to, { do: 'back', id: GROCERY }).P).toEqual(was);
   });
 
   it('stands on the deck it is moved onto, and goes up with it', () => {
@@ -334,6 +344,8 @@ describe('moving, stretching and erasing', () => {
     expect(run(go).P[i]).toMatchObject({ under: DECK, up: PLAIN.P[DECK].H });
     expect(run(go, { do: 'more', id: DECK }).P[i].up).toBeGreaterThan(PLAIN.P[DECK].H);
     expect(run(go, { do: 'erase', id: DECK }).P[i].up).toBe(undefined);
+    // the deck stays one for as long as something stands on it
+    for (const o of [{ do: 'put', id: DECK, as: 'building' }, { do: 'floors', id: DECK, n: 0 }]) expect(run(go, o).P).toEqual(run(go).P);
     expect(run(go, { do: 'split', id: i, n: 2 }).P.at(-1).up).toBe(PLAIN.P[DECK].H);
   });
 
@@ -362,14 +374,14 @@ describe('moving, stretching and erasing', () => {
     for (const side of ['east', 'west', 'north', 'south']) {
       const r = run({ do: 'pull', id: GROCERY, side, by: 500 });
       expect(overlap(ground(r.P[GROCERY]), on(r.P).filter((b) => b.id !== GROCERY).flatMap(ground))).toBeLessThan(80);
-      expect(overlap(ground(r.P[GROCERY]), board.room)).toBeGreaterThan(0.98 * area(ground(r.P[GROCERY])));
+      expect(overlap(ground(r.P[GROCERY]), land(r.P))).toBeGreaterThan(0.98 * area(ground(r.P[GROCERY])));
     }
   });
 
   it('clears the board and brings the design back', () => {
     expect(on(run(EMPTY).P)).toEqual([]);
-    expect(run(EMPTY, drop('deck', T5), { do: 'reset' }).P.slice(0, n)).toEqual(PLAIN.P);
-    expect(on(run(EMPTY, drop('deck', T5), { do: 'reset' }).P)).toHaveLength(drawn.length);
+    expect(run(EMPTY, drop('deck', T5), { do: 'blender' }).P.slice(0, n)).toEqual(PLAIN.P);
+    expect(on(run(EMPTY, drop('deck', T5), { do: 'blender' }).P)).toHaveLength(drawn.length);
   });
 
   it('leaves the state it started from as it was', () => {

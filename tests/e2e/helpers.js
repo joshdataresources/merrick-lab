@@ -1,0 +1,93 @@
+import { expect, test as base } from '@playwright/test';
+
+/** Opens the app before each test, and fails a test that leaves an error in the console. */
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    const errors = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('pageerror', (e) => errors.push(e.message));
+    // fonts come from the web. Tests run without them.
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ contentType: 'text/css', body: '' }));
+    await page.goto('/merrick-lab.html');
+    await ready(page);
+    await use(page);
+    expect(errors, 'console or page errors').toEqual([]);
+  },
+});
+export { expect };
+
+export const ready = (page) => page.waitForFunction(() => window.__merrick && window.__merrick.info().triangles > 0);
+export const reload = async (page) => {
+  await page.reload();
+  await ready(page);
+};
+
+/** Places on the board, in the design's axes, in ft. */
+export const HOUSE = [-690, 700], // a T3 lot
+  SLANTED = [-506, 1050], // a T3 lot on the slanted street
+  PINK = [-232, 1134], // the parking lot west of Merrick Ave, with a building that stays
+  SINGLE = [-1150, 600], // a T2 lot
+  BIG = [400, 600], // the lot that is T5 and commercial
+  DECK = [-250, 160], // the deck lot with room for a ramp
+  PARK = [415, -90]; // the main park
+
+/** The lot at a place, or with a name, as it is now. */
+export const lotAt = (page, what) =>
+  page.evaluate((w) => {
+    const { P } = window.__merrick,
+      here = P.filter((b) => b.cell && b.into === undefined);
+    if (typeof w === 'string') return here.find((b) => b.name === w).id;
+    const inside = ([r]) => r.reduce((odd, [x0, y0], i) => {
+      const [x1, y1] = r[(i + r.length - 1) % r.length];
+      return y0 > w[1] !== y1 > w[1] && w[0] < ((x1 - x0) * (w[1] - y0)) / (y1 - y0) + x0 ? !odd : odd;
+    }, false);
+    return here.find((b) => b.foot.some(inside)).id;
+  }, what);
+/** The block on the lot at a place, or nothing. */
+export const blockAt = async (page, what) => {
+  const id = await lotAt(page, what);
+  return page.evaluate((i) => window.__merrick.P.find((b) => !b.cell && b.into === undefined && !b.up && b.cells.includes(i))?.id ?? null, id);
+};
+export const roof = (page, id) => page.evaluate((i) => window.__merrick.roof(i), id);
+export const block = (page, id) => page.evaluate((i) => { const { name, floors, deck, lot, H, zone, up, at, into, cells, on } = window.__merrick.P[i]; return { name, floors, deck, lot, H, zone, up, at, into, cells, on }; }, id);
+export const tapId = async (page, id) => {
+  const p = await roof(page, id);
+  await page.mouse.click(p.x, p.y);
+  return p;
+};
+/** Taps the block on a lot, or the lot when it is open. */
+export const tap = async (page, what) => {
+  const id = (await blockAt(page, what)) ?? (await lotAt(page, what));
+  await tapId(page, id);
+  await expect.poll(() => page.evaluate(() => window.__merrick.sel)).toBe(id);
+  return id;
+};
+/** A point of the board on the screen, h ft up. */
+export const spot = (page, x, y, h = 0) => page.evaluate(([x, y, h]) => window.__merrick.at([x, y], h), [x, y, h]);
+export const tool = (page, name) => page.locator('#blocks').getByRole('button', { name, exact: true });
+export const tab = (page, name) => page.getByRole('tab', { name, exact: true }).click();
+export const button = (page, name) => page.getByRole('button', { name, exact: true });
+export const masses = (page) => page.evaluate(() => window.__merrick.P.filter((b) => b.into === undefined && !b.cell).length);
+/** Where every block stands, as text. */
+export const places = (page) => page.evaluate(() => window.__merrick.P.filter((b) => !b.cell).map((b) => JSON.stringify([b.layers.map((l) => l.polys), b.foot, b.up, b.into ?? null])));
+/** The type on the card, and its number of floors or levels. */
+export const is = async (page, type, n) => {
+  await expect(page.locator('#info').getByRole('button', { name: type, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#count')).toHaveValue(`${n}`);
+};
+export const turnInto = (page, type) => page.locator('#info').getByRole('button', { name: type, exact: true }).click();
+/** Presses at one point and drags to another. Leaves the button down. */
+export const drag = async (page, from, to, steps = 6) => {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps });
+};
+/** Sq ft of ground under the block, from the model. */
+export const covers = (page, id) =>
+  page.evaluate((i) => {
+    const b = window.__merrick.P[i],
+      area = (r) => Math.abs(r.reduce((a, [x, y], k) => { const [u, v] = r[(k + 1) % r.length]; return a + x * v - u * y; }, 0)) / 2;
+    return (b.lot || b.cell ? b.foot : b.layers[0].polys).reduce((a, p) => a + area(p[0]) - p.slice(1).reduce((s, h) => s + area(h), 0), 0);
+  }, id);
+/** Sq ft of a block that is over a street, a sidewalk or the main park. */
+export const overEdge = (page, id) => page.evaluate((i) => window.__merrick.off(i), id);

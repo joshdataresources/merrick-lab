@@ -138,9 +138,11 @@ describe('a cut where something is tapped', () => {
 describe('a box that is moved', () => {
   const near = [rect(0, 0, 100, 100), rect(200, 0, 300, 100)];
   it('lines up with an edge that is close, each way on its own', () => {
-    expect(snapMove([rect(104, 3, 150, 60)], near, [0, 0])).toEqual([-4, -3]);
-    expect(snapMove([rect(130, 30, 170, 60)], near, [0, 0])).toEqual([0, 0]);
-    expect(snapMove([rect(104, 30, 150, 60)], near, [45, 0])).toEqual([50, 0]);
+    expect(snapMove([rect(104, 3, 150, 60)], [near], [0, 0])).toEqual([-4, -3]);
+    expect(snapMove([rect(130, 30, 170, 60)], [near], [0, 0])).toEqual([0, 0]);
+    expect(snapMove([rect(104, 30, 150, 60)], [near], [45, 0])).toEqual([50, 0]);
+    // the street edge comes first, also when something else is closer
+    expect(snapMove([rect(104, 30, 150, 60)], [[rect(0, 0, 97, 100)], near], [0, 0])).toEqual([-7, 0]);
   });
 });
 

@@ -21,20 +21,23 @@ describe('changes kept between visits', () => {
     expect(load({ ...data, lots: [{ z: 'T4', p: [0, 0, 9, 0, 9, 9] }] })).toEqual([]);
   });
 
-  it('leave a layout from the earlier version alone, and say that it is there', () => {
-    expect(earlier()).toBe(false);
-    localStorage.setItem('merrick-lab-changes', JSON.stringify({ mark: 1, changes: [{ do: 'more', id: 1 }] }));
-    expect([earlier(), load(data)]).toEqual([true, []]);
+  it('leave a layout from an earlier version alone, and say where it opens', () => {
+    expect(earlier()).toBe(undefined);
+    const old = JSON.stringify({ mark: 1, changes: [{ do: 'more', id: 1 }] });
+    localStorage.setItem('merrick-lab-changes', old);
+    expect([earlier(), load(data)]).toEqual(['before/', []]);
+    // the latest one comes first
+    localStorage.setItem('merrick-lab-board', old);
     save(data, [{ do: 'more', id: 0 }]);
     forget();
-    expect(earlier()).toBe(true);
+    expect([earlier(), localStorage.getItem('merrick-lab-board')]).toEqual(['two-views/', old]);
   });
 
   it('are empty when the browser blocks storage or holds something broken', () => {
-    localStorage.setItem('merrick-lab-board', '{nope');
+    localStorage.setItem('merrick-lab-one-board', '{nope');
     expect(load(data)).toEqual([]);
     vi.stubGlobal('localStorage', undefined);
-    expect([load(data), earlier()]).toEqual([[], false]);
+    expect([load(data), earlier()]).toEqual([[], undefined]);
     expect(() => save(data, [])).not.toThrow();
   });
 });

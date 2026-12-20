@@ -1,8 +1,9 @@
 import THREE from '../three-global.js';
-import { app, onDesign } from '../app.js';
+import { app, onBoard } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { bounds } from '../layout/shape.js';
 import { onMap } from './design.js';
+import * as look from '../look/render.js';
 import { tickBackground } from './background.js';
 import { renderer, scene } from './renderer.js';
 
@@ -31,12 +32,16 @@ export function initNames() {
 }
 
 export function frame() {
-  app.ctl.update();
+  // the export has the canvas to itself
+  if (app.exporting) return;
+  if (!app.street) app.ctl.update();
   tickBackground();
-  renderer.render(scene, app.cam);
+  if (app.look) look.draw();
+  else renderer.render(scene, app.cam);
   for (const n of app.names) {
-    v.copy(onDesign() ? n.q : n.p).project(app.cam);
-    n.el.hidden = v.z > 1 || v.z < -1 || (n.plan ? app.S.view !== 'plan' : !n.pin && !app.S.names);
+    v.copy(onBoard() ? n.q : n.p).project(app.cam);
+    // the names of lots go with the colors of the zones
+    n.el.hidden = v.z > 1 || v.z < -1 || (n.plan && !(onBoard() && app.S.colors)) || (!n.pin && !app.S.names);
     n.el.style.left = ((v.x + 1) / 2) * app.VW + 'px';
     n.el.style.top = ((1 - v.y) / 2) * app.VH + 'px';
   }

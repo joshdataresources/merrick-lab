@@ -17,7 +17,7 @@ export function init() {
   // the model holds still, so shadows are drawn again only when it changes
   renderer.shadowMap.autoUpdate = false;
   stage.appendChild(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9488, 0.56));
+  const soft = new THREE.HemisphereLight(0xffffff, 0x9a9488, 0.56);
   const R = Math.hypot(app.half, app.half) * 1.02;
   sun.position.set(-R * 0.62, R * 1.15, R * 0.42);
   sun.castShadow = true;
@@ -26,5 +26,6 @@ export function init() {
   sun.shadow.normalBias = 1.2;
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: R * 4 });
   sun.shadow.camera.updateProjectionMatrix();
-  scene.add(sun, sun.target);
+  scene.add(soft, sun, sun.target);
+  app.plainScene = [soft, sun]; // what the Render look has its own of
 }

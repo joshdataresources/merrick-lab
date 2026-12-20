@@ -8,8 +8,9 @@ const shapes = (list) => list.map((p) => p.map(pairs));
  * The proposed buildings, parking decks and surface parking (lot), in feet and in the design's own axes. foot is the
  * ground that parking covers. on lists the lots it stands on.
  */
-export const readDesign = (data) =>
-  data.buildings.map((b, id) => ({
+export function readDesign(data) {
+  const homes = data.buildings.findIndex((b) => b.deck && /with homes/.test(b.n));
+  return data.buildings.map((b, id) => ({
     id,
     name: b.n,
     min: b.min,
@@ -21,10 +22,13 @@ export const readDesign = (data) =>
     stalls: b.stalls,
     on: b.on,
     foot: b.foot && shapes(b.foot),
+    along: /^Homes along the deck/.test(b.n) ? homes : undefined, // they go along when that deck is moved
+    ramp: b.ramp, // the opening for the cars: [x0, y0, x1, y1, 1 when the top level has it too]
     zone: b.z, // in the regulating plan
     transect: b.t, // in the Blender model
     layers: b.s.map(([y0, y1, polys, roof]) => ({ y0: y0 / 10, y1: y1 / 10, polys: shapes(polys), roof: !!roof })),
   }));
+}
 
 /** The lots in the regulating plan, fitted to the design's streets. They are numbered after the buildings. */
 export const readGrid = (data) =>
@@ -39,6 +43,7 @@ export const readGrid = (data) =>
     deck: false,
     lot: false,
     park: !!l.park || undefined, // one of the parks along Sunrise, which can be built on
+    main: !!l.main || undefined, // the main park, which is protected until it is cleared
     houses: l.h || [],
     stays: l.s || [],
     on: [k],
@@ -47,11 +52,11 @@ export const readGrid = (data) =>
     layers: [],
   }));
 
-/** The buildings that stay: the ground they cover, and whether it is the park. */
-export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park }));
+/** The buildings that stay, and the two drawn parks: the ground they cover. */
+export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park, main: !!s.main }));
 
-/** Everything that the changes are made to. room is where something can be stretched to: every lot and the alleys between them. */
+/** Everything that the changes are made to. blocks: the back of the sidewalk around each block, which no lot and no building crosses. */
 export function readBoard(data) {
   const plan = readDesign(data);
-  return { plan, lots: readGrid(data), room: shapes(data.room), stays: readStays(data), usual: usualFloors(plan) };
+  return { plan, lots: readGrid(data), blocks: shapes(data.blocks), stays: readStays(data), usual: usualFloors(plan) };
 }

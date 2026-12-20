@@ -1,10 +1,10 @@
-// The changes made to the board and the plan, one after another, and the board after each of them.
+// The changes made to the board, one after another, and the board after each of them.
 import { app } from './app.js';
-import { show, start, step } from './layout/board.js';
+import { opening, show, standing, step } from './layout/board.js';
 import { forget, load, save } from './saved.js';
 
 let after = () => {},
-  states = []; // the board before any change, and after each one
+  states = []; // the board as it opens, and after each change
 export const onChange = (fn) => (after = fn);
 
 const last = () => states[states.length - 1];
@@ -13,6 +13,8 @@ export function tryOut(c) {
   const S = step(last(), c);
   return S === last() ? null : show(S);
 }
+/** True when a change would do something. */
+export const would = (c) => step(last(), c) !== last();
 
 function run() {
   const v = show(last());
@@ -20,13 +22,13 @@ function run() {
   app.P = v.P;
   app.rules = v.rules;
   app.hold = v.hold;
-  // on a cleared board everything is new, so nothing is marked as changed
-  app.cleared = v.cleared;
+  app.loaded = v.loaded; // the Blender design is on the board
+  app.parkGone = v.parkGone; // the main park was cleared
 }
 
 export function init() {
   app.changes = [];
-  states = [start(app.board)];
+  states = [opening(app.board)];
   // a change that no longer does anything is left out
   for (const c of load(app.design)) {
     const S = step(last(), c);
@@ -42,12 +44,13 @@ export function init() {
 function update() {
   run();
   app.joining = false;
-  // what became part of another one hands its selection over. What is off the board has none
-  if (app.sel != null && (app.S.view === 'design' || app.S.view === 'plan')) {
-    const b = app.P[app.sel];
-    if (!b) app.sel = null;
-    else if (b.into !== undefined) app.sel = b.into;
-  }
+  app.asking = null;
+  // what became part of another one hands its selection over. Where something went, its lot stays picked
+  const b = app.P[app.sel];
+  if (!b) app.sel = null;
+  else if (b.into !== undefined) app.sel = b.into ?? (app.lot != null && app.P[app.lot]?.into === undefined ? app.lot : null);
+  // a lot and the block on it are one thing, so a lot that just got a block shows that
+  if (app.sel != null && app.P[app.sel].cell) app.sel = standing(app.P, app.sel);
   if (app.changes.length) save(app.design, app.changes);
   else forget();
   after();
@@ -70,10 +73,3 @@ export function undo() {
   app.changes.pop();
   update();
 }
-
-/** How many buildings and parking are different from the drawing. Those joined to another one count with it. */
-export const changed = () => app.P.filter((b) => b.changed && !b.cell && b.into === undefined).length;
-/** True when the buildings are not as drawn, also when some were only taken away. */
-export const touched = () => changed() > 0 || app.plan.some((b) => app.P[b.id].into !== undefined);
-/** True when a zone, a lot line or a rule is not as in the plan. */
-export const replanned = () => app.state.rules !== undefined && step(app.state, { do: 'plan' }) !== app.state;

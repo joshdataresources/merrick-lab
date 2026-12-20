@@ -3,19 +3,25 @@
  * stand on them. A change is a small object like { do: 'cut', id, line }, and step() gives the next state of the board.
  * Changes that make no sense are skipped. In ft, in the design's own axes.
  *
- * Every lot and mass has one number: first the masses that are drawn, then the lots in the plan, then whatever is made,
- * in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
+ * It opens with a plain block on every lot that has a rule: the lot's own shape, at the zone's starting floors. fill is
+ * true for such a block for as long as nobody changes it, and it goes along with its lot. The masses of the Blender model
+ * are off the board until they are asked for.
+ *
+ * Every lot and mass has one number: first the masses in the Blender model, then the lots in the plan, then whatever is
+ * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
 import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea } from './clip.js';
-import { addFloor, combine, floorsFor, groundOf, landing, LEAST, match, parkingArea, pull, put, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
-import { between, bounds, boxIn, cutBy, turned } from './shape.js';
+import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
+import { fits, nudge } from './fit.js';
+import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
 
 const SLIVER = 25; // sq ft
 const HALF = 0.5; // share of a lot under a building that is too much for a new one to take its place
 const FREE = 0.75; // share of a lot that has to be free to count as an open lot
 const ON_LOT = 0.2; // share of a lot, or of a mass, that counts as standing on it. Same as tools/build_design.py
 const MOST_PARTS = 20;
+const ONTO = 0.25; // share of a mass that has to lie over another one for the two to become one
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const area = (polys) => sum(polys.map(polyArea));
@@ -36,29 +42,39 @@ const boxOf = once((poly) => bounds([poly]));
 const areaOf = once(area);
 const apart = (a, b) => a[0] >= b[2] || b[0] >= a[2] || a[1] >= b[3] || b[1] >= a[3];
 
-/** The board as it is drawn. */
+/** The board with the lots of the plan and nothing on them. */
 export function start(board) {
   const { plan, lots, usual } = board,
-    things = [
+    first = [
       ...plan.map((b) => ({ ...b, ids: [b.id], spaces: isParking(b) ? spacesIn(b, usual.perSpace) : undefined, perSpace: b.stalls ? parkingArea(b) / b.stalls : undefined })),
       ...lots.map((l) => ({ ...l, ids: [l.id] })),
     ];
   return {
     board,
-    things,
-    first: things, // what every later board is compared with
+    things: first.map((b) => (b.cell ? b : { ...b, into: null })),
+    first, // the lots as in the plan, and the masses as in the Blender model
+    main: lots.find((l) => l.main)?.id,
+    parkGone: false, // the main park is protected until it is cleared
     rules: planRules(),
     hold: true, // new floors stay within the zone's numbers
-    empty: false,
+    filled: false, // lots follow the rules: one that gets a zone with a rule gets its block too
+    empty: true,
+    loaded: false, // the Blender design is on the board
     lines: {}, // a new one for every change to the lot lines
     made: [], // what the last change made or changed
   };
 }
+/** The board as it opens. */
+export const opening = (board) => step(start(board), { do: 'fill' });
 
 // ---- What is where
 
 /** A mass where it was moved to. Its own shape is kept as drawn, so a later change still fits it. */
-const inPlace = once((b) => (b.at && (b.at[0] || b.at[1]) ? { ...b, foot: b.foot && shift(b.foot, b.at), layers: b.layers.map((l) => ({ ...l, polys: shift(l.polys, b.at) })) } : b));
+const inPlace = once((b) =>
+  b.at && (b.at[0] || b.at[1])
+    ? { ...b, foot: b.foot && shift(b.foot, b.at), ramp: b.ramp && b.ramp.map((v, i) => (i < 4 ? v + b.at[i % 2] : v)), layers: b.layers.map((l) => ({ ...l, polys: shift(l.polys, b.at) })) }
+    : b,
+);
 const massesIn = once((things) => {
   const list = things.filter(isMass).map(inPlace);
   return list.map((b) => {
@@ -106,8 +122,21 @@ function place(S, b) {
   };
 }
 
+/** The main park, for as long as it is not cleared. Nothing is put on it, and it is not cut, joined or given a zone. */
+const kept = (S, c) => !!c.main && !S.parkGone;
 /** A lot can be built on when its zone holds buildings or decks, or was given a height, and in the parks along Sunrise. */
-const buildable = (S, c) => !!(ZONES[c.zone].build || ruleIn(S.rules, c.zone) || c.park);
+const buildable = (S, c) => !kept(S, c) && !!(ZONES[c.zone].build || ruleIn(S.rules, c.zone) || c.park || c.main);
+
+const lands = new WeakMap();
+/** All ground that can be built on, up to the street edge: the lots that can be built on, joined where they meet. */
+function landOf(S) {
+  const list = cells(S).filter((c) => buildable(S, c)),
+    key = list.map((c) => c.id).join();
+  if (!lands.has(S.lines)) lands.set(S.lines, new Map());
+  const known = lands.get(S.lines);
+  if (!known.has(key)) known.set(key, list.length ? join(list.flatMap((c) => c.foot)) : []);
+  return known.get(key);
+}
 
 const left = new WeakMap();
 /** The ground of a lot that nothing stands on. */
@@ -120,6 +149,18 @@ function freeIn(c, list) {
   return free;
 }
 
+const drawn = new WeakMap();
+/** The lot lines around a lot, without what is under one building. */
+function linesSeen(c, list) {
+  const on = list.filter((g) => g.some((p) => c.foot.some((q) => !apart(boxOf(p), boxOf(q))))),
+    was = drawn.get(c.foot);
+  if (was && same(was.on, on)) return was.lines;
+  const lines = linesOf(c.foot, on);
+  drawn.set(c.foot, { on, lines });
+  return lines;
+}
+const groundsOf = once((things) => massesIn(things).filter((b) => !b.up).map(groundOf));
+
 /** Everything on the board, by number, with the zone and the lots under each mass and the free ground on each lot. */
 export function show(S) {
   const P = S.things.map((b) => b),
@@ -128,16 +169,15 @@ export function show(S) {
     const at = place(S, b);
     P[b.id] = { ...b, ...at, changed: S.things[b.id] !== S.first[b.id], min: b.at || !b.min ? nearest(S, b) : b.min, rule: ruleOn(S, { ...b, ...at }) };
   }
+  const over = groundsOf(S.things);
   for (const c of cells(S)) {
     const build = buildable(S, c);
-    P[c.id] = { ...c, build, free: build ? freeIn(c, list) : [], rule: ruleIn(S.rules, c.zone) };
+    P[c.id] = { ...c, build, kept: kept(S, c) || undefined, free: build ? freeIn(c, list) : [], lines: linesSeen(c, over), rule: ruleIn(S.rules, c.zone) };
   }
-  return { P, rules: S.rules, hold: S.hold, cleared: S.empty, made: S.made };
+  return { P, rules: S.rules, hold: S.hold, cleared: S.empty, loaded: S.loaded, parkGone: S.parkGone, made: S.made };
 }
 /** The walk from the closest lot it stands on. */
 const nearest = (S, b) => under(S, b).reduce((m, [c]) => (m === undefined ? c.min : m), undefined);
-
-export const replay = (board, ops) => show(ops.reduce(step, start(board)));
 
 // ---- The plan's rules
 
@@ -151,11 +191,55 @@ export function floorsAllowed(b, n, hold) {
   return Math.min(Math.max(b.rule.most, b.floors), Math.max(Math.min(b.rule.least, b.floors), to));
 }
 
-/** After a change to the plan: new buildings start over with their zone's number, and the ones set by hand stay within it. */
-function follow(S) {
+/** Whether a lot gets a block when the board is filled: it has a rule, or is for a deck, and no building that stays is in the way. */
+const filling = (S, c) =>
+  buildable(S, c) && !!ZONES[c.zone].build && (c.zone === 'deck' || !!ruleIn(S.rules, c.zone)) && !S.board.stays.some((s) => !s.main && stands(s, c));
+/** True when a building that stays covers a fair part of a lot, or so much of it is there that a block would take it down. */
+const stands = (s, c) => {
+  const a = overlap(s.ground, c.foot);
+  return a > ON_STAY * areaOf(s.ground) || a > ON_LOT * areaOf(c.foot);
+};
+
+/** The plain block of a lot: the lot's own shape, at the floors or levels that its zone starts with. No zone in the plan has a setback. */
+const block = (S, id, c) =>
+  tidy({
+  ...put({ id, ids: [id], name: '', open: true, floors: 0, H: 0, foot: c.foot, layers: [], made: true }, c.zone === 'deck' ? 'deck' : 'building', S.board.usual, { zone: c.zone }, S.rules),
+  auto: true,
+  fill: c.id,
+});
+/** A deck has its ramp opening, and a building has none. */
+function tidy(b) {
+  const ramp = rampOf(b);
+  return String(ramp) === String(b.ramp) ? b : { ...b, ramp };
+}
+
+/**
+ * After a change to the plan: the blocks that nobody changed go along with their lots, and a lot that gets a zone with a
+ * rule gets a block. was: the board before. wants: whether a lot gets a block when it had none. Buildings that were put
+ * there by hand only follow with their floors.
+ */
+function follow(S, was, wants = (c) => was.things[c.id]?.zone !== c.zone || !ruleIn(was.rules, c.zone)) {
+  if (S.filled) {
+    const things = [...S.things],
+      mine = new Map(things.filter((b) => here(b) && b.fill !== undefined).map((b) => [b.fill, b])),
+      moved = (c) => was.things[c.id] !== c || (was.parkGone !== S.parkGone && c.main),
+      ruled = (c) => JSON.stringify(was.rules[c.zone]) !== JSON.stringify(S.rules[c.zone]);
+    const todo = cells(S).filter((c) => moved(c) || ruled(c));
+    // a block goes when its lot changed or is gone. What stays in the way of a new one is only what was made by hand
+    for (const [i, b] of mine) if (!here(things[i]) || todo.includes(things[i])) things[b.id] = { ...things[b.id], into: null };
+    const hand = grounds({ ...S, things: [...things] });
+    for (const c of todo) {
+      const b = mine.get(c.id);
+      if (!(b || wants(c)) || !filling(S, c) || overlap(hand, c.foot) > SLIVER) continue;
+      const
+        id = b ? b.id : things.length;
+      things[id] = block(S, id, c);
+    }
+    S = { ...S, things };
+  }
   const things = [...S.things];
   for (const b of masses(S)) {
-    if (!b.made) continue;
+    if (!b.made || b.fill !== undefined) continue;
     const own = things[b.id],
       r = ruleOn(S, { ...b, ...place(S, b) }),
       n = b.auto ? (b.deck ? S.rules.deck.start : r && r.start) : S.hold && r ? Math.min(r.most, Math.max(r.least, b.floors)) : undefined;
@@ -168,14 +252,20 @@ function follow(S) {
 
 const next = (S, set, o = {}) => {
   const things = [...S.things];
-  for (const b of set) things[b.id] = b;
+  // a block that somebody changed no longer goes along with its lot
+  for (const b of set) things[b.id] = b.cell ? b : tidy(b.fill === undefined ? b : { ...b, fill: undefined });
   return { ...S, things, made: set.filter(here).map((b) => b.id), ...o };
 };
 /** The shape where it stands now, with nothing left to go back to. */
-const settled = (b) => ({ ...inPlace(b), up: undefined, under: undefined, at: b.at && [0, 0], was: undefined, base: undefined, turned: undefined, stalls: undefined });
+const settled = (b) => stay(inPlace(b));
+/** The same for a mass that is in its place already. */
+const stay = (b) => ({ ...b, up: undefined, under: undefined, at: b.at && [0, 0], was: undefined, base: undefined, turned: undefined, stalls: undefined });
 
 const holds = (polys, at) => !!at && polys.find((p) => overlap([p], [[[[at[0] - 1, at[1] - 1], [at[0] + 1, at[1] - 1], [at[0] + 1, at[1] + 1], [at[0] - 1, at[1] + 1]]]]) > 1);
 const biggest = (polys) => polys.reduce((m, p) => (!m || polyArea(p) > polyArea(m) ? p : m), null);
+
+/** The gaps between lots or masses, as far as they can be built on. */
+const gaps = (S, list) => common(list.flatMap((a, i) => list.slice(i + 1).flatMap((b) => between(a, b) || [])), landOf(S));
 
 /**
  * The ground that a new mass gets on some lots, and what has to go for it. One small building on a lot makes room. Where
@@ -191,17 +281,19 @@ function roomOn(S, list, at) {
     if (mine.length === 1 && sum(on.map(([, a]) => a)) < HALF * area(c.foot)) gone.push(mine[0][0].id);
   }
   const others = grounds(S, gone),
-    strips = list.flatMap((c, i) => list.slice(i + 1).flatMap((d) => between(c.foot, d.foot) || [])),
-    free = minus(list.length > 1 ? join([...feet, ...strips]) : feet, others).filter((p) => polyArea(p) > LEAST),
+    free = minus(list.length > 1 ? join([...feet, ...gaps(S, list.map((c) => c.foot))]) : feet, others).filter((p) => polyArea(p) > LEAST),
     foot = holds(free, at) || biggest(free);
   return foot && { foot: [foot], gone };
 }
+
+/** The plain block that still goes along with a lot. */
+const blockOn = (S, id) => S.things.find((b) => b.fill === id && here(b));
 
 /** A new building or parking on some ground. fit: 'box' puts the biggest straight box on it, and nothing else fills it. */
 function make(S, id, foot, as, fit) {
   const box = fit === 'box' ? boxIn(foot) : null,
     ground = box ? [box] : foot,
-    bare = { id, ids: [id], name: 'New building', open: true, floors: 0, H: 0, foot: ground, layers: [], made: true },
+    bare = { id, ids: [id], name: '', open: true, floors: 0, H: 0, foot: ground, layers: [], made: true },
     at = place(S, bare),
     b = put({ ...bare, park: at.park }, as, S.board.usual, at, S.rules);
   return { ...b, min: undefined, auto: true, box: box ? turned(box) : undefined, park: undefined };
@@ -231,11 +323,13 @@ function drop(S, { ids, as, fit, at }) {
   const found = ids.map((i) => S.things[i]).filter(here);
   if (!found.length || !here(S.things[ids[0]])) return S;
   const on = found.map((b) => (b.cell ? b : (isParking(b) !== (as === 'deck') && ids.length < 2 ? undefined : seat(S, find(S, b.id))) || b));
-  if (!on[0].cell) {
-    // the other type in place of what is there, and over the lots next to it
-    let T = switchTo(S, on[0].id, as);
-    for (const c of on.slice(1)) if (c.cell) T = merge(T, [on[0].id, c.id]);
-    return T;
+  if (!on[0].cell || on.some((b) => !b.cell)) {
+    // the other type in place of what is there, then one block over all of them
+    let T = S;
+    for (const b of on) if (!b.cell) T = switchTo(T, b.id, as);
+    const first = on.find((b) => !b.cell);
+    T = merge(T, [first.id, ...on.filter((b) => b !== first).map((b) => b.id)]);
+    return T === S ? S : { ...T, made: [first.id] };
   }
   const list = linked([...new Set(on.filter((c) => c.cell && buildable(S, c)))]),
     room = list[0] === on[0] && roomOn(S, list, at);
@@ -250,7 +344,8 @@ function switchTo(S, id, as) {
   const b = S.things[id],
     w = find(S, id),
     c = put(b, as, S.board.usual, { ...w, ...place(S, w) }, S.rules);
-  if (c === b) return S;
+  // a building on the roof has to come off first
+  if (c === b || onRoof(S, id).length) return S;
   // the old one comes back where this one stands
   if (c === b.turned) return next(S, [c.at === b.at ? c : { ...c, at: b.at }]);
   return next(S, [{ ...c, auto: !!c.made }]);
@@ -263,11 +358,9 @@ function cut(S, id, parts) {
   parts = [...parts].sort((p, q) => area(q) - area(p));
   const ids = parts.map((_, i) => (i ? S.things.length + i - 1 : id));
   if (b.cell) {
-    return next(
-      S,
-      parts.map((foot, i) => ({ ...b, id: ids[i], ids: [ids[i]], foot, cut: true })),
-      { lines: {} },
-    );
+    if (kept(S, b)) return S;
+    const filled = !!blockOn(S, id);
+    return follow(next(S, parts.map((foot, i) => ({ ...b, id: ids[i], ids: [ids[i]], foot, cut: true })), { lines: {} }), S, () => filled);
   }
   const w = settled(b),
     all = sum(parts.map(area)),
@@ -347,8 +440,10 @@ function merge(S, ids) {
 /** True when two can become one: they are side by side, on the same level, and not a lot with a mass to take into it. */
 function canMerge(S, i, j) {
   const [a, b] = [i, j].map((k) => (S.things[k].cell ? S.things[k] : find(S, k)));
-  if (a.cell) return !!b.cell && !!between(a.foot, b.foot);
+  if (a.cell) return !!b.cell && !kept(S, a) && !kept(S, b) && !!between(a.foot, b.foot);
   if (b.cell && (a.up || !buildable(S, b))) return false;
+  // a building and parking stay apart. One of them can be switched first
+  if (!b.cell && isParking(a) !== isParking(b)) return false;
   const g = ownGround(S, b);
   if ((a.under !== b.under && !b.cell) || !g.length) return false;
   const gap = between(groundOf(a), g);
@@ -357,13 +452,83 @@ function canMerge(S, i, j) {
 }
 
 function joinTwo(S, a, b) {
-  if (a.cell) return next(S, [{ ...a, foot: join([...a.foot, ...b.foot, ...between(a.foot, b.foot)]), on: [...new Set([...a.on, ...b.on])], ids: [...a.ids, ...b.ids], cut: true }, { ...b, into: a.id }], { lines: {} });
+  if (a.cell) {
+    const filled = blockOn(S, a.id) || blockOn(S, b.id),
+      strips = common(between(a.foot, b.foot), S.board.blocks);
+    return follow(next(S, [{ ...a, foot: join([...a.foot, ...b.foot, ...strips]), on: [...new Set([...a.on, ...b.on])], ids: [...a.ids, ...b.ids], cut: true }, { ...b, into: a.id }], { lines: {} }), S, () => !!filled);
+  }
   const A = settled(a),
     B = b.cell ? { ...b, foot: ownGround(S, b), open: true } : settled(b),
     others = grounds(S, [a.id, b.id]),
-    strips = minus(between(groundOf(A), groundOf(B)), others, true),
+    strips = minus(a.up ? between(groundOf(A), groundOf(B)) : gaps(S, [groundOf(A), groundOf(B)]), others, true),
     c = { ...combine(A, B, strips, S.board.usual), id: a.id, part: undefined, box: undefined, min: undefined };
   return next(S, b.cell ? [c] : [c, { ...b, into: a.id }]);
+}
+
+/** What stands on the roof of a deck. */
+const onRoof = (S, id) => masses(S).filter((m) => m.under === id);
+/** What goes along when a deck is moved: what stands on its roof, and the homes that are drawn along it. */
+const along = (S, b) => {
+  const spot = (m) => String(m.at || [0, 0]);
+  return isParking(b) ? masses(S).filter((m) => m.id !== b.id && (m.under === b.id || (m.along === b.id && spot(m) === spot(b)))) : [];
+};
+
+/** Whether a move ends over another mass of the same type, so the two become one. */
+function onto(S, b, at) {
+  const list = masses(S).filter((m) => m.id !== b.id && m.under === b.under && isParking(m) === isParking(b)),
+    own = area(at);
+  return list.map((m) => [m, overlap(at, groundOf(m)) / Math.min(own, area(groundOf(m)))]).filter(([, s]) => s > ONTO).sort((p, q) => q[1] - p[1])[0]?.[0];
+}
+
+/**
+ * Where a mass ends up when it is let go after a move: { by, under, onto }. by is the move that it really makes, so that
+ * it stands on lots and off everything else. under: the deck it stands on then. onto: the mass of the same type that it
+ * becomes one with. Nothing when there is no place for it near there.
+ */
+export function spot(S, id, by) {
+  const b = find(S, id);
+  if (!b) return null;
+  const own = groundOf(b),
+    at = shift(own, by);
+  if (!isParking(b)) {
+    const deck = masses(S).filter((d) => d.deck && overlap(at, d.foot) > area(own) / 2).sort((p, q) => q.H - p.H)[0];
+    if (deck) {
+      const to = nudge(own, deck.foot, onRoof(S, deck.id).filter((m) => m.id !== id).flatMap(groundOf), by);
+      return to && { by: to, under: deck.id };
+    }
+  }
+  const other = onto(S, b, at);
+  if (other) return { by, onto: other.id };
+  const group = along(S, b),
+    to = nudge([...own, ...group.filter((m) => !m.up).flatMap(groundOf)], landOf(S), grounds(S, [id, ...group.map((m) => m.id)]), by);
+  return to && { by: to };
+}
+
+/** A mass moved, with everything that goes along with it. */
+const slide = (S, id, by) => next(S, [find(S, id), ...along(S, find(S, id))].map(({ id: i }) => ({ ...S.things[i], at: [0, 1].map((k) => Math.round(((S.things[i].at?.[k] || 0) + by[k]) * 10) / 10) })));
+
+/**
+ * A mass that was let go over another one of its type. Side by side, they become one where they stand. Otherwise the
+ * moved one is taken in where it was let go, as far as it is on lots and off everything else there.
+ */
+function mergeOver(S, to, id, by) {
+  if (!isMass(S.things[to]) || !isMass(S.things[id])) return S;
+  if (canMerge(S, to, id)) return merge(S, [to, id]);
+  if (isParking(S.things[to]) !== isParking(S.things[id])) return S;
+  const T = slide(S, id, by),
+    w = find(T, id),
+    over = [...minus(groundOf(w), landOf(T), true), ...common(groundOf(w), grounds(T, [to, id]))],
+    c = w.up ? w : without(w, over),
+    U = c && merge(next(T, [c]), [to, id]);
+  return c && here(U.things[to]) && U.things[id].into === to ? U : S;
+}
+
+/** A mass, as it stands, without the part on some ground. Nothing when too little is left. */
+function without(b, polys) {
+  const w = stay(b),
+    off = (g) => minus(g, polys),
+    c = recount({ ...w, foot: w.foot && off(w.foot), layers: w.layers.map((l) => ({ ...l, polys: off(l.polys) })).filter((l) => l.polys.length), box: undefined, min: undefined });
+  return area(groundOf(c)) < LEAST || (!isParking(c) && !c.layers.length) ? null : c;
 }
 
 /** One side moved. Nothing else moves, and it stays off the streets and off what stands beside it. */
@@ -372,10 +537,12 @@ function stretch(S, id, side, by) {
     w = find(S, id),
     deck = w.under !== undefined && find(S, w.under),
     away = (b.at || [0, 0]).map((v) => -v),
-    room = deck ? deck.foot : S.board.room,
+    room = deck ? deck.foot : landOf(S),
     others = deck ? masses(S).flatMap((m) => (m.under === w.under && m.id !== id ? groundOf(m) : [])) : grounds(S, [id]),
     c = pull(b, side, by, shift(room, away), shift(others, away));
-  return c === b ? S : next(S, [c]);
+  // what stands on the roof has to stay on it
+  if (c === b || onRoof(S, id).some((m) => overlap(groundOf(m), shift(c.foot, b.at || [0, 0])) < 0.98 * area(groundOf(m)))) return S;
+  return next(S, [c]);
 }
 
 /** The whole lot under a mass, or the biggest straight box in it. */
@@ -384,8 +551,7 @@ function reshape(S, id, fit) {
     list = under(S, b).filter(([c, a]) => buildable(S, c) && a > ON_LOT * Math.min(area(groundOf(b)), areaOf(c.foot))).map(([c]) => c);
   if (b.up || !list.length) return S;
   const feet = linked(list),
-    strips = feet.flatMap((c, i) => feet.slice(i + 1).flatMap((d) => between(c.foot, d.foot) || [])),
-    whole = biggest(minus(join([...feet.flatMap((c) => c.foot), ...strips, ...groundOf(b)]), grounds(S, [id])));
+    whole = biggest(minus(common(join([...feet.flatMap((c) => c.foot), ...gaps(S, feet.map((c) => c.foot)), ...groundOf(b)]), landOf(S)), grounds(S, [id])));
   if (!whole || (fit !== 'box' && fit !== 'lot')) return S;
   const box = fit === 'box' && boxIn([whole]),
     c = { ...restacked(settled(S.things[id]), [box || whole], S.board.usual), box: box ? turned(box) : undefined };
@@ -400,36 +566,37 @@ export function step(S, o) {
   const { usual } = S.board,
     b = S.things[o.id];
   // the whole board
-  if (o.do === 'reset') return { ...S, things: S.things.map((x, i) => (x.cell ? x : S.first[i] && !S.first[i].cell ? S.first[i] : { ...x, into: null })), empty: false, parts: undefined, made: [] };
-  if (o.do === 'empty') return { ...S, things: S.things.map((x) => (x.cell || !here(x) ? x : { ...x, into: null })), empty: true, made: [] };
-  if (o.do === 'fill') {
-    let T = S;
-    for (const c of openLots(S)) T = next(T, [make(T, T.things.length, [biggest(freeIn(c, grounds(S)))], c.zone === 'deck' ? 'deck' : 'building', o.fit)]);
-    return T === S ? S : { ...T, made: [] };
+  if (o.do === 'fill') return fill(S);
+  if (o.do === 'empty') return { ...S, things: S.things.map((x) => (x.cell || !here(x) ? x : { ...x, into: null })), empty: true, filled: false, loaded: false, made: [] };
+  if (o.do === 'blender') {
+    // it is there, and nothing was changed since
+    if (S.loaded && S.asLoaded === S.things) return S;
+    const things = S.things.map((x, i) => (x.cell ? x : S.first[i] && !S.first[i].cell ? S.first[i] : { ...x, into: null })),
+      T = offPark({ ...S, things, empty: false, filled: false, loaded: true, parts: undefined, made: [] });
+    return { ...T, asLoaded: T.things };
   }
-  if (o.do === 'matchAll') {
-    const set = masses(S).map((m) => fitted(S, m.id)).filter((m) => m !== S.things[m.id]);
-    return set.length ? { ...next(S, set), made: [] } : S;
+  if (o.do === 'park') {
+    if (S.parkGone !== !!o.on) return S;
+    const T = o.on ? offPark(parkBack({ ...S, parkGone: false, lines: {} })) : { ...S, parkGone: true, lines: {} };
+    return { ...follow(T, S), made: [S.main] };
   }
   // the plan
-  if (o.do === 'rule') return S.rules[o.zone] && o.set ? follow({ ...S, rules: { ...S.rules, [o.zone]: changeRule(S.rules[o.zone], o.set) }, made: [] }) : S;
+  if (o.do === 'rule') return S.rules[o.zone] && o.set ? follow({ ...S, rules: { ...S.rules, [o.zone]: changeRule(S.rules[o.zone], o.set) }, made: [] }, S) : S;
   if (o.do === 'hold') return S.hold === !!o.on ? S : { ...S, hold: !!o.on, made: [] };
   if (o.do === 'zone') {
-    const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to);
-    return ZONES[o.to] && set.length ? follow(next(S, set.map((c) => ({ ...c, zone: o.to })))) : S;
+    const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c));
+    return ZONES[o.to] && set.length ? follow(next(S, set.map((c) => ({ ...c, zone: o.to })), { lines: {} }), S) : S;
   }
   if (o.do === 'plan') {
     const was = planRules();
-    if (S.hold && S.things.every((x, i) => !x.cell || x === S.first[i]) && Object.keys(was).every((z) => ['least', 'most', 'start'].every((k) => was[z][k] === S.rules[z][k]))) return S;
+    if (S.hold && !S.parkGone && S.things.every((x, i) => !x.cell || x === S.first[i]) && Object.keys(was).every((z) => ['least', 'most', 'start'].every((k) => was[z][k] === S.rules[z][k]))) return S;
     const things = S.things.map((x, i) => (x.cell ? (S.first[i] ? S.first[i] : { ...x, into: null }) : x));
-    return follow({ ...S, things, rules: planRules(), hold: true, lines: {}, made: [] });
+    return follow(offPark({ ...S, things, rules: planRules(), hold: true, parkGone: false, lines: {}, made: [] }), S, () => true);
   }
   // lots and masses
   if (o.do === 'drop') return drop(S, o);
   if (o.do === 'merge') {
-    const T = o.by && isMass(S.things[o.ids?.[1]]) ? step(S, { do: 'move', id: o.ids[1], by: o.by }) : S,
-      U = merge(T, o.ids);
-    return U === T ? S : U;
+    return o.by && Array.isArray(o.ids) ? mergeOver(S, o.ids[0], o.ids[1], o.by) : merge(S, o.ids);
   }
   if (o.do === 'cut') {
     if (!isLine(o.line)) return S;
@@ -453,25 +620,74 @@ export function step(S, o) {
   if (b.cell) return S;
   const byHand = b.made && { auto: false },
     keep = (c, more) => (c === b ? S : next(S, [more ? { ...c, ...more } : c])),
+    // parking with something on its roof stays a deck
+    least = onRoof(S, o.id).length ? 1 : 0,
     to = (n) => floorsAllowed({ ...b, rule: ruleOn(S, { ...b, ...place(S, find(S, b.id)) }) }, n, S.hold);
   if (o.do === 'erase') return next(S, [{ ...b, into: null }]);
   if (o.do === 'more') return to(b.floors + 1) > b.floors ? keep(addFloor(b, usual), byHand) : S;
-  if (o.do === 'less') return to(b.floors - 1) < b.floors ? keep(removeFloor(b, usual), byHand) : S;
-  if (o.do === 'floors') return Number.isInteger(o.n) && o.n >= 0 && to(o.n) !== b.floors ? keep(setFloors(b, to(o.n), usual), byHand) : S;
+  if (o.do === 'less') return b.floors - 1 >= least && to(b.floors - 1) < b.floors ? keep(removeFloor(b, usual), byHand) : S;
+  if (o.do === 'floors') return Number.isInteger(o.n) && o.n >= least && to(o.n) !== b.floors ? keep(setFloors(b, to(o.n), usual), byHand) : S;
   if (o.do === 'match') return keep(fitted(S, o.id));
-  if (o.do === 'move') return Array.isArray(o.by) && o.by.every(Number.isFinite) && o.by.length === 2 ? next(S, [{ ...b, at: [0, 1].map((k) => (b.at ? b.at[k] : 0) + o.by[k]) }]) : S;
-  if (o.do === 'back') return b.at ? next(S, [unmoved(S, b)]) : S;
+  if (o.do === 'move') {
+    const to = Array.isArray(o.by) && o.by.every(Number.isFinite) && o.by.length === 2 && spot(S, o.id, o.by);
+    return to && Math.hypot(...to.by) >= 0.1 && to.onto === undefined ? slide(S, o.id, to.by) : S;
+  }
+  if (o.do === 'back') return b.at ? back(S, b) : S;
   if (o.do === 'pull') return Number.isFinite(o.by) && o.by ? stretch(S, o.id, o.side, o.by) : S;
   if (o.do === 'shape') return reshape(S, o.id, o.fit);
   return S;
 }
 
-/** Where it was before it was moved. A drawn one with no other change is as drawn again. */
-function unmoved(S, b) {
+/** Back where it was before it was moved, when nothing else stands there by now. */
+function back(S, b) {
+  const list = [b, ...along(S, find(S, b.id)).map((m) => S.things[m.id])],
+    all = list.map((m) => m.id),
+    foot = list.filter((m) => !find(S, m.id).up).flatMap(groundOf);
+  return overlap(foot, grounds(S, all)) > SLIVER * list.length ? S : next(S, list.map((m) => unmoved(S, m, b.at)));
+}
+/** by: how far it was moved. A drawn one with no other change is as drawn again. */
+function unmoved(S, b, by) {
   const first = S.first[b.id],
-    c = { ...b };
-  delete c.at;
+    c = { ...b, at: [0, 1].map((k) => (b.at?.[k] || 0) - by[k]) };
+  if (!c.at[0] && !c.at[1]) delete c.at;
   return first && Object.keys(c).length === Object.keys(first).length && Object.keys(c).every((k) => c[k] === first[k]) ? first : c;
+}
+
+/** A plain block on every lot that has a rule, and nothing else. The zones, the rules and the lot lines stay. */
+function fill(S) {
+  const list = cells(S).filter((c) => filling(S, c));
+  if (S.filled && masses(S).length === list.length && masses(S).every((b) => b.fill !== undefined)) return S;
+  const things = S.things.map((x) => (x.cell || !here(x) ? x : { ...x, into: null }));
+  for (const c of list) things.push(block(S, things.length, c));
+  return { ...S, things, filled: true, empty: false, loaded: false, parts: undefined, made: [] };
+}
+
+/** The main park as it is drawn, after it was cut, or joined with lots beside it. Those lots come back too. */
+function parkBack(S) {
+  const park = S.first[S.main],
+    things = [...S.things],
+    was = things[S.main];
+  for (const c of cells(S)) {
+    if (c.id === S.main || overlap(c.foot, park.foot) < SLIVER) continue;
+    const rest = minus(c.foot, park.foot);
+    things[c.id] = area(rest) < LEAST ? { ...c, into: null } : { ...c, foot: rest, ids: c.ids.filter((i) => i !== S.main) };
+  }
+  // the lots that were joined into it
+  const inIt = (i) => {
+    for (; typeof things[i]?.into === 'number'; i = things[i].into) if (things[i].into === S.main) return true;
+    return false;
+  };
+  if (here(was)) things.forEach((c, i) => c.cell && i !== S.main && c.into === S.main && inIt(i) && overlap(c.foot, park.foot) < SLIVER && (things[i] = { ...c, into: undefined }));
+  things[S.main] = park;
+  return { ...S, things };
+}
+/** The main park with nothing over it. What stands partly on it is cut back. */
+function offPark(S) {
+  if (S.parkGone || S.main === undefined) return S;
+  const park = S.first[S.main].foot,
+    things = [...S.things];
+  for (const b of masses(S)) if (overlap(groundOf(b), park) > 1) things[b.id] = tidy(without(b, park) || { ...S.things[b.id], into: null });
+  return { ...S, things };
 }
 
 /** A building with a number of floors that its zone allows. */
@@ -480,15 +696,33 @@ function fitted(S, id) {
   return match(S.things[id], S.board.usual, { ...w, ...place(S, w) }, S.rules);
 }
 
+/** What stands on a lot, or the lot itself when it is open. P is the board from show(). */
+export function standing(P, id) {
+  const c = P[id];
+  let best = null;
+  for (const b of P) {
+    if (b.cell || b.into !== undefined || b.up || !b.cells.includes(id)) continue;
+    const a = overlap(groundOf(b), c.foot);
+    if (!best || a > best.a) best = { id: b.id, a };
+  }
+  return best ? best.id : id;
+}
+/** The lot at a point, in ft. */
+export const lotAt = (P, at) => P.find((c) => c.cell && c.into === undefined && c.foot.some((p) => holdsPoint(p, at)));
+const holdsPoint = (p, [x, y]) => {
+  const b = boxOf(p);
+  return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && inside(p, [x, y]);
+};
+/** The numbers of everything that goes along when a deck is moved. */
+export const riders = (S, id) => along(S, find(S, id)).map((m) => m.id);
+
 /** Lots with a rule or for a deck, that are free and that no existing building stands on. */
 export function openLots(S) {
   const list = grounds(S);
   return cells(S).filter(
     (c) =>
-      (c.zone === 'deck' || ruleIn(S.rules, c.zone)) &&
-      ZONES[c.zone].build &&
-      area(freeIn(c, list)) > Math.max(LEAST, FREE * areaOf(c.foot)) &&
-      !S.board.stays.some((s) => overlap(s.ground, c.foot) > ON_LOT * area(s.ground)),
+      filling(S, c) &&
+      area(freeIn(c, list)) > Math.max(LEAST, FREE * areaOf(c.foot)),
   );
 }
 

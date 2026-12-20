@@ -13,7 +13,7 @@
   --now: light-dark(#7c8798, #5a6270);
   --rail3d: light-dark(#9aa3af, #62676e);
   --deck: light-dark(#e3c48b, #8a7347);
-  --open: light-dark(#e6e08f, #4a4a22);
+  --open: light-dark(#f2efe8, #34332f);
   --white: #fff;
   /* zones, in the regulating plan's own colors */
   --zT5: light-dark(#a87847, #7d5934);
@@ -181,6 +181,12 @@ input:focus-visible {
 }
 .row input[type='checkbox']:checked::before {
   left: 16px;
+}
+.row input[type='checkbox']:disabled,
+.row select:disabled,
+.slide input:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .btn {
   height: 34px;
@@ -467,24 +473,52 @@ input[aria-invalid='true'] {
   background: var(--brand);
   color: #fff;
 }
+/* a name, its value, and the slider under both */
+.slide {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.slide input {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--brand);
+}
 /* a swatch of a zone to paint with */
 .paints {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 8px;
 }
-.blocks .sw {
-  min-width: 52px;
-  gap: 5px;
-  padding: 8px 5px;
-  justify-content: center;
+.sw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--hair2);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--ink);
+  font:
+    500 12px/15px Inter,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.sw[aria-pressed='true'] {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
 }
 .sw i {
-  width: 26px;
-  height: 26px;
+  flex: none;
+  width: 18px;
+  height: 18px;
   border: 1px solid light-dark(rgba(15, 23, 42, 0.25), rgba(255, 255, 255, 0.25));
-  border-radius: 6px;
+  border-radius: 5px;
 }
 .blocks svg,
 .chip svg {
@@ -701,12 +735,6 @@ input[aria-invalid='true'] {
     padding: 6px 5px;
   }
 }
-/* the zones have a row of their own */
-@media (max-width: 1260px) {
-  .blocks[data-view='plan'] .bdiv {
-    display: none;
-  }
-}
 /* Phone: the model on top, the panel below */
 @media (max-width: 760px) {
   html,
@@ -744,30 +772,10 @@ input[aria-invalid='true'] {
     max-width: 100%;
     box-sizing: border-box;
   }
-  .blocks[data-view='plan'] {
-    width: 100%;
-  }
   .blocks button {
     min-width: 0;
     padding: 4px 5px;
     font-size: 11px;
-  }
-  .blocks .sw {
-    min-width: 46px;
-    padding: 5px 3px;
-    touch-action: pan-x;
-  }
-  /* one row that slides */
-  .paints {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .sw i {
-    width: 22px;
-    height: 22px;
   }
   .blocks svg {
     width: 24px;

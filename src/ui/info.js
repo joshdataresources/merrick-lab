@@ -1,6 +1,6 @@
-// The card with the numbers of the building, parking or lot that is picked, and what can be done to it.
-import { app, onDesign } from '../app.js';
-import { change, tryOut } from '../changes.js';
+// The card: the lot that is picked, its zone and the block on it, as one thing, and what can be done to them.
+import { app, onBoard } from '../app.js';
+import { change, tryOut, would } from '../changes.js';
 import { floorsAllowed, neighbors } from '../layout/board.js';
 import { groundOf, MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
@@ -29,79 +29,108 @@ export function ruleText(r) {
   return r.least === r.most ? floors(r.least) : `${r.least} to ${floors(r.most)}`;
 }
 
-/** The zone of the lots under it, which can be changed here too, and what the plan asks for there. */
-const zone = (b) =>
-  b.zone
-    ? `<label class="row"><span>Zone</span><select id="zone">${Object.entries(ZONES).map(([k, z]) => `<option value="${k}" ${k === b.zone ? 'selected' : ''}>${z.name}</option>`).join('')}</select></label>`
-    : '';
-const asks = (b) => (!b.zone ? row('Zone', 'Not on a lot') : b.zone === 'deck' && !b.rule ? row('The plan asks for', `parking, ${levels(app.rules.deck.start)}`) : b.deck || b.lot ? '' : row('The plan asks for', ruleText(b.rule)));
+/** The zone, which can be changed here too. */
+const zone = (z, n = 1) => `<label class="row"><span>${n > 1 ? `Zone of its ${n} lots` : 'Zone'}</span><select id="zone">${Object.entries(ZONES).map(([k, v]) => `<option value="${k}" ${k === z ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label>`;
+const asks = (z, r, parking) => (z === 'deck' ? row('The plan asks for', `parking, ${levels(app.rules.deck.start)}`) : parking ? '' : row('The plan asks for', ruleText(r)));
 
 /** Cutting it by numbers. The tool in the bar does it by hand. */
 const parts = (b) => `<div class="row"><span>Cut into equal parts</span><span class="step"><input type="number" inputmode="numeric" id="parts" min="2" max="20" step="1" value="2" aria-label="Equal parts" /><button id="split" class="wide">Cut</button></span></div>${
   b.cells && b.cells.length > 1 && tryOut({ do: 'split', id: b.id, by: 'lots' }) ? button('byLot', 'Cut at the lot lines') : ''
 }`;
 
-/** A lot: what is there, and what can go on it. */
-function lotInfo(b) {
-  const free = area(b.free),
-    all = area(b.foot),
-    stay = b.stays.length;
-  return `${zone(b)}<dl>
-    ${row('Size', `${fmt(all)} sq ft`)}
-    ${row('Width and depth', sizeText(b.foot))}
-    ${b.build && free < 0.98 * all ? row('Open ground', `${fmt(free)} sq ft`) : ''}
-    ${row('On it today', b.houses.length || stay ? [b.houses.length && count(b.houses.length, 'house'), stay && count(stay, 'other building')].filter(Boolean).join(', ') : 'No buildings')}
-    ${row('Walk to the station', `${fmt(b.min)} min`)}
-    ${asks(b)}</dl>
-    ${
-      app.S.view === 'plan'
-        ? ''
-        : b.build
-          ? `${seg('What a block fills', [['fitLot', 'Whole lot'], ['fitBox', 'Straight box']], app.S.fit === 'box' ? 'fitBox' : 'fitLot')}<div class="btns">${button('putB', 'Add a building')}${button('putD', 'Add parking')}</div>`
-          : '<p class="note">Nothing new is built in this zone. Pick another one above to build on this lot.</p>'
-    }
-    ${parts(b)}${joining(b, 'Merge with a neighbor')}`;
-}
+/** What is on a lot now, in real life. */
+const today = (list) => {
+  const houses = list.reduce((a, c) => a + c.houses.length, 0),
+    others = new Set(list.flatMap((c) => c.stays)).size;
+  return row('There today', [houses && count(houses, 'house'), others && count(others, 'other building')].filter(Boolean).join(', ') || 'No buildings');
+};
 
 /** Merging from the card: press the button, then tap one of the neighbors. */
 const joining = (b, label, more = '') =>
-  app.joining
-    ? `<p class="note">Tap a neighbor outlined in orange.</p>${button('join', 'Cancel')}`
-    : `<div class="btns">${neighbors(app.state, b.id).some((i) => app.S.view === 'design' || app.P[i].cell) ? button('join', label) : ''}${more}</div>`;
+  app.joining ? `<p class="note">Tap a neighbor outlined in orange.</p>${button('join', 'Cancel')}` : `<div class="btns">${neighbors(app.state, b.id).length ? button('join', label) : ''}${more}</div>`;
+
+/** The main park: on the board until it is cleared on purpose, and back again. */
+function parkInfo(b) {
+  if (app.asking === 'park')
+    return `<p class="note">Clear the main park? Its ground becomes a lot that you can build on, and the trees and paths go. You can bring it back as it is drawn.</p>
+    <div class="btns">${button('parkYes', 'Clear it')}${button('parkNo', 'Keep it')}</div>`;
+  return `<dl>${row('Size', `${fmt(area(b.foot))} sq ft`)}${row('Zone', ZONES[b.zone].name)}</dl>
+    <p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>
+    <div class="btns">${button('parkOff', 'Clear main park')}</div>`;
+}
+const restore = (b) => (b.main || (app.parkGone && b.cells?.some((i) => app.P[i].main)) ? `<div class="btns">${button('parkOn', 'Restore main park')}</div>` : '');
+
+/** An open lot: its zone, and what can go on it. */
+function lotInfo(b) {
+  if (b.kept) return parkInfo(b);
+  const free = area(b.free),
+    all = area(b.foot);
+  return `${zone(b.zone)}<dl>
+    ${row('Lot', `${fmt(all)} sq ft`)}
+    ${row('Width and depth', sizeText(b.foot))}
+    ${b.build && free < 0.98 * all ? row('Open ground', `${fmt(free)} sq ft`) : ''}
+    ${today([b])}
+    ${row('Walk to the station', `${fmt(b.min)} min`)}
+    ${asks(b.zone, b.rule)}</dl>
+    ${
+      b.build
+        ? `${seg('What a block fills', [['fitLot', 'Whole lot'], ['fitBox', 'Straight box']], app.S.fit === 'box' ? 'fitBox' : 'fitLot')}<div class="btns">${button('putB', 'Add a building')}${button('putD', 'Add parking')}</div>`
+        : '<p class="note">Nothing new is built in this zone. Pick another one above to build on this lot.</p>'
+    }
+    ${parts(b)}${joining(b, 'Merge with a neighbor')}${restore(b)}`;
+}
 
 /** Building or parking, and how many floors or levels. */
 const shape = (b, parking) => `${seg('Type', [['putB', 'Building'], ['putD', 'Parking']], parking ? 'putD' : 'putB')}
     <div class="row"><span>${parking ? 'Levels' : 'Floors'}</span><span class="step"><button id="less" aria-label="Remove a ${parking ? 'level' : 'floor'}" ${floorsAllowed(b, b.floors - 1, app.hold) === b.floors ? 'disabled' : ''}>−</button><input type="number" inputmode="numeric" id="count" min="${parking ? 0 : 1}" max="${MOST_FLOORS}" step="1" value="${b.floors}" aria-label="${parking ? 'Levels' : 'Floors'}" /><button id="more" aria-label="Add a ${parking ? 'level' : 'floor'}" ${floorsAllowed(b, b.floors + 1, app.hold) === b.floors ? 'disabled' : ''}>+</button></span></div>`;
 
+/** A block and the lots under it. */
 function builtInfo(b) {
   const was = app.plan[b.id],
     parking = !!(b.deck || b.lot),
     many = parking ? levels : floors,
     held = app.hold && !parking && b.rule && (b.floors <= b.rule.least || b.floors >= b.rule.most),
     off = !parking && b.rule && (b.floors < b.rule.least || b.floors > b.rule.most),
-    fit = b.box !== undefined ? 'shapeBox' : 'shapeLot';
+    fit = b.box !== undefined ? 'shapeBox' : 'shapeLot',
+    under = b.cells.map((i) => app.P[i]),
+    ground = area(groundOf(b)),
+    lots = area(under.flatMap((c) => c.foot)),
+    away = b.at && Math.hypot(...b.at) >= 1;
   return `${shape(b, parking)}
-    ${held ? `<p class="note">${off ? `This zone is ${ruleText(b.rule)}, so it only goes that way.` : `This zone stops here.`} The rule can be changed or let go in the Plan view.</p>` : ''}
-    ${zone(b)}<dl>
-    ${row('Covers', `${fmt(area(groundOf(b)))} sq ft`)}
-    ${row('Width and depth', sizeText(groundOf(b)))}
+    ${held ? `<p class="note">${off ? `This zone is ${ruleText(b.rule)}, so it only goes that way.` : 'This zone stops here.'} The rule can be changed or let go on the Zones tab.</p>` : ''}
+    ${under.length ? zone(b.zone, under.length) : ''}<dl>
     ${row('Height', b.lot ? tallness(b) : `${tallness(b)}, ${many(b.floors)}`)}
+    ${under.length ? row(under.length > 1 ? `${under.length} lots` : 'Lot', `${fmt(lots)} sq ft`) : ''}
+    ${Math.abs(ground - lots) > 0.01 * lots ? row('Covers', `${fmt(ground)} sq ft`) : ''}
+    ${row('Width and depth', sizeText(groundOf(b)))}
     ${was && b.floors !== was.floors && !b.converted && !b.combined && !b.part ? row('As drawn', was.lot ? tallness(was) : `${fmt(was.H)} ft, ${(was.deck ? levels : floors)(was.floors)}`) : ''}
-    ${b.up ? row('Stands on', app.P[b.under].name) + row('Its roof is at', `${fmt(b.up + b.H)} ft`) : ''}
-    ${b.at && Math.hypot(...b.at) >= 1 ? row('Moved', `${fmt(Math.hypot(...b.at))} ft`) : ''}
-    ${asks(b)}
+    ${b.up ? row('Stands on', app.P[b.under].name.replace(/^Parking$/, 'the parking deck')) + row('Its roof is at', `${fmt(b.up + b.H)} ft`) : ''}
+    ${away ? row('Moved', `${fmt(Math.hypot(...b.at))} ft`) : ''}
+    ${asks(b.zone, b.rule, parking)}
     ${parking ? row('Parking', spaces(spacesIn(b, app.perSpace))) + row('Parking area', `${fmt(parkingArea(b))} sq ft`) : ''}
     ${b.lost === undefined ? '' : row('Parking removed', spaces(b.lost))}
-    ${b.min === undefined ? '' : row('Walk to the station', `${fmt(b.min)} min`)}
-    ${row('Lots', b.on.length)}</dl>
-    ${!b.up && b.cells.length && (b.box !== undefined || !isBox(groundOf(b))) ? seg('Shape', [['shapeLot', 'Whole lot'], ['shapeBox', 'Straight box']], b.made ? fit : '') : ''}
+    ${under.length ? today(under) : ''}
+    ${b.min === undefined ? '' : row('Walk to the station', `${fmt(b.min)} min`)}</dl>
+    ${!b.up && b.cells.length && (b.box !== undefined || !isBox(groundOf(b)) || ground < 0.97 * lots) ? seg('Shape', [['shapeLot', 'Whole lot'], ['shapeBox', 'Straight box']], b.made ? fit : '') : ''}
     ${parts(b)}
-    ${joining(b, 'Merge with a neighbor', `${off ? button('match', `Fit to ${ruleText(b.rule)}`) : ''}${b.at && Math.hypot(...b.at) >= 1 ? button('back', 'Put it back') : ''}${button('erase', 'Erase')}`)}`;
+    ${joining(b, 'Merge with a neighbor', `${off ? button('match', `Fit to ${ruleText(b.rule)}`) : ''}${away && would({ do: 'back', id: b.id }) ? button('back', 'Put it back') : ''}${button('erase', 'Erase')}`)}${restore(b)}`;
 }
 
-function designInfo(el, b) {
+/** What it is called on the card. Plain blocks have no name of their own. */
+function title(b) {
+  if (b.cell) return b.main ? (app.parkGone ? 'Main park, cleared' : 'Main park') : b.name === 'Lot' ? `Open lot, ${ZONES[b.zone].short}` : b.name;
+  if (!b.made) return b.name;
+  const what = b.deck ? 'Parking deck' : b.lot ? 'Surface parking' : 'Building';
+  return b.up ? `${what} on a parking deck` : b.cells.length > 1 ? `${what} on ${b.cells.length} lots` : b.zone && !(b.zone === 'deck' && b.deck) ? `${what}, ${ZONES[b.zone].short}` : what;
+}
+
+export function info() {
+  const el = document.getElementById('info'),
+    b = onBoard() ? app.P[app.sel] : null;
+  el.hidden = !b;
+  if (!b) return;
   const held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
-  el.innerHTML = `<div class="ihead"><h2>${b.name}</h2><button id="infoX" aria-label="Close">×</button></div>${b.cell ? lotInfo(b) : builtInfo(b)}`;
+  el.innerHTML = `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>${b.cell ? lotInfo(b) : builtInfo(b)}`;
   const $ = (id) => document.getElementById(id),
     on = (id, fn) => $(id) && ($(id).onclick = fn);
   on('infoX', () => select(null));
@@ -125,9 +154,19 @@ function designInfo(el, b) {
   on('split', () => cut({ do: 'split', id: b.id, n: Math.round(+$('parts').value) || 0 }));
   on('byLot', () => cut({ do: 'split', id: b.id, by: 'lots' }));
   on('join', () => join(!app.joining));
+  const ask = (what) => {
+    app.asking = what;
+    info();
+    ($('parkNo') || $('parkOff'))?.focus();
+  };
+  on('parkOff', () => ask('park'));
+  on('parkNo', () => ask(null));
+  on('parkYes', () => change({ do: 'park', on: false }, { pick: true }));
+  on('parkOn', () => change({ do: 'park', on: true }, { pick: true }));
   // the card is drawn again after each change, so put the keyboard back where it was
   const back = held && ($(held) || $('more') || $('putB'));
-  if (back) (back.disabled ? $('infoX') : back).focus({ preventScroll: true });
+  // a button that just reached its end hands over to the card, so one more press does nothing
+  if (back) (back.disabled ? el : back).focus({ preventScroll: true });
 }
 
 /** Waiting for a tap on the neighbor to merge with. */
@@ -138,29 +177,16 @@ export function join(on) {
   settle();
 }
 
-export function info() {
-  const el = document.getElementById('info');
-  el.hidden = app.sel == null;
-  if (el.hidden) return;
-  if (onDesign()) return designInfo(el, app.P[app.sel]);
-  const b = app.B[app.sel],
-    l = b.lot,
-    where = l.street === 'Merrick Ave' ? 'On Merrick Ave' : l.street === 'station drive' ? 'On the station drive' : 'On a side street';
-  el.innerHTML = `<div class="ihead"><h2>${where}</h2><button id="infoX" aria-label="Close">×</button></div><dl>
-    ${row('Walk to the station', `${fmt(l.min)} min`)}
-    ${row('Lot', `${fmt(l.sf)} sq ft`)}
-    ${row('Today', `${count(l.n, 'building')}, ${fmt(l.was)} ft`)}
-    ${row('Hub massing', `${floors(b.floors)}, ${fmt(b.H)} ft`)}
-    ${b.ptsFloors ? row('From points', floors(b.ptsFloors)) : ''}</dl>`;
-  document.getElementById('infoX').onclick = () => select(null);
-}
-
 /** Puts what floats over the model in its place now, so a handle that just went away can't catch the next tap. */
 const settle = () => app.frames.forEach((f) => f());
 
-export function select(id) {
+/** Picks a block or an open lot. lot: the lot that was tapped. It stays picked when the block on it goes. */
+export function select(id, lot = null) {
   app.joining = false;
+  app.asking = null;
   app.sel = id;
+  app.lot = lot;
   drawSelection();
   info();
+  settle();
 }

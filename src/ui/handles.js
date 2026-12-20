@@ -1,6 +1,6 @@
 // What floats around the building or parking that is picked: a handle on each side that moves it out over more lots, or in,
 // one on the roof that adds or takes away floors, and the number of floors itself.
-import { app } from '../app.js';
+import { app, onBoard } from '../app.js';
 import { change, tryOut } from '../changes.js';
 import { floorsAllowed } from '../layout/board.js';
 import { polyArea } from '../layout/clip.js';
@@ -28,7 +28,7 @@ const v = new THREE.Vector3();
 let pull = null; // { id, side, from, by, shape } while one is held. On the roof, by is in floors
 
 const now = () => {
-  const b = app.sel == null || app.S.view !== 'design' || app.joining || app.tool !== 'select' || !app.town.visible ? null : pull && pull.shape ? pull.shape : app.P[app.sel];
+  const b = app.sel == null || !onBoard() || app.street || app.joining || app.tool !== 'select' ? null : pull && pull.shape ? pull.shape : app.P[app.sel];
   return b && !b.cell && b.into === undefined && (app.held == null || pull) ? b : null;
 };
 
@@ -232,8 +232,9 @@ export function init() {
     if (el.dataset.side === 'up') grabRoof(e, b);
     else {
       pull = { id: b.id, side: el.dataset.side, from: along(at, facing(b, el.dataset.side)), by: 0, base: b, pointer: e.pointerId };
-      // edges to stop at: every lot, and what stands on them
-      pull.near = app.P.filter((m) => m.into === undefined && m.id !== b.id && (!m.cell || m.build)).map((m) => (m.cell ? m.foot : groundOf(m)));
+      // edges to stop at: the street edge first, then the lot lines, then the walls of what stands there
+      const here = app.P.filter((m) => m.into === undefined && m.id !== b.id);
+      pull.near = [app.board.blocks.map((p) => [p]), here.filter((m) => m.cell && m.build).map((m) => m.foot), here.filter((m) => !m.cell).map(groundOf)];
       // how far that side can go before it meets a street or a neighbor
       const most = tryOut({ do: 'pull', id: b.id, side: pull.side, by: FAR });
       if (most && !b.up) mark('limit', around(groundOf(most.P[b.id]), C.com));

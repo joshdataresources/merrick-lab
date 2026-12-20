@@ -1,10 +1,11 @@
 // Read-only views for the automated tests. Changes nothing.
 import THREE from './three-global.js';
-import { app, onDesign } from './app.js';
-import { ground } from './scene/geometry.js';
-import { toMap } from './layout/lots.js';
+import { app } from './app.js';
 import { onMap } from './scene/design.js';
+import { minus, polyArea } from './layout/clip.js';
+import { groundOf } from './layout/edits.js';
 import { renderer } from './scene/renderer.js';
+import { progress } from './look/render.js';
 
 function onScreen(x, y, z) {
   app.cam.updateMatrixWorld(); // the camera may have moved since the last picture
@@ -17,9 +18,6 @@ export function init() {
   window.__merrick = {
     get S() {
       return app.S;
-    },
-    get B() {
-      return app.B;
     },
     get P() {
       return app.P;
@@ -38,25 +36,24 @@ export function init() {
     get sel() {
       return app.sel;
     },
+    /** How far the still picture of the Render look is, 0 to 1. */
+    still: progress,
     info: () => ({ ...renderer.info.render }),
     cam: () => ({ iso: app.cam.isOrthographicCamera === true, pos: app.cam.position.toArray(), target: app.ctl.target.toArray(), zoom: app.cam.zoom }),
     /** The colors a building is drawn in. */
     fills: (id) => app.pick.filter((m) => m.material.visible && m.userData.own.includes(id)).map((m) => `#${m.material.color.getHexString()}`),
-    /** Screen point on the roof of a lot's building. */
+    get lot() {
+      return app.lot;
+    },
+    /** Sq ft of a block that is past the street edge. */
+    off: (id) => minus(groundOf(app.P[id]), app.board.blocks, true).reduce((a, p) => a + polyArea(p), 0),
+    /** Screen point on the roof of a block, or on the open ground of a lot. */
     roof(id) {
-      if (onDesign()) {
-        const b = app.P[id],
-          l = b.cell ? { polys: app.S.view === 'design' && b.free.length ? b.free : b.foot, y1: 1 } : b.lot ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
-          r = l.polys[0][0],
-          [x, z] = onMap([0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length));
-        return onScreen(x, l.y1 + (b.up || 0), z);
-      }
-      const b = app.B[id],
-        s = b.shapes[b.shapes.length - 1],
-        r = s.p[0],
-        m = [0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length),
-        [x, z] = ground(toMap(b.lot, m));
-      return onScreen(x, s.y1, z);
+      const b = app.P[id],
+        l = b.cell ? { polys: b.free.length ? b.free : b.foot, y1: 1 } : b.lot ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
+        r = l.polys[0][0],
+        [x, z] = onMap([0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length));
+      return onScreen(x, l.y1 + (b.up || 0), z);
     },
   };
 }

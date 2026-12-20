@@ -1,4 +1,5 @@
 import { app } from '../app.js';
+import { goDown, goUp } from './panel.js';
 import { fit, isIso, isTop, lookDown, toggleCamera, zoomBy } from '../scene/cameras.js';
 
 const ICON = {
@@ -8,6 +9,8 @@ const ICON = {
   persp: '<path d="M3 20L9 6h6l6 14z"/><path d="M6 13h12"/>',
   top: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10h16M11 10v10"/>',
   town: '<path d="M4 21V9l6-4v16M10 21V11h10v10M14 15h2M2 21h20"/>',
+  street: '<circle cx="12" cy="5" r="2.500"/><path d="M12 8v7M8.500 11h7M12 15l-3 6M12 15l3 6"/>',
+  leave: '<path d="M12 20V5M6 11l6-6 6 6"/>',
   all: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
 };
 const btn = (id, icon, label, title) =>
@@ -16,6 +19,7 @@ const btn = (id, icon, label, title) =>
 export function init() {
   const el = document.getElementById('rail');
   const draw = () => {
+    if (app.street) return void (el.innerHTML = btn('leave', 'leave', 'Go up', 'Back to the view from above'));
     el.innerHTML =
       btn('zin', 'in', 'In', 'Zoom in') +
       btn('zout', 'out', 'Out', 'Zoom out') +
@@ -26,7 +30,8 @@ export function init() {
       btn('look', 'top', isTop() ? 'Tilt' : 'Top', isTop() ? 'From above now. Tilt the view back' : 'Look straight down') +
       '<span class="rdiv"></span>' +
       btn('town', 'town', 'Center', 'Show downtown') +
-      btn('all', 'all', 'All', 'Show the whole model');
+      btn('all', 'all', 'All', 'Show the whole model') +
+      (app.S.today ? '' : btn('street', 'street', 'Street', 'Stand on the sidewalk'));
   };
   draw();
   el.addEventListener('click', (e) => {
@@ -36,6 +41,8 @@ export function init() {
     if (b.id === 'zout') zoomBy(1 / 1.3);
     if (b.id === 'town') fit('downtown');
     if (b.id === 'all') fit('all');
+    if (b.id === 'street') goDown();
+    if (b.id === 'leave') goUp();
     if (b.id === 'look') {
       lookDown(!isTop());
       draw();
@@ -50,5 +57,5 @@ export function init() {
   app.drawRail = draw;
   // turning the view by hand leaves the one from above
   let top = isTop();
-  app.frames.push(() => isTop() !== top && ((top = isTop()), document.activeElement?.id !== 'look' && draw()));
+  app.frames.push(() => !app.street && isTop() !== top && ((top = isTop()), document.activeElement?.id !== 'look' && draw()));
 }

@@ -1,0 +1,199 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { button, DECK, expect, places, reload, spot, tab, tapId, test } from './helpers.js';
+
+const WALK = [22, 300], // on the sidewalk of Merrick Ave
+  cam = (page) => page.evaluate(() => window.__merrick.cam()),
+  tapAt = async (page, [x, y], h = 0.8) => {
+    const p = await spot(page, x, y, h);
+    await page.mouse.click(p.x, p.y);
+  };
+/** Steps onto the sidewalk with a height for the eyes, in the plain look, which is quick to draw in a test. */
+const goDown = async (page, ft = '5') => {
+  await tab(page, 'Display');
+  await page.locator('#eye').fill(ft);
+  await page.keyboard.press('Enter');
+  await page.locator('#look').click();
+  await page.locator('#street').click();
+  await expect(page.locator('#hint')).toContainText('Tap a sidewalk or a street');
+  await tapAt(page, WALK);
+  await expect(button(page, 'Go up')).toBeVisible();
+};
+/** What is in an exported file. */
+const exported = async (page) => {
+  const [d] = await Promise.all([page.waitForEvent('download'), button(page, 'Export view').click()]),
+    dir = mkdtempSync(join(tmpdir(), 'merrick-'));
+  expect(d.suggestedFilename()).toMatch(/^merrick-view-\d{4}-\d\d-\d\d-\d{6}\.zip$/);
+  await d.saveAs(join(dir, 'v.zip'));
+  execFileSync('unzip', ['-qq', join(dir, 'v.zip'), '-d', dir]);
+  return { text: readFileSync(join(dir, 'camera.txt'), 'utf8'), png: (n) => readFileSync(join(dir, `${n}.png`)) };
+};
+/** Some colors of a picture: [share that is white, share that is black, how many different ones]. */
+const colors = (page, png) =>
+  page.evaluate(async (src) => {
+    const i = await createImageBitmap(await (await fetch(src)).blob()),
+      c = new OffscreenCanvas(i.width, i.height),
+      g = c.getContext('2d');
+    g.drawImage(i, 0, 0);
+    const d = g.getImageData(0, 0, i.width, i.height).data,
+      all = new Set();
+    let white = 0,
+      black = 0;
+    for (let k = 0; k < d.length; k += 4) {
+      if (d[k] > 250 && d[k + 1] > 250 && d[k + 2] > 250) white++;
+      if (d[k] < 5 && d[k + 1] < 5 && d[k + 2] < 5) black++;
+      all.add((d[k] << 16) | (d[k + 1] << 8) | d[k + 2]);
+    }
+    return { w: i.width, h: i.height, white: (4 * white) / d.length, black: (4 * black) / d.length, kinds: all.size };
+  }, `data:image/png;base64,${png.toString('base64')}`);
+
+test('the street camera needs an eye height from the user, and keeps it', async ({ page }) => {
+  await page.locator('#street').click();
+  await expect(page.locator('#eye')).toBeFocused();
+  await expect(page.locator('#eye')).toHaveValue('');
+  await expect(page.locator('#stood')).toContainText('Set the height of the eyes first.');
+  await expect(button(page, 'Go up')).toHaveCount(0);
+  await page.locator('#eye').fill('900');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#eye')).toHaveValue(''); // not a height for eyes
+  await page.locator('#eye').fill('5.2');
+  await page.keyboard.press('Enter');
+  await reload(page);
+  await tab(page, 'Display');
+  await expect(page.locator('#eye')).toHaveValue('5.2');
+});
+
+test('stands on a tapped sidewalk, looks around, walks, and goes back up to the same view', async ({ page }) => {
+  await page.locator('#look').click();
+  const above = await cam(page),
+    was = await places(page);
+  await page.locator('#look').click();
+  await goDown(page);
+  const a = await cam(page);
+  expect(a.iso).toBe(false);
+  expect(a.pos[1]).toBeCloseTo(5.8, 1); // 5 ft over a sidewalk that is 0.8 ft up
+  await expect(page.locator('#blocks')).toBeHidden();
+  await page.locator('#render').uncheck();
+  // a drag turns the head and does not move the feet, or anything on the board
+  const before = await spot(page, 22, 700, 5);
+  await page.mouse.move(600, 420);
+  await page.mouse.down();
+  await page.mouse.move(700, 430, { steps: 4 });
+  await page.mouse.up();
+  const after = await spot(page, 22, 700, 5);
+  expect(after.x - before.x).toBeGreaterThan(80);
+  expect((await cam(page)).pos).toEqual(a.pos);
+  // the arrow keys walk
+  await page.locator('#stage canvas').hover();
+  await page.evaluate(() => document.activeElement.blur());
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+  const b = await cam(page);
+  expect(Math.hypot(b.pos[0] - a.pos[0], b.pos[2] - a.pos[2])).toBeCloseTo(15, 0);
+  // a building can be picked and changed from here, without handles in the way
+  await page.mouse.click(930, 300);
+  await expect(page.locator('#info')).toContainText('floors');
+  await expect(button(page, 'Stretch the east side')).toBeHidden();
+  await button(page, 'Go up').click();
+  expect(await places(page)).toEqual(was);
+  const back = await cam(page);
+  back.pos.forEach((v, i) => expect(v).toBeCloseTo(above.pos[i], 0));
+  await expect(page.locator('#blocks')).toBeVisible();
+});
+
+test('does not stand on a roof or on a lot', async ({ page }) => {
+  await tab(page, 'Display');
+  await page.locator('#eye').fill('5');
+  await page.keyboard.press('Enter');
+  await page.locator('#look').click();
+  for (const at of [DECK, [480, -60]]) {
+    if (!(await page.evaluate(() => window.__merrick.tool === 'stand'))) await page.locator('#street').click();
+    await tapAt(page, at, 0);
+    await expect(page.locator('#hint')).toContainText('There is no sidewalk or street there.');
+    await expect(button(page, 'Go up')).toHaveCount(0);
+  }
+});
+
+test('the render look has daylight that follows the day and the time', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await tab(page, 'Display');
+  await expect(page.locator('#hour')).toBeDisabled();
+  await page.getByLabel('Daylight and real materials').check();
+  await expect(page.locator('#hour')).toBeEnabled();
+  await expect(page.locator('#legend')).toBeHidden();
+  // pictures pile up while the view holds still, and start over when the light changes
+  await expect.poll(() => page.evaluate(() => window.__merrick.still()), { timeout: 60_000 }).toBeGreaterThan(0.01);
+  const id = await page.evaluate(() => window.__merrick.P.find((b) => b.deck && b.into === undefined).id);
+  expect(await page.evaluate((i) => window.__merrick.fills(i), id)).toHaveLength(1);
+  await expect(page.locator('#clock')).toHaveText('3:00 pm');
+  await page.locator('#hour').fill('9.5');
+  await expect(page.locator('#clock')).toHaveText('9:30 am');
+  // in December the sun is down by 4:30, so the time stops there
+  await page.locator('#hour').fill('18.5');
+  await page.locator('#day').selectOption('dec');
+  await expect(page.locator('#clock')).toHaveText('4:15 pm');
+  await page.getByLabel('Daylight and real materials').uncheck();
+  await expect(page.locator('#legend')).toBeVisible();
+});
+
+test('switching the render look off while it is still working shows the plain board again', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await tab(page, 'Display');
+  const look = page.getByLabel('Daylight and real materials'),
+    frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))),
+    picture = async () => {
+      await frame();
+      return (await page.locator('#stage').screenshot()).toString('base64');
+    };
+  await page.mouse.move(0, 0);
+  const was = await picture();
+  await look.focus();
+  await page.keyboard.press('Space');
+  await expect(look).toBeChecked();
+  await page.waitForFunction(() => window.__merrick.still() > 0, null, { timeout: 60_000 });
+  await page.keyboard.press('Space');
+  await expect(look).not.toBeChecked();
+  await page.evaluate(() => document.activeElement.blur());
+  expect((await picture()) === was).toBe(true);
+});
+
+test('exports a render, lines and depth of one size, with the place of the camera', async ({ page }) => {
+  await tab(page, 'Display');
+  // something picked and colored, which has to stay out of the pictures
+  await tapId(page, await page.evaluate(() => window.__merrick.P.find((b) => b.deck && b.ramp && b.into === undefined).id));
+  await tab(page, 'Zones');
+  await page.getByLabel('Zone colors').check();
+  await tab(page, 'Display');
+  const view = await cam(page),
+    was = await places(page),
+    { text, png } = await exported(page),
+    [render, lines, depth] = await Promise.all(['render', 'lines', 'depth'].map((n) => colors(page, png(n))));
+  for (const p of [render, lines, depth]) expect([p.w, p.h]).toEqual([1440, 800]);
+  expect(text).toContain('Pictures: 1440 by 800 pixels');
+  expect(text).toContain('Lens: none.');
+  expect(text).toMatch(/Latitude: 40\.6\d{5}\nLongitude: -73\.5\d{5}\n/);
+  expect(text).not.toMatch(/NaN|undefined|null|Infinity/);
+  expect(render.kinds).toBeGreaterThan(500);
+  expect(lines.white).toBeGreaterThan(0.6);
+  expect(lines.white).toBeLessThan(0.97);
+  expect(depth.kinds).toBeGreaterThan(100);
+  expect(depth.kinds).toBeLessThanOrEqual(256); // grays only
+  expect(depth.black).toBeGreaterThan(0.02); // what is past the board
+  // everything on the screen is as it was
+  expect([await places(page), await cam(page)]).toEqual([was, view]);
+  await expect(page.locator('#info h2')).toHaveText('Parking deck');
+  await expect(button(page, 'Export view')).toBeEnabled();
+  await tab(page, 'Zones');
+  await expect(page.getByLabel('Zone colors')).toBeChecked();
+});
+
+test('the camera file from the street has the eye height, the way it looks and the lens', async ({ page }) => {
+  await goDown(page, '5.4');
+  await page.locator('#render').uncheck();
+  const { text } = await exported(page);
+  expect(text).toContain('Height above the ground: 5.4 ft');
+  expect(text).toMatch(/Direction: 34\d(\.\d)? degrees from north, north/); // up Merrick Ave
+  expect(text).toMatch(/Lens: 3\d\.\d degrees from top to bottom, \d\d\.\d from side to side/);
+  await expect(button(page, 'Go up')).toBeVisible();
+});

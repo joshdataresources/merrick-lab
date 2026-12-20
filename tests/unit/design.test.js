@@ -83,7 +83,7 @@ describe('the lots, from the regulating plan', () => {
   });
 
   it('have the line around the transect', () => {
-    expect(data.edge.length).toBe(2);
+    expect(data.edge.length).toBe(1); // all in one piece, over the streets between its lots
     expect(Math.max(...data.edge.map((p) => polyArea(p.map(pairs))))).toBeGreaterThan(1_000_000);
   });
 
@@ -127,5 +127,28 @@ describe('the design streets', () => {
       if (x < -760 && y > 0 && onRoad([x, y])) n++;
     }
     expect(n).toBe(0);
+  });
+});
+
+describe('the main park', () => {
+  it('has its whole raised lawn, also the small pieces along the curved paths', () => {
+    const park = data.stays.find((s) => s.main),
+      up = park.f.filter(([, f]) => Math.min(f[2], f[5], f[8]) > 100), // higher than 10 ft, in tenths
+      on = (f, x, y) => {
+        // inside a flat shape, seen from above
+        let odd = false;
+        for (let i = 0, j = f.length - 3; i < f.length; j = i, i += 3)
+          if (f[i + 1] > y !== f[j + 1] > y && x < ((f[j] - f[i]) * (y - f[i + 1])) / (f[j + 1] - f[i + 1]) + f[i]) odd = !odd;
+        return odd;
+      };
+    // the corner by the plaza, where a path curves through the lawn
+    let all = 0,
+      open = 0;
+    for (let x = 2751; x < 3930; x += 10)
+      for (let y = -2537; y < -2150; y += 10) {
+        all++;
+        if (!up.some(([, f]) => on(f, x, y))) open++;
+      }
+    expect(open / all).toBeLessThan(0.01);
   });
 });

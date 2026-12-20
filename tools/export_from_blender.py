@@ -184,7 +184,7 @@ for f, nz, a, mat in faces(by_name["suburb homes"]):
 solids = {}
 for key, names, least in (
     ("rail", ["Original group 66", "Original group 69", "Original group 79", "Original group 88"], 30),
-    ("park", ["Park Space Comunity", "plaza"], 20),
+    ("park", ["Park Space Comunity", "plaza"], 0.5),  # its curved paths are made of very small pieces
     ("stay", ["Original group 48", "Original group 49", "Original group 50", "Original group 65", "Firehouse"], 12),
     ("library", [o.name for o in kids["BLD | Merrick Library photographic reconstruction"] if "hipped metal roof" in o.name or "eaves" in o.name] + ["Original group 78"], 12),
 ):  # fmt: skip

@@ -1,24 +1,24 @@
 // What a tap, a drag and a hover do on the model. It goes by the tool in the bar at the top. With Select, a tap picks and a
 // drag moves only what it started on. A drag that starts on nothing turns the view.
 import THREE from '../three-global.js';
-import { app, onDesign } from '../app.js';
+import { app, onBoard } from '../app.js';
 import { change, tryOut } from '../changes.js';
-import { neighbors, underLine } from '../layout/board.js';
-import { overlap, polyArea } from '../layout/clip.js';
-import { groundOf, inside, keepOn, landing, shift } from '../layout/edits.js';
+import { lotAt, neighbors, riders, spot as place, standing, underLine } from '../layout/board.js';
+import { polyArea } from '../layout/clip.js';
+import { groundOf, shift } from '../layout/edits.js';
 import { crossLine, sizeText, snapMove } from '../layout/shape.js';
-import { across, around, carry, designOutline, fromMap, lotsShown, mark, showGhost, toDesign } from '../scene/design.js';
-import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
+import { across, around, carry, designOutline, fromMap, mark, showGhost, toDesign } from '../scene/design.js';
+import { buildDowntownScene } from '../scene/downtown.js';
 import { settle } from '../scene/cameras.js';
 import { C } from '../scene/materials.js';
 import { renderer, stage } from '../scene/renderer.js';
 import { say, setTool } from './blocks.js';
-import { info, join, select } from './info.js';
+import { join, select } from './info.js';
+import { walked } from './panel.js';
 import { tag } from './tag.js';
+import * as street from '../view/street.js';
 
 const SLOP = 6; // px. A press that moves less than this is a tap
-const BELOW = -2; // a house or another building that stays. The tap is for the lot under it
-const ONTO = 0.25; // share of a building that has to lie over another one for the two to become one
 const ray = new THREE.Raycaster(),
   floor = new THREE.Plane(new THREE.Vector3(0, 1, 0)),
   spot = new THREE.Vector3();
@@ -27,9 +27,11 @@ const ray = new THREE.Raycaster(),
 let press = null;
 
 const area = (polys) => polys.reduce((a, p) => a + polyArea(p), 0);
-const isMass = (id) => id != null && onDesign() && !app.P[id].cell;
-/** What stands on the ground there, or the open ground of a lot. On the plan, the whole lot. */
-const shapeOf = (b) => (b.cell ? (app.S.view === 'plan' || !b.free.length ? b.foot : b.free) : groundOf(b));
+const isMass = (id) => id != null && onBoard() && !app.P[id].cell;
+/** On the Zones tab, cutting and merging are for the lots. The blocks that nobody changed go along. */
+const onLots = () => app.S.tab === 'zones';
+/** What stands on the ground there, or the open ground of a lot. */
+const shapeOf = (b) => (!b.cell ? groundOf(b) : onLots() || !b.free.length ? b.foot : b.free);
 const middle = (polys) => {
   const p = polys.flatMap((q) => q[0]);
   return [0, 1].map((k) => (Math.min(...p.map((c) => c[k])) + Math.max(...p.map((c) => c[k]))) / 2);
@@ -41,21 +43,28 @@ function aim(e) {
   ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 }, app.cam);
 }
 
-/** What is under the pointer: { id, point, at }. */
+/**
+ * What is under the pointer: { id, lot, point, at }. id is the block there, or the lot when its ground was hit. A house or
+ * a building that stays counts as its lot.
+ */
 function hit(e) {
   aim(e);
-  const h = app.town.visible && ray.intersectObjects(app.pick)[0];
-  if (!h) return { id: null };
-  let id = h.object.userData.own[h.faceIndex];
-  const at = onDesign() ? toDesign([h.point.x, h.point.z]) : null;
-  if (id === BELOW) {
-    const c = lotsShown() && app.P.find((b) => b.cell && b.into === undefined && b.foot.some((p) => inside(p, at)));
-    id = c ? c.id : null;
+  if (!onBoard()) return { id: null };
+  const h = ray.intersectObjects(app.pick)[0];
+  let point = h && h.point,
+    id = h ? h.object.userData.own[h.faceIndex] : -1;
+  if (!h) {
+    floor.constant = 0;
+    if (!ray.ray.intersectPlane(floor, spot)) return { id: null };
+    point = spot.clone();
   }
-  if (id === -1) id = null;
-  if (id != null && onDesign() && app.P[id].into !== undefined) id = app.P[id].into;
-  return { id, point: h.point, at };
+  const at = toDesign([point.x, point.z]),
+    mass = id >= 0 && !app.P[id].cell ? (app.P[id].into ?? id) : null,
+    lot = lotAt(app.P, at)?.id ?? null;
+  return { id: mass ?? lot, lot, point, at };
 }
+/** With the tools for lots, the lot under the pointer also through the block on it. */
+const forTool = (h) => (app.tool === 'paint' || (onLots() && (app.tool === 'cut' || app.tool === 'merge')) ? { ...h, id: h.lot } : h);
 
 /** The point on a level plane under the pointer, in the design's axes. */
 export function onGround(e, y) {
@@ -65,7 +74,7 @@ export function onGround(e, y) {
 }
 
 /** The lot, building or parking a block would land on. */
-export const target = (e) => hit(e);
+export const target = hit;
 
 // ---- Dropping
 
@@ -87,9 +96,9 @@ export function drop(ids, as, at) {
   const b = app.P[ids[0]];
   setTool('select');
   if (change(block(ids, as, at), { pick: true })) return;
-  select(ids[0]);
+  select(b.cell ? standing(app.P, b.id) : b.id, b.cell ? b.id : null);
   // the same type is there already, or the lot's zone has no buildings
-  if (b.cell) say(b.build ? 'There is no room on this lot. Erase something first.' : 'This zone has no buildings. Give the lot another zone on its card to build here.');
+  if (b.cell) say(b.kept ? 'The main park is protected. It can be cleared on its card.' : b.build ? 'There is no room on this lot. Erase something first.' : 'This zone has no buildings. Give the lot another zone on its card to build here.');
 }
 
 // ---- Cutting
@@ -97,7 +106,7 @@ export function drop(ids, as, at) {
 /** The cut for a line, or for a tap on one thing: { line, ids, v }. v is the board after it, or nothing when it can't be cut there. */
 function cutFor(line, ids) {
   if (!line) return null;
-  const on = ids || underLine(app.state, line, app.S.view === 'plan');
+  const on = ids || underLine(app.state, line, onLots());
   return { line, ids: on, v: on.length ? tryOut({ do: 'cut', ids: on, line }) : null };
 }
 const tapCut = (id, at) => (id == null || !at ? null : cutFor(crossLine(shapeOf(app.P[id]), at) || crossLine(app.P[id].cell ? app.P[id].foot : [], at), [id]));
@@ -113,14 +122,12 @@ function makeCut(c) {
   showCut(null);
   if (c && c.v) change({ do: 'cut', ids: c.ids, line: c.line.map((p) => p.map((v) => Math.round(v * 10) / 10)) });
   else if (c) say('Both parts of a cut need at least 400 sq ft.');
-  if (c && c.v) app.sel = null;
-  drawSelection();
-  info();
+  if (c && c.v) select(null);
 }
 
 // ---- Moving
 
-const movable = (id) => app.tool === 'select' && app.S.view === 'design' && !app.joining && isMass(id);
+const movable = (id) => app.tool === 'select' && !app.joining && isMass(id);
 
 function lift() {
   const b = app.P[press.id];
@@ -128,61 +135,57 @@ function lift() {
   app.held = press.id;
   if (app.sel !== press.id) select(press.id);
   mark('hover', null);
-  // the edges it can line up with: the lots, and what stands on them
-  press.near = app.P.filter((m) => m.into === undefined && m.id !== b.id && (m.cell ? m.build : !m.up)).flatMap((m) => (m.cell ? m.foot : groundOf(m)));
-  press.beside = neighbors(app.state, b.id);
+  // the edges it can line up with: the street edge first, then the lot lines, then the walls of what stands there
+  const here = app.P.filter((m) => m.into === undefined && m.id !== b.id),
+    with_ = (press.riders = app.riders = riders(app.state, b.id));
+  press.near = [app.board.blocks, here.filter((m) => m.cell && m.build).flatMap((m) => m.foot), here.filter((m) => !m.cell && !m.up && !with_.includes(m.id)).flatMap(groundOf)];
+  press.to = { by: [0, 0] };
   buildDowntownScene();
   renderer.domElement.style.cursor = 'grabbing';
 }
 
-/** The building or parking of the same type that the held one lies over, so the two can become one. */
-function over(b, ground) {
-  const own = area(ground);
-  let best = null;
-  for (const m of app.P) {
-    if (m.into !== undefined || m.cell || m.id === b.id || m.up || !!(m.deck || m.lot) !== !!(b.deck || b.lot)) continue;
-    const a = overlap(ground, groundOf(m));
-    if (a > ONTO * Math.min(own, area(groundOf(m))) && (!best || a > best.a)) best = { id: m.id, a };
-  }
-  return best && best.id;
-}
-
+/** Moves what is held with the pointer. Where there is no place for it, it waits at the last one that had room. */
 function drag(e) {
   aim(e);
   floor.constant = -press.grab.y;
   if (!ray.ray.intersectPlane(floor, spot)) return;
   const b = app.P[press.id],
-    base = app.design.base.map((v) => v / 10),
-    own = groundOf(b);
-  press.by = keepOn(b, snapMove(own, press.near, fromMap([spot.x - press.grab.x, spot.z - press.grab.z])), base);
-  const ground = shift(own, press.by),
-    under = landing(app.P, { ...b, at: press.by, foot: b.foot && ground, layers: b.layers.map((l) => (l.y0 ? l : { ...l, polys: shift(l.polys, press.by) })) }),
-    to = under ? null : over(b, ground);
-  if (to !== press.into) {
-    press.into = to;
-    mark('merge', to == null ? null : designOutline(app.P[to], { color: C.com, px: 4 }));
+    own = groundOf(b),
+    to = place(app.state, b.id, snapMove(own, press.near, fromMap([spot.x - press.grab.x, spot.z - press.grab.z])));
+  press.held = !to;
+  if (to) press.to = to;
+  const { by, under, onto = null } = press.to,
+    deck = under == null ? null : app.P[under];
+  if (onto !== press.into) {
+    press.into = onto;
+    mark('merge', onto == null ? null : designOutline(app.P[onto], { color: C.com, px: 4 }));
   }
-  carry(press.by, under ? under.H : 0);
-  tag(to != null ? `Let go to merge with ${app.P[to].name}` : under ? 'On the roof of the parking' : `${sizeText(own)}\nMoved ${Math.round(Math.hypot(...press.by))} ft`, middle(ground), (under ? under.H : 0) + b.H);
+  carry(by, deck ? deck.H : 0);
+  tag(
+    onto != null ? `Let go to merge with ${nameOf(app.P[onto])}` : deck ? 'On the roof of the parking' : `${sizeText(own)}\n${press.held ? 'No room there' : `Moved ${Math.round(Math.hypot(...by))} ft`}`,
+    middle(shift(own, by)),
+    (deck ? deck.H : 0) + b.H,
+  );
   app.shadows();
 }
+const nameOf = (b) => (b.made ? (b.deck || b.lot ? 'this parking' : 'this building') : b.name);
 
 /** Lets go of what is being dragged. keep: false puts it back where it was. */
 function letGo(keep) {
-  const { id, by, into, beside } = press;
+  const { id, to, lot } = press;
   press = null;
   app.held = null;
+  app.riders = [];
   app.ctl.enabled = true;
   renderer.domElement.style.cursor = '';
   mark('merge', null);
   tag(null);
-  const far = by && Math.hypot(...by) >= 1;
-  if (keep && far && into != null) {
-    // two that were side by side join where they stand. Anything else joins where it was let go
-    if (change({ do: 'merge', ids: [into, id], ...(beside.includes(into) ? {} : { by }) }, { pick: true })) return;
-  }
-  if (keep && far) change({ do: 'move', id, by });
-  else buildDowntownScene();
+  const far = to && Math.hypot(...to.by) >= 1;
+  // two that are side by side become one where they stand. Anything else joins where it was let go
+  if (keep && far && to.onto != null && change({ do: 'merge', ids: [to.onto, id], by: to.by }, { pick: true })) return;
+  if (keep && far && to.onto == null && change({ do: 'move', id, by: to.by })) return;
+  app.lot = lot;
+  buildDowntownScene();
 }
 
 // ---- Pressing
@@ -193,10 +196,14 @@ function down(e) {
   // a second finger zooms, so what the first one holds goes back
   stop();
   if (!e.isPrimary || e.button || e.target !== renderer.domElement) return;
-  const h = hit(e),
-    mode = !onDesign() || h.id == null ? null : app.tool === 'select' && !movable(h.id) ? null : MODE[app.tool];
+  if (app.street) return street.down(e);
+  const h = forTool(hit(e)),
+    b = h.id == null ? null : app.P[h.id],
+    // a block is for lots that can be built on. Over the others a drag turns the view
+    idle = !b || (app.tool === 'select' && !movable(h.id)) || ((app.tool === 'building' || app.tool === 'deck') && b.cell && !b.build),
+    mode = idle ? null : MODE[app.tool];
   mark('hover', null);
-  press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, id: h.id, grab: h.point, at: h.at, mode: mode || null, ids: [h.id] };
+  press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, id: h.id, lot: h.lot, grab: h.point, at: h.at, mode: mode || null, ids: [h.id] };
   // the view holds still while a mass is held, or lots are being covered
   app.ctl.enabled = !mode;
   if (mode) settle();
@@ -224,6 +231,7 @@ function gathered() {
 }
 
 function move(e) {
+  if (app.street) return street.move(e);
   if (!press || e.pointerId !== press.pointer || !press.mode) return;
   const far = Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP;
   if (press.mode === 'move') {
@@ -240,29 +248,33 @@ function move(e) {
     press.cut = cutFor([press.at, to]);
     return showCut(press.cut, press.grab.y);
   }
-  const { id } = hit(e);
+  const { id } = forTool(hit(e));
   if (id == null || press.ids.includes(id)) return;
   if (press.mode === 'paint') {
-    if (!app.P[id].cell) return;
     press.ids.push(id);
     return gathered();
   }
   if (press.mode === 'gather') {
-    if (app.P[id].cell && app.S.view === 'design' && !app.P[press.id].cell && !app.P[id].build) return;
+    if (app.P[id].cell && !app.P[press.id].cell && !app.P[id].build) return;
     if (!press.ids.some((i) => neighbors(app.state, i).includes(id))) return;
     press.ids.push(id);
     return gathered();
   }
   const ids = [...press.ids, id],
-    v = tryOut(block(ids, app.tool, press.at)),
-    was = tryOut(block(press.ids, app.tool, press.at));
+    // the first one may have this type already, and then the block on it just grows
+    [size, was] = [ids, press.ids].map((l) => {
+      const v = tryOut(block(l, app.tool, press.at)),
+        b = v ? v.P[v.made[0]] : app.P[press.id];
+      return b.cell ? 0 : area(groundOf(b));
+    });
   // a lot across the street can't be covered by the same one
-  if (!v || !was || area(groundOf(v.P[v.made[0]])) < area(groundOf(was.P[was.made[0]])) + 100) return;
+  if (size < was + 100) return;
   press.ids = ids;
   preview(ids, app.tool, press.at);
 }
 
 function up(e) {
+  if (app.street) return street.up(e, SLOP) && fromStreet(e);
   if (!press || e.pointerId !== press.pointer) return;
   if (press.on) return letGo(true);
   const p = press,
@@ -271,7 +283,9 @@ function up(e) {
   if (p.mode === 'cover') return drop(p.ids, app.tool, p.at);
   if (p.mode === 'cut') return makeCut(far ? p.cut : tapCut(p.id, p.at));
   if (p.mode === 'paint') {
-    if (!change({ do: 'zone', ids: p.ids, to: app.paint })) select(p.id);
+    if (change({ do: 'zone', ids: p.ids, to: app.paint })) return;
+    select(standing(app.P, p.id), p.id);
+    if (app.P[p.id].kept) say('The main park is protected. It can be cleared on its card.');
     return;
   }
   if (p.mode === 'gather') {
@@ -279,22 +293,42 @@ function up(e) {
     if (p.ids.length > 1) change({ do: 'merge', ids: p.ids }, { pick: true });
     else if (app.sel != null && app.joining && neighbors(app.state, app.sel).includes(p.id)) change({ do: 'merge', ids: [app.sel, p.id] }, { pick: true });
     else {
-      select(p.id);
+      select(p.id, p.lot);
       if (neighbors(app.state, p.id).length) join(true);
     }
     return;
   }
   if (far) return;
-  const { id } = hit(e);
+  const { id, lot } = hit(e);
+  if (app.tool === 'stand') return stand(e);
+  // the tap was on a lot that can't be built on
+  if ((app.tool === 'building' || app.tool === 'deck') && id != null) return drop([id], app.tool, p.at);
   if (app.tool === 'erase') {
     if (isMass(id)) erase(id);
   } else if (app.joining && app.tool === 'select') {
     if (neighbors(app.state, app.sel).includes(id)) change({ do: 'merge', ids: [app.sel, id] }, { pick: true });
-  } else select(id);
+  } else if (id != null && app.P[id].cell) select(standing(app.P, id), id);
+  else select(id, lot);
+}
+
+/** Goes down to the sidewalk or the street that was tapped. */
+function stand(e) {
+  const { id, point, at } = hit(e);
+  if (isMass(id) || !point || !street.stand(at)) return say('There is no sidewalk or street there. Tap one to stand on it.');
+  select(null);
+  setTool('select');
+  walked();
+}
+/** A tap on the street picks a building, or walks to that place. */
+function fromStreet(e) {
+  const { id, lot, at } = hit(e);
+  if (isMass(id)) select(id, lot);
+  else if (at && street.footing(at) !== null) street.stand(at);
+  else select(null);
 }
 
 export function erase(id) {
-  app.sel = null;
+  select(null);
   change({ do: 'erase', id });
 }
 
@@ -303,11 +337,12 @@ export function erase(id) {
 let hovered = null;
 /** Shows what the tool would do to what is under the pointer, and how big that is. */
 function look(e) {
-  const { id, at } = hit(e),
-    b = id == null || !onDesign() ? null : app.P[id],
+  const { id, at } = forTool(hit(e)),
+    b = id == null ? null : app.P[id],
     style = renderer.domElement.style;
-  style.cursor = movable(id) ? 'grab' : b && app.tool !== 'select' && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
-  if (app.tool === 'building' || app.tool === 'deck') return preview(b ? [id] : null, app.tool, at);
+  if (app.street) return void (style.cursor = isMass(id) ? 'pointer' : 'grab');
+  style.cursor = app.tool === 'stand' ? 'crosshair' : movable(id) ? 'grab' : b && app.tool !== 'select' && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
+  if (app.tool === 'building' || app.tool === 'deck') return preview(b && (!b.cell || b.build) ? [id] : null, app.tool, at);
   if (app.tool === 'cut') return showCut(b && tapCut(id, at), b ? tall(b) : 0);
   const key = b ? `${id} ${app.tool} ${app.sel}` : null;
   if (key === hovered) return;
@@ -348,12 +383,13 @@ export function init() {
   hover();
   addEventListener('keydown', (e) => {
     const typing = e.target.closest && e.target.closest('input, select');
+    if (app.street && !typing && street.key(e.key)) return e.preventDefault();
     if (e.key === 'Escape') {
       if (press && press.mode) stop();
       else if (app.tool !== 'select') setTool('select');
       else if (app.joining) join(false);
       else select(null);
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && app.S.view === 'design' && isMass(app.sel)) erase(app.sel);
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && !app.street && isMass(app.sel)) erase(app.sel);
   });
 }

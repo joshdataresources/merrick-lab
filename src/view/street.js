@@ -1,0 +1,124 @@
+// Standing on the sidewalk: where one can stand, looking around from there, and going back up.
+import THREE from '../three-global.js';
+import { app } from '../app.js';
+import { pairs } from '../layout/clip.js';
+import { inside } from '../layout/edits.js';
+import { size } from '../scene/cameras.js';
+import { onMap, ROAD_Y, WALK_Y } from '../scene/design.js';
+import { pcam, stage } from '../scene/renderer.js';
+
+const KEY = 'merrick-lab-eye',
+  NEAR = [20, 1], // ft in front of the camera where the view starts, from above and on the street
+  UP = 1.2, // radians that one can look up or down
+  TURN = (5 * Math.PI) / 180, // for each press of an arrow key
+  STEP = 5; // ft, the same
+
+/** The user's eye height in ft, or nothing. It has no default: it is theirs to set. */
+export function eye() {
+  try {
+    return parseFloat(localStorage.getItem(KEY)) || null;
+  } catch {
+    return app.eye || null;
+  }
+}
+export function setEye(ft) {
+  app.eye = ft;
+  try {
+    if (ft) localStorage.setItem(KEY, ft);
+    else localStorage.removeItem(KEY);
+  } catch {
+    // it works until the page closes
+  }
+  if (app.street && ft) place(app.street.at);
+}
+
+let ground; // [[polygon, box, height], …]
+/** How high the sidewalk or the street is at a point of the board, or nothing where there is neither. */
+export function footing([x, y]) {
+  ground = ground || [['brick', WALK_Y], ['walk', WALK_Y], ['bike', ROAD_Y], ['road', ROAD_Y]].flatMap(([k, h]) =>
+    app.design.land[k].map((p) => p.map(pairs)).map((p) => [p, [0, 1].flatMap((i) => [Math.min(...p[0].map((c) => c[i])), Math.max(...p[0].map((c) => c[i]))]), h]));
+  const g = ground.find(([p, b]) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inside(p, [x, y]));
+  return g ? g[2] : null;
+}
+
+/** Puts the camera at a point, at eye height. False when there is no street or sidewalk there. */
+function place(at) {
+  const h = footing(at);
+  if (h === null) return false;
+  const [x, z] = onMap(at);
+  app.street.at = at;
+  pcam.position.set(x, h + eye(), z);
+  turn(0, 0);
+  return true;
+}
+/** Turns the head, in radians: to the right and up. */
+function turn(right, up) {
+  const s = app.street;
+  s.way -= right;
+  s.up = Math.max(-UP, Math.min(UP, s.up + up));
+  pcam.rotation.set(s.up, s.way, 0, 'YXZ');
+  pcam.updateMatrixWorld();
+}
+
+/** Stands at a point of the board, in the design's axes. The way to look is the way the view from above looked. */
+export function stand(at) {
+  if (!eye() || footing(at) === null) return false;
+  if (!app.street) {
+    const cam = app.cam,
+      d = cam.getWorldDirection(new THREE.Vector3());
+    // straight down, the top of the screen is ahead
+    if (d.y < -0.99) d.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    app.street = { at, way: Math.atan2(-d.x, -d.z), up: 0, render: true, from: { cam, pos: cam.position.clone(), zoom: cam.zoom, quat: cam.quaternion.clone(), persp: pcam.position.clone() } };
+    app.ctl.enabled = false;
+    app.cam = pcam;
+    pcam.near = NEAR[1];
+    size();
+  }
+  return place(at);
+}
+
+/** Back to the view from before. */
+export function leave() {
+  if (!app.street) return;
+  const { cam, pos, zoom, quat, persp } = app.street.from;
+  app.street = null;
+  pcam.near = NEAR[0];
+  pcam.position.copy(persp);
+  app.cam = cam;
+  cam.position.copy(pos);
+  cam.quaternion.copy(quat);
+  cam.zoom = zoom;
+  app.ctl.enabled = true;
+  size();
+  app.ctl.update();
+}
+
+let held = null;
+export function down(e) {
+  held = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+}
+/** What is under the pointer stays under it. */
+export function move(e) {
+  if (!held || e.pointerId !== held.id) return;
+  const k = (2 * Math.tan((pcam.fov * Math.PI) / 360)) / stage.clientHeight;
+  turn(Math.atan((held.x - e.clientX) * k), Math.atan((e.clientY - held.y) * k));
+  held.x = e.clientX;
+  held.y = e.clientY;
+}
+/** True when it was a tap. */
+export function up(e, slop) {
+  const tap = held && e.pointerId === held.id && Math.hypot(e.clientX - held.x0, e.clientY - held.y0) <= slop;
+  held = null;
+  return tap;
+}
+export function key(k) {
+  const s = app.street;
+  if (k === 'ArrowLeft' || k === 'ArrowRight') turn(k === 'ArrowRight' ? TURN : -TURN, 0);
+  else if (k === 'ArrowUp' || k === 'ArrowDown') {
+    const { a } = app.design.turn,
+      n = k === 'ArrowUp' ? STEP : -STEP,
+      [e, f] = [-Math.sin(s.way) * n, Math.cos(s.way) * n]; // east and north
+    place([s.at[0] + Math.cos(a) * e + Math.sin(a) * f, s.at[1] - Math.sin(a) * e + Math.cos(a) * f]);
+  } else return false;
+  return true;
+}

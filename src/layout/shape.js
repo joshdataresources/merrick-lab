@@ -20,7 +20,7 @@ export function bounds(polys) {
 }
 
 /** Where a line runs through some polygons: [[from, to], ...] along it, in ft from p. */
-function through(polys, p, u) {
+export function through(polys, p, u) {
   const at = [],
     n = [-u[1], u[0]];
   for (const poly of polys)
@@ -257,21 +257,29 @@ export function crossLine(polys, p) {
   return null;
 }
 
-/** A step that lines a moved shape up with the edges of what it comes close to, in x and in y apart. near: polygons. */
-export function snapMove(polys, near, by) {
+/**
+ * A step that lines a moved shape up with the edges of what it comes close to, in x and in y apart. tiers: lists of
+ * polygons, the ones that matter most first. An edge of a later list only counts when none of the ones before is close.
+ */
+export const snapMove = (polys, tiers, by) => {
   const b = bounds(polys).map((v, i) => v + by[i % 2]);
   return by.map((v, k) => {
-    const o = 1 - k;
-    let best = CLOSE + 0.01;
-    for (const p of near)
-      p[0].forEach((q, i) => {
-        const r = p[0][(i + 1) % p[0].length];
-        if (Math.abs(q[k] - r[k]) > 1 || Math.abs(q[o] - r[o]) < 15) return;
-        if (Math.max(q[o], r[o]) < b[o] - CLOSE || Math.min(q[o], r[o]) > b[o + 2] + CLOSE) return;
-        for (const side of [b[k], b[k + 2]]) if (Math.abs(q[k] - side) < Math.abs(best)) best = q[k] - side;
-      });
-    return Math.abs(best) <= CLOSE ? tenth(v + best) : v;
+    const hit = tiers.map((near) => closest(b, near, k)).find((d) => Math.abs(d) <= CLOSE);
+    return hit === undefined ? v : tenth(v + hit);
   });
+};
+/** How far a box is from the closest edge that faces it, in x (k 0) or in y (k 1). */
+function closest(b, near, k) {
+  const o = 1 - k;
+  let best = CLOSE + 0.01;
+  for (const p of near)
+    p[0].forEach((q, i) => {
+      const r = p[0][(i + 1) % p[0].length];
+      if (Math.abs(q[k] - r[k]) > 1 || Math.abs(q[o] - r[o]) < 15) return;
+      if (Math.max(q[o], r[o]) < b[o] - CLOSE || Math.min(q[o], r[o]) > b[o + 2] + CLOSE) return;
+      for (const side of [b[k], b[k + 2]]) if (Math.abs(q[k] - side) < Math.abs(best)) best = q[k] - side;
+    });
+  return best;
 }
 
 /** "60 by 100 ft", along its own sides. "Up to" when it does not fill that. */
@@ -282,4 +290,27 @@ export function sizeText(polys) {
     [x0, y0, x1, y1] = bounds(a ? turn(polys, -a) : polys),
     [w, d] = [x1 - x0, y1 - y0];
   return `${area(polys) > 0.97 * w * d ? '' : 'Up to '}${Math.round(w)} by ${Math.round(d)} ft`;
+}
+
+const BESIDE = 0.8; // ft to each side of a lot line. A building has to cover both
+/** The lot lines around a lot, without the parts that one building or deck covers on both sides: [[from, to], ...]. over: the ground of each building. */
+export function linesOf(foot, over) {
+  const out = [];
+  for (const poly of foot)
+    for (const r of poly)
+      r.forEach((p, i) => {
+        const q = r[(i + 1) % r.length],
+          l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (l < 0.1) return;
+        const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l],
+          at = (along, side) => [p[0] + u[0] * along - u[1] * side, p[1] + u[1] * along + u[0] * side],
+          hid = over.flatMap((g) => both(through(g, at(0, BESIDE), u), through(g, at(0, -BESIDE), u))).map(([a, b]) => [Math.max(0, a), Math.min(l, b)]).filter(([a, b]) => b - a > 0.5).sort((a, b) => a[0] - b[0]);
+        if (!hid.length) return out.push([p, q]);
+        let from = 0;
+        for (const [a, b] of [...hid, [l, l]]) {
+          if (a - from > 1) out.push([at(from, 0), at(a, 0)]);
+          from = Math.max(from, b);
+        }
+      });
+  return out;
 }

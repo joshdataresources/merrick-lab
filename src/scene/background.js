@@ -51,6 +51,7 @@ export function init() {
   mesh.frustumCulled = false;
   mesh.renderOrder = -1000;
   scene.add(mesh);
+  app.plainScene.push(mesh);
 }
 
 /** Called every frame before rendering. */

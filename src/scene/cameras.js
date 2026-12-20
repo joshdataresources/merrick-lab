@@ -1,7 +1,5 @@
 import THREE from '../three-global.js';
-import { app, onDesign } from '../app.js';
-import { ground } from './geometry.js';
-import { toMap } from '../layout/lots.js';
+import { app, onBoard } from '../app.js';
 import { onMap } from './design.js';
 import { ocam, pcam, renderer, stage } from './renderer.js';
 
@@ -92,14 +90,13 @@ export function fit(what) {
       ends.y1 = Math.max(ends.y1, py + above);
     };
   if (what === 'downtown') {
-    if (onDesign()) {
-      for (const b of app.plan.filter((p) => p.layers.length))
-        for (const p of b.layers[0].polys)
-          for (const c of p[0]) if (Math.abs(c[0]) < CORE) add(onMap(c), 60, b.H);
-    } else for (const l of app.lots) for (const u of [0, l.w]) for (const v of [0, l.d]) add(ground(toMap(l, [u, v])), 60, 120);
+    // the same frame for the board and for today, so the two can be compared
+    for (const b of app.plan.filter((p) => p.layers.length))
+      for (const p of b.layers[0].polys)
+        for (const c of p[0]) if (Math.abs(c[0]) < CORE) add(onMap(c), 60, b.H);
     // the station's label is about 130 px wide, so leave room for it at this size of screen
     for (let i = 0; i < 2; i++) add(app.station, (70 * (ends.x1 - ends.x0)) / (free * app.VH), 120);
-  } else if (onDesign()) {
+  } else if (onBoard()) {
     const [x0, y0, x1, y1] = app.design.base.map((v) => v / 10);
     for (const x of [x0, x1]) for (const y of [y0, y1]) add(onMap([x, y]), 80, 80);
   } else for (const x of [-H, H]) for (const z of [-H, H]) add([x, z], 80, 80);
