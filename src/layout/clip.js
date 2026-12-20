@@ -32,13 +32,21 @@ export const polyArea = (p) => p.reduce((a, r, i) => a + (i ? -1 : 1) * Math.abs
 // whole tenths of a foot, so edges that touch are exactly the same
 const tenths = (p) => p.map((r) => r.map(([x, y]) => [Math.round(x * 10), Math.round(y * 10)]));
 /** Corners that turn. Points along a straight wall would draw as extra vertical lines. */
-const corners = (r) =>
-  r.filter(([x, y], i) => {
-    const [x0, y0] = r[(i + r.length - 1) % r.length],
-      [x1, y1] = r[(i + 1) % r.length],
+const corners = (r) => {
+  const out = [...r];
+  // one at a time, so a corner drawn as two points close together keeps one of them
+  for (let i = 0; i < out.length && out.length > 3; ) {
+    const [x, y] = out[i],
+      [x0, y0] = out[(i + out.length - 1) % out.length],
+      [x1, y1] = out[(i + 1) % out.length],
       l = Math.hypot(x1 - x0, y1 - y0);
-    return l < 0.01 || Math.abs((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) / l > 0.25;
-  });
+    if (l > 0.01 && Math.abs((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) / l <= 0.25) {
+      out.splice(i, 1);
+      i = Math.max(0, i - 1);
+    } else i++;
+  }
+  return out;
+};
 
 /** Polygons that touch or overlap, joined into as few as possible. Holes under 25 sq ft close up. */
 export const join = (polys) =>

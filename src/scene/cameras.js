@@ -1,5 +1,5 @@
 import THREE from '../three-global.js';
-import { app } from '../app.js';
+import { app, onDesign } from '../app.js';
 import { ground } from './geometry.js';
 import { toMap } from '../layout/lots.js';
 import { onMap } from './design.js';
@@ -15,6 +15,15 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Screen width the rail and the panel cover, so the view centers between them. */
 export const covered = () => (app.VW > 1100 ? [88, 332] : app.VW > 760 ? [88, 300] : [0, 0]);
 
+/** Screen height the bar with the tools covers: at the top, or on a phone at the bottom, under the colors' key. */
+function bars() {
+  const bar = document.getElementById('blocks').getBoundingClientRect(),
+    v = stage.getBoundingClientRect();
+  if (!bar.height) return [0, 0];
+  return app.VW > 760 ? [bar.bottom - v.top, 0] : [document.getElementById('legend').getBoundingClientRect().bottom - v.top, v.bottom - bar.top];
+}
+let [over, under] = [0, 0];
+
 function controls() {
   const t = app.ctl ? app.ctl.target.clone() : new THREE.Vector3();
   if (app.ctl) app.ctl.dispose();
@@ -29,6 +38,19 @@ function controls() {
   c.target.copy(t);
 }
 
+/** Stops the view from gliding on after a turn, right where it is. */
+export function settle() {
+  const c = app.ctl,
+    p = app.cam.position.clone(),
+    t = c.target.clone();
+  c.enableDamping = false;
+  c.update(); // without damping, this forgets what was left of the turn
+  app.cam.position.copy(p);
+  c.target.copy(t);
+  c.enableDamping = true;
+  c.update();
+}
+
 export function size() {
   const w = (app.VW = stage.clientWidth),
     h = (app.VH = Math.max(1, stage.clientHeight)),
@@ -41,7 +63,7 @@ export function size() {
   ocam.bottom = -f;
   pcam.aspect = w / h;
   for (const c of [ocam, pcam]) {
-    c.setViewOffset(w, h, (r - l) / 2, 0, w, h);
+    c.setViewOffset(w, h, (r - l) / 2, (under - over) / 2, w, h);
     c.updateProjectionMatrix();
   }
   if (app.selG) app.selG.traverse((o) => o.material && o.material.resolution && o.material.resolution.set(w, h));
@@ -49,11 +71,15 @@ export function size() {
 
 /** 'downtown' frames the new buildings and the station, 'all' the whole model. */
 export function fit(what) {
+  settle();
+  [over, under] = bars();
   const H = app.half,
+    way = isTop() ? down() : FROM, // looking straight down stays that way
     [l, r] = covered(),
     free = Math.max(200, app.VW - l - r) / app.VH,
-    right = new THREE.Vector3(0, 1, 0).cross(FROM).normalize(),
-    up = FROM.clone().cross(right),
+    high = Math.max(200, app.VH - over - under) / app.VH,
+    right = new THREE.Vector3(0, 1, 0).cross(way).normalize(),
+    up = way.clone().cross(right),
     ends = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 },
     // room around a point, in ft: side to side, and above it
     add = ([x, z], side, above) => {
@@ -66,26 +92,26 @@ export function fit(what) {
       ends.y1 = Math.max(ends.y1, py + above);
     };
   if (what === 'downtown') {
-    if (app.S.view === 'design') {
+    if (onDesign()) {
       for (const b of app.plan.filter((p) => p.layers.length))
         for (const p of b.layers[0].polys)
           for (const c of p[0]) if (Math.abs(c[0]) < CORE) add(onMap(c), 60, b.H);
     } else for (const l of app.lots) for (const u of [0, l.w]) for (const v of [0, l.d]) add(ground(toMap(l, [u, v])), 60, 120);
     // the station's label is about 130 px wide, so leave room for it at this size of screen
     for (let i = 0; i < 2; i++) add(app.station, (70 * (ends.x1 - ends.x0)) / (free * app.VH), 120);
-  } else if (app.S.view === 'design') {
+  } else if (onDesign()) {
     const [x0, y0, x1, y1] = app.design.base.map((v) => v / 10);
     for (const x of [x0, x1]) for (const y of [y0, y1]) add(onMap([x, y]), 80, 80);
   } else for (const x of [-H, H]) for (const z of [-H, H]) add([x, z], 80, 80);
-  app.f = Math.max((ends.x1 - ends.x0) / 2 / free, (ends.y1 - ends.y0) / 2) * 1.04;
+  app.f = Math.max((ends.x1 - ends.x0) / 2 / free, (ends.y1 - ends.y0) / 2 / high) * 1.04;
   // the ground point in the middle of the view
   const cx = (ends.x0 + ends.x1) / 2,
     cy = (ends.y0 + ends.y1) / 2,
     mid = right.clone().multiplyScalar(cx).addScaledVector(up, cy);
-  mid.addScaledVector(FROM, -mid.y / FROM.y);
+  mid.addScaledVector(way, -mid.y / way.y);
   ocam.zoom = 1;
   app.ctl.target.copy(mid);
-  app.cam.position.copy(mid).addScaledVector(FROM, app.cam === ocam ? 6000 : app.f / TAN);
+  app.cam.position.copy(mid).addScaledVector(way, app.cam === ocam ? 6000 : app.f / TAN);
   size();
   app.ctl.update();
 }
@@ -121,8 +147,29 @@ export function zoomBy(k) {
 
 export const isIso = () => app.cam === ocam;
 
+let from = null; // the way the view looked before it went straight down
+/** Straight down, a hair to the south so the design's north is up. */
+const down = () => {
+  const [x0, z0] = onMap([0, 0]),
+    [x1, z1] = onMap([0, -1]);
+  return new THREE.Vector3((x1 - x0) * 0.001, 1, (z1 - z0) * 0.001).normalize();
+};
+export const isTop = () => app.cam.position.clone().sub(app.ctl.target).normalize().y > 0.999;
+/** Looks straight down with the design's north up, or goes back to the view from before. */
+export function lookDown(on) {
+  if (on === isTop()) return;
+  settle();
+  const t = app.ctl.target,
+    v = app.cam.position.clone().sub(t);
+  if (on) from = v.clone().normalize();
+  const dir = on ? down() : from || FROM;
+  app.cam.position.copy(t).addScaledVector(dir, v.length());
+  app.ctl.update();
+}
+
 export function init() {
   app.cam = ocam;
+  ocam.position.copy(FROM); // not straight down, which framing would keep
   app.VW = stage.clientWidth;
   app.VH = Math.max(1, stage.clientHeight);
   controls();

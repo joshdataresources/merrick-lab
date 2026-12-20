@@ -1,11 +1,12 @@
 import { app } from '../app.js';
-import { fit, isIso, toggleCamera, zoomBy } from '../scene/cameras.js';
+import { fit, isIso, isTop, lookDown, toggleCamera, zoomBy } from '../scene/cameras.js';
 
 const ICON = {
   in: '<circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M16 16l5 5"/>',
   out: '<circle cx="11" cy="11" r="7"/><path d="M8 11h6M16 16l5 5"/>',
   iso: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
   persp: '<path d="M3 20L9 6h6l6 14z"/><path d="M6 13h12"/>',
+  top: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10h16M11 10v10"/>',
   town: '<path d="M4 21V9l6-4v16M10 21V11h10v10M14 15h2M2 21h20"/>',
   all: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
 };
@@ -22,6 +23,7 @@ export function init() {
       (isIso()
         ? btn('cam', 'persp', 'Persp', 'Isometric now. Switch to perspective')
         : btn('cam', 'iso', 'Iso', 'Perspective now. Switch to isometric')) +
+      btn('look', 'top', isTop() ? 'Tilt' : 'Top', isTop() ? 'From above now. Tilt the view back' : 'Look straight down') +
       '<span class="rdiv"></span>' +
       btn('town', 'town', 'Center', 'Show downtown') +
       btn('all', 'all', 'All', 'Show the whole model');
@@ -34,6 +36,11 @@ export function init() {
     if (b.id === 'zout') zoomBy(1 / 1.3);
     if (b.id === 'town') fit('downtown');
     if (b.id === 'all') fit('all');
+    if (b.id === 'look') {
+      lookDown(!isTop());
+      draw();
+      document.getElementById('look').focus();
+    }
     if (b.id === 'cam') {
       toggleCamera();
       draw();
@@ -41,4 +48,7 @@ export function init() {
     }
   });
   app.drawRail = draw;
+  // turning the view by hand leaves the one from above
+  let top = isTop();
+  app.frames.push(() => isTop() !== top && ((top = isTop()), document.activeElement?.id !== 'look' && draw()));
 }

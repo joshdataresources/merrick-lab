@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import data from '../../src/data/design.json';
-import { polyArea } from '../../src/layout/clip.js';
-import { readDesign } from '../../src/layout/design.js';
+import { overlap, pairs, polyArea } from '../../src/layout/clip.js';
+import { readDesign, readGrid } from '../../src/layout/design.js';
 
 const plan = readDesign(data);
 
 describe('the design from the Blender model', () => {
   it('has the buildings, the three parking decks and the seven surface lots, and no rings', () => {
-    expect(plan.filter((b) => !b.deck && !b.lot && !b.open)).toHaveLength(97);
+    expect(plan.filter((b) => !b.deck && !b.lot)).toHaveLength(97);
     expect(plan.filter((b) => b.lot)).toHaveLength(7);
     expect(plan.filter((b) => b.deck).map((b) => b.name)).toEqual(['Two-level parking deck', 'Parking deck with homes', 'Long garage']);
     for (const b of data.buildings) expect(b, b.n).not.toHaveProperty('ring');
   });
 
   it('stacks floors with no gaps and nothing above the building height', () => {
-    for (const b of plan.filter((p) => !p.lot && !p.open)) {
+    for (const b of plan.filter((p) => !p.lot)) {
       expect(Math.min(...b.layers.map((l) => l.y0)), b.name).toBe(0);
       expect(Math.max(...b.layers.map((l) => l.y1)), b.name).toBeCloseTo(b.H, 5);
       for (const l of b.layers) {
@@ -33,7 +33,7 @@ describe('the design from the Blender model', () => {
 
 describe('simple boxes', () => {
   const edges = (p) => p[0].map((a, i) => [a, p[0][(i + 1) % p[0].length]]);
-  const homes = plan.filter((b) => !b.deck && !b.lot && !b.open);
+  const homes = plan.filter((b) => !b.deck && !b.lot);
 
   it('has no cut corners, window bays or small jogs', () => {
     for (const b of homes)
@@ -63,7 +63,7 @@ describe('simple boxes', () => {
   });
 });
 
-describe('the original lots, from the regulating plan', () => {
+describe('the lots, from the regulating plan', () => {
   it('has the whole plan, by zone', () => {
     const n = (z) => data.lots.filter((l) => l.z === z).length;
     expect(data.lots.length).toBeGreaterThan(550);
@@ -73,13 +73,27 @@ describe('the original lots, from the regulating plan', () => {
     expect([n('T3') > 45, n('T4') > 30, n('T5') > 55, n('deck')]).toEqual([true, true, true, 4]);
   });
 
+  it('are whole shapes that do not lie over each other or over the main streets', () => {
+    const feet = readGrid(data).map((c) => c.foot);
+    for (const f of feet) expect(polyArea(f[0])).toBeGreaterThan(350);
+    const near = feet.filter((_, i) => data.lots[i].z !== 'T2');
+    near.forEach((f, i) => near.forEach((g, j) => i < j && expect(overlap(f, g), `${i} ${j}`).toBeLessThan(40)));
+    const main = [[[[-40, 800], [0, 800], [0, 1200], [-40, 1200]]], [[[-700, -540], [700, -540], [700, -460], [-700, -460]]]]; // Merrick Ave, Sunrise Hwy
+    for (const f of feet) expect(overlap(f, main)).toBe(0);
+  });
+
+  it('have the line around the transect', () => {
+    expect(data.edge.length).toBe(2);
+    expect(Math.max(...data.edge.map((p) => polyArea(p.map(pairs))))).toBeGreaterThan(1_000_000);
+  });
+
   it('puts every building on the plan on at least one lot', () => {
     const off = plan.filter((b) => !b.on.length).map((b) => b.name);
     expect(off).toEqual([]);
   });
 
   it('agrees with the model about which zone the main blocks are in', () => {
-    const zones = (name) => new Set(plan.filter((b) => b.name.startsWith(name)).map((b) => b.on.some((i) => data.lots[i].z === 'T5')));
+    const zones = (name) => new Set(plan.filter((b) => b.name.startsWith(name)).map((b) => b.on.some((i) => ['T5', 'mix'].includes(data.lots[i].z))));
     for (const name of ['Park East', 'Park Central', 'Park West', 'Station West', 'Boulevard', 'Grocery', 'T-5']) expect(zones(name), name).toEqual(new Set([true]));
   });
 });

@@ -1,10 +1,12 @@
-/* Pure: design.json in, building records out. */
+/* Pure: design.json in, building and lot records out. */
 import { pairs } from './clip.js';
+import { usualFloors } from './edits.js';
+
+const shapes = (list) => list.map((p) => p.map(pairs));
 
 /**
- * Records in feet, in the design's own axes: buildings, parking decks, surface parking (lot) and the original lots
- * with no new building (open). foot is the ground that parking covers, or that can be built on. on lists the
- * original lots it stands on, and houses the ones that have to go before an open lot is built on.
+ * The proposed buildings, parking decks and surface parking (lot), in feet and in the design's own axes. foot is the
+ * ground that parking covers. on lists the lots it stands on.
  */
 export const readDesign = (data) =>
   data.buildings.map((b, id) => ({
@@ -15,37 +17,41 @@ export const readDesign = (data) =>
     floors: b.fl,
     deck: !!b.deck,
     lot: !!b.lot,
-    open: !!b.open,
-    park: !!b.park || undefined, // one of the parks along Sunrise
-    houses: b.houses,
+    open: false,
     stalls: b.stalls,
     on: b.on,
-    foot: b.foot && b.foot.map((p) => p.map(pairs)),
+    foot: b.foot && shapes(b.foot),
     zone: b.z, // in the regulating plan
     transect: b.t, // in the Blender model
-    layers: b.s.map(([y0, y1, polys, roof]) => ({ y0: y0 / 10, y1: y1 / 10, polys: polys.map((p) => p.map(pairs)), roof: !!roof })),
+    layers: b.s.map(([y0, y1, polys, roof]) => ({ y0: y0 / 10, y1: y1 / 10, polys: shapes(polys), roof: !!roof })),
   }));
 
-const shapes = (list) => list.map((p) => p.map(pairs));
-
-/** The original lots under the proposed buildings. They follow the records above, and are on the board once it is cleared. */
-export const readSites = (data) =>
-  data.sites.map((s, k) => ({
+/** The lots in the regulating plan, fitted to the design's streets. They are numbered after the buildings. */
+export const readGrid = (data) =>
+  data.lots.map((l, k) => ({
     id: data.buildings.length + k,
-    name: 'Original lot',
-    min: s.min,
+    cell: true,
+    open: true,
+    name: l.n || 'Lot',
+    min: l.min,
     H: 0,
     floors: 0,
     deck: false,
     lot: false,
-    open: false,
-    site: true,
-    houses: s.houses,
-    on: s.on,
-    foot: shapes(s.foot),
-    zone: s.z,
+    park: !!l.park || undefined, // one of the parks along Sunrise, which can be built on
+    houses: l.h || [],
+    stays: l.s || [],
+    on: [k],
+    foot: [[pairs(l.p)]],
+    zone: l.z,
     layers: [],
   }));
 
-/** Where a building or parking can be stretched to: every lot and the alleys between them, up to the streets and sidewalks. */
-export const readRoom = (data) => shapes(data.room);
+/** The buildings that stay: the ground they cover, and whether it is the park. */
+export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park }));
+
+/** Everything that the changes are made to. room is where something can be stretched to: every lot and the alleys between them. */
+export function readBoard(data) {
+  const plan = readDesign(data);
+  return { plan, lots: readGrid(data), room: shapes(data.room), stays: readStays(data), usual: usualFloors(plan) };
+}

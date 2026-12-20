@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -27,7 +29,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
-      - run: mkdir site && cp dist/merrick-lab.html site/index.html
+      - run: mkdir -p site/before && cp dist/merrick-lab.html site/index.html
+      # the version before the lots could be cut and painted. Layouts that were made in it still open there
+      - run: |
+          git worktree add ../before 2ad99c5
+          cd ../before && npm ci && npm run build
+          cp dist/merrick-lab.html "$GITHUB_WORKSPACE/site/before/index.html"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

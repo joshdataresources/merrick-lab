@@ -1,8 +1,8 @@
 // The part that changes: today's downtown buildings, hub massing on their lots, or the proposed design.
 import THREE from '../three-global.js';
-import { app } from '../app.js';
+import { app, onDesign } from '../app.js';
 import { pairs } from '../layout/clip.js';
-import { neighbors } from '../layout/edits.js';
+import { neighbors } from '../layout/board.js';
 import { buildDowntown, toMap } from '../layout/lots.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushPrism } from './geometry.js';
 import { C, floorTex, PTS_GLASS } from './materials.js';
@@ -21,7 +21,7 @@ export function buildDowntownScene() {
   scene.add(G);
   app.pick = [];
   const edges = [];
-  if (app.S.view === 'design') buildDesignScene(G);
+  if (onDesign()) buildDesignScene(G);
   else if (app.S.view === 'now') {
     const A = acc();
     for (const o of app.data.others)
@@ -45,7 +45,7 @@ export function buildDowntownScene() {
       app.pick.push(mesh(by[k], new THREE.MeshLambertMaterial({ color: C[k], map: floorTex, ...glass }), { cast: k !== 'pts', receive: k !== 'pts' }));
     }
   }
-  if (app.S.view !== 'design') G.add(...app.pick, lines(edges, C.edge, 0.45));
+  if (!onDesign()) G.add(...app.pick, lines(edges, C.edge, 0.45));
   drawSelection();
   renderer.shadowMap.needsUpdate = true;
 }
@@ -57,9 +57,9 @@ export function drawSelection() {
     app.selG = null;
   }
   if (app.sel == null) return;
-  if (app.S.view === 'design') {
-    app.selG = designOutline(app.P[app.sel], { lots: !app.joining && app.held == null });
-    if (app.joining) for (const i of neighbors(app.P, app.links, app.sel)) app.selG.add(...designOutline(app.P[i], { color: C.com, px: 3 }).children);
+  if (onDesign()) {
+    app.selG = designOutline(app.P[app.sel], { under: !app.joining && app.held == null });
+    if (app.joining) for (const i of neighbors(app.state, app.sel)) if (app.S.view === 'design' || app.P[i].cell) app.selG.add(...designOutline(app.P[i], { color: C.com, px: 3 }).children);
     scene.add(app.selG);
     return;
   }

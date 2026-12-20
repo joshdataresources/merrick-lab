@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "data": "python3 tools/build_data.py && python3 tools/build_design.py",
-    "lots": "python3 tools/trace_lots.py && python3 tools/build_design.py",
+    "lots": "python3 tools/read_plan.py && python3 tools/build_design.py",
     "test": "vitest run",
     "e2e": "playwright test",
     "check": "npm run build && vitest run && playwright test"

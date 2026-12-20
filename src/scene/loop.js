@@ -1,5 +1,8 @@
 import THREE from '../three-global.js';
-import { app } from '../app.js';
+import { app, onDesign } from '../app.js';
+import { pairs } from '../layout/clip.js';
+import { bounds } from '../layout/shape.js';
+import { onMap } from './design.js';
 import { tickBackground } from './background.js';
 import { renderer, scene } from './renderer.js';
 
@@ -12,12 +15,18 @@ export function initNames() {
     ['Merrick station', app.station, 45, true],
     ['Sunrise Hwy', app.onSunrise, 4, false, app.designNames.sunrise],
     ['Merrick Ave', app.onMerrick, 4, false, app.designNames.merrick],
-  ].map(([text, p, y, pin, q = p]) => {
+    // the lots with a name on the plan, in the middle of each
+    ...app.design.lots.filter((l) => l.n).map((l) => {
+      const [x0, y0, x1, y1] = bounds([[pairs(l.p)]]),
+        at = onMap([(x0 + x1) / 2, (y0 + y1) / 2]);
+      return [l.n, at, 4, false, at, true];
+    }),
+  ].map(([text, p, y, pin, q = p, plan = false]) => {
     const el = document.createElement('span');
     el.className = pin ? 'name pin' : 'name';
     el.textContent = text;
     box.appendChild(el);
-    return { el, p: new THREE.Vector3(p[0], y, p[1]), q: new THREE.Vector3(q[0], y, q[1]), pin };
+    return { el, p: new THREE.Vector3(p[0], y, p[1]), q: new THREE.Vector3(q[0], y, q[1]), pin, plan };
   });
 }
 
@@ -26,8 +35,8 @@ export function frame() {
   tickBackground();
   renderer.render(scene, app.cam);
   for (const n of app.names) {
-    v.copy(app.S.view === 'design' ? n.q : n.p).project(app.cam);
-    n.el.hidden = v.z > 1 || v.z < -1 || (!n.pin && !app.S.names);
+    v.copy(onDesign() ? n.q : n.p).project(app.cam);
+    n.el.hidden = v.z > 1 || v.z < -1 || (n.plan ? app.S.view !== 'plan' : !n.pin && !app.S.names);
     n.el.style.left = ((v.x + 1) / 2) * app.VW + 'px';
     n.el.style.top = ((1 - v.y) / 2) * app.VH + 'px';
   }

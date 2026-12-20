@@ -16,6 +16,7 @@ export const DEFAULTS = {
   trees: true,
   lots: true,
   names: true,
+  fit: 'lot', // what a block fills: the whole 'lot', or the biggest straight 'box' in it
   color: 'type', // the design's buildings and parking by 'type', by 'zone' or all 'white'
 };
 
