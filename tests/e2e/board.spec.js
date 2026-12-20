@@ -2,7 +2,7 @@ import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, lot
 
 test('opens on plain blocks, one on every lot with a rule', async ({ page }) => {
   await expect(page.locator('#load')).toBeHidden();
-  await expect(page.locator('#sum')).toHaveText('142 buildings and 3 parking decks. The tallest is 72 ft, 6 floors.');
+  await expect(page.locator('#sum')).toHaveText('146 buildings and 3 parking decks. The tallest is 72 ft, 6 floors.');
   await expect(page.locator('#park')).toContainText('1,600, your count');
   await expect(button(page, 'Fill from rules')).toBeDisabled();
   await expect(button(page, 'Undo')).toBeDisabled();
@@ -76,11 +76,11 @@ test('fills the board again and clears it, and keeps zones, rules and cut lots',
   await page.locator('#zone').selectOption('T4');
   await is(page, 'Building', 4);
   await button(page, 'Clear board').click();
-  await expect(sum).toHaveText('The board is empty. 145 open lots with a rule to fill.');
+  await expect(sum).toHaveText('The board is empty. 149 open lots with a rule to fill.');
   await expect(page.locator('#park')).toContainText('No parking on the board.');
   await expect(button(page, 'Clear board')).toBeDisabled();
   await button(page, 'Fill from rules').click();
-  await expect(sum).toContainText('142 buildings and 3 parking decks.');
+  await expect(sum).toContainText('146 buildings and 3 parking decks.');
   expect((await block(page, await blockAt(page, HOUSE))).floors).toBe(4);
   // still there after a reload
   const now = await places(page);
@@ -102,7 +102,7 @@ test('the Blender design loads only when asked, and Back to the plan and Fill br
   await expect(page.locator('#hint')).toContainText('cut back');
   await button(page, 'Fill from rules').click();
   expect(await has()).toBe(false);
-  await expect(page.locator('#sum')).toContainText('142 buildings and 3 parking decks.');
+  await expect(page.locator('#sum')).toContainText('146 buildings and 3 parking decks.');
   await button(page, 'Undo').click();
   await button(page, 'Undo').click();
   expect(await places(page)).toEqual(was);
@@ -187,13 +187,13 @@ test('parking has levels, down to a surface lot, and switches to a building and 
   await is(page, 'Parking', 0);
   await expect(page.locator('#info')).toContainText('HeightSurface parking');
   await expect(less).toBeDisabled();
-  await expect(sum).toContainText('142 buildings, 2 parking decks and 1 parking lot.');
+  await expect(sum).toContainText('146 buildings, 2 parking decks and 1 parking lot.');
   await button(page, 'Add a level').click();
   await button(page, 'Add a level').click();
   await button(page, 'Add a level').click();
   await is(page, 'Parking', 3);
   await turnInto(page, 'Building');
-  await expect(sum).toContainText('143 buildings and 2 parking decks.');
+  await expect(sum).toContainText('147 buildings and 2 parking decks.');
   await expect(page.locator('#info')).toContainText('Parking removed');
   // and back, with the levels it had, as one whole deck on the same ground
   await turnInto(page, 'Parking');
@@ -495,6 +495,61 @@ test('paints a zone onto lots through the blocks on them, and changes it on the 
   await expect(page.locator('#info')).toContainText('4 to 6 floors');
   await expect(page.locator('#info h2')).toHaveText('Building, T4');
   await is(page, 'Building', 4);
+});
+
+test('a lot made a park gets trees, and loses them with the zone', async ({ page }) => {
+  const lot = await lotAt(page, HOUSE),
+    on = () => page.evaluate((i) => window.__merrick.treesOn(i), lot);
+  expect(await on()).toBe(0); // a plain block stands on it
+  await page.locator('#look').click();
+  await tap(page, HOUSE);
+  await page.locator('#zone').selectOption('park');
+  await expect.poll(on).toBeGreaterThan(0);
+  await page.locator('#zone').selectOption('T3');
+  await expect.poll(on).toBe(0);
+});
+
+test('a big lot made a park gets trees all over, around the trees that can be seen there', async ({ page }) => {
+  const lot = await lotAt(page, BIG);
+  await page.locator('#look').click();
+  await tap(page, BIG);
+  await page.locator('#zone').selectOption('park');
+  await expect.poll(() => page.evaluate((i) => window.__merrick.treesOn(i), lot)).toBeGreaterThan(20);
+  // no spot well inside the lot is far from a tree. 42.7 ft apart, as in the main park
+  const far = await page.evaluate((i) => {
+    const { P, trees } = window.__merrick,
+      r = P[i].foot[0][0],
+      [x0, x1, y0, y1] = [0, 1].flatMap((k) => [Math.min(...r.map((q) => q[k])), Math.max(...r.map((q) => q[k]))]),
+      odd = ([x, y]) => r.reduce((o, [a, b], j) => { const [c, d] = r[(j + r.length - 1) % r.length]; return b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a ? !o : o; }, false),
+      deep = ([x, y]) => [-1, 1].every((s) => odd([x + s * 43, y]) && odd([x, y + s * 43]));
+    let n = 0;
+    for (let x = x0; x <= x1; x += 10) for (let y = y0; y <= y1; y += 10) if (odd([x, y]) && deep([x, y]) && !trees.some((t) => Math.hypot(t[0] - x, t[1] - y) < 42.7)) n++;
+    return n;
+  }, lot);
+  expect(far).toBe(0);
+});
+
+test('the main park turns off and on from the Build tab', async ({ page }) => {
+  const sw = page.getByLabel('Main park', { exact: true }),
+    gone = () => page.evaluate(() => window.__merrick.P.find((b) => b.main).name),
+    lot = await lotAt(page, PARK),
+    trees = () => page.evaluate((i) => window.__merrick.treesOn(i), lot),
+    was = await trees();
+  await expect(sw).toBeChecked();
+  expect(was).toBeGreaterThan(10);
+  await sw.uncheck();
+  await expect(sw).not.toBeChecked();
+  await expect.poll(trees).toBe(0);
+  // like any other lot now
+  await tap(page, PARK);
+  await expect(page.locator('#info h2')).toHaveText('Main park, cleared');
+  await tab(page, 'Build');
+  await sw.check();
+  await expect.poll(trees).toBe(was);
+  await expect(page.locator('#info h2')).toHaveText('Main park');
+  await button(page, 'Undo').click();
+  await expect(sw).not.toBeChecked();
+  expect(await gone()).toBe('Park');
 });
 
 test('the main park is protected until it is cleared on purpose, and comes back as it was', async ({ page }) => {

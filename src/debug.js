@@ -3,9 +3,10 @@ import THREE from './three-global.js';
 import { app } from './app.js';
 import { onMap } from './scene/design.js';
 import { minus, polyArea } from './layout/clip.js';
-import { groundOf } from './layout/edits.js';
+import { groundOf, inside } from './layout/edits.js';
 import { renderer } from './scene/renderer.js';
 import { progress } from './look/render.js';
+import { footing } from './view/street.js';
 
 function onScreen(x, y, z) {
   app.cam.updateMatrixWorld(); // the camera may have moved since the last picture
@@ -39,9 +40,15 @@ export function init() {
     /** How far the still picture of the Render look is, 0 to 1. */
     still: progress,
     info: () => ({ ...renderer.info.render }),
-    cam: () => ({ iso: app.cam.isOrthographicCamera === true, pos: app.cam.position.toArray(), target: app.ctl.target.toArray(), zoom: app.cam.zoom }),
+    cam: () => ({ iso: app.cam.isOrthographicCamera === true, pos: app.cam.position.toArray(), target: app.ctl.target.toArray(), zoom: app.cam.zoom, eye: app.street ? app.cam.position.y - footing(app.street.at) : null }),
     /** The colors a building is drawn in. */
     fills: (id) => app.pick.filter((m) => m.material.visible && m.userData.own.includes(id)).map((m) => `#${m.material.color.getHexString()}`),
+    /** The trees on the board: [x, y, ground height, crown radius, height]. */
+    get trees() {
+      return app.treesNow;
+    },
+    /** How many trees stand on a lot. */
+    treesOn: (id) => app.treesNow.filter(([x, y]) => app.P[id].foot.some((p) => inside(p, [x, y]))).length,
     get lot() {
       return app.lot;
     },

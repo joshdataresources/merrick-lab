@@ -13,12 +13,14 @@ const KEY = 'merrick-lab-eye',
   TURN = (5 * Math.PI) / 180, // for each press of an arrow key
   STEP = 5; // ft, the same
 
-/** The user's eye height in ft, or nothing. It has no default: it is theirs to set. */
+/** ft. The user's eye height for everyone (2026-12-20). A height typed on the Display tab is kept in that browser. */
+export const EYE = 5.5;
+/** The eye height in ft: the one typed in this browser, or the one for everyone. */
 export function eye() {
   try {
-    return parseFloat(localStorage.getItem(KEY)) || null;
+    return parseFloat(localStorage.getItem(KEY)) || EYE;
   } catch {
-    return app.eye || null;
+    return app.eye || EYE;
   }
 }
 export function setEye(ft) {
@@ -62,7 +64,7 @@ function turn(right, up) {
 
 /** Stands at a point of the board, in the design's axes. The way to look is the way the view from above looked. */
 export function stand(at) {
-  if (!eye() || footing(at) === null) return false;
+  if (footing(at) === null) return false;
   if (!app.street) {
     const cam = app.cam,
       d = cam.getWorldDirection(new THREE.Vector3());

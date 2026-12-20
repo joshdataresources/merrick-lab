@@ -534,11 +534,82 @@ def trim(faces, lot):
     return out
 
 
-for s in stays:
+def stretch(s, lot):
+    """The main park, as drawn, is smaller than its lot in the plan. The user wants it to take up its lot (2026-12-20), so its
+    drawing and its trees are stretched to the lot, each way on its own, with the corner at the station where it was."""
+    global trees
+    (px0, py0, px1, py1), (lx0, ly0, lx1, ly1) = s["ground"].intersection(lot).bounds, lot.bounds
+    m = [(lx1 - lx0) / (px1 - px0), 0, 0, (ly1 - ly0) / (py1 - py0), lx0 - px0 * (lx1 - lx0) / (px1 - px0), ly0 - py0 * (ly1 - ly0) / (py1 - py0)]
+    to = lambda x, y: (m[0] * x + m[4], m[3] * y + m[5])
+    drawn = s["ground"].buffer(1)
+    trees = [[*to(x[0], x[1]), *x[2:]] if drawn.contains(Point(x[0], x[1])) else x for x in trees]
+    s["faces"] = [[k, [c for x, y, z in zip(f[::3], f[1::3], f[2::3]) for c in (*to(x, y), z)]] for k, f in s["faces"]]
+    s["ground"] = affinity.affine_transform(s["ground"], m)
+    print("main park stretched to its lot:", round(m[0], 3), "wide and", round(m[3], 3), "deep")
+
+
+def cut(faces, lot):
+    """Faces of a building, cut off where its lot ends, and closed there with a wall up to each roof."""
+    out, base = [], min(min(f[2::3]) for _, f in faces)
+    edge = lot.exterior
+    for m, f in faces:
+        pts = list(zip(f[::3], f[1::3], f[2::3]))
+        flat = Polygon([p[:2] for p in pts]).buffer(0)
+        if flat.area >= 0.5:  # a roof, a floor or a slope
+            a0 = np.array(pts)
+            k, *_ = np.linalg.lstsq(np.c_[a0[:, :2], np.ones(len(a0))], a0[:, 2], rcond=None)
+            z = lambda x, y: float(k @ (x, y, 1))
+            for q in polys(flat.intersection(lot)) if not lot.contains(flat) else [flat]:
+                if q.area <= 0.5:
+                    continue
+                ring = list(q.exterior.coords)[:-1]
+                out.append([m, [c for x, y in ring for c in (x, y, z(x, y))]])
+                # a new side along the lot line gets a wall down to the ground
+                for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+                    mid = Point((x0 + x1) / 2, (y0 + y1) / 2)
+                    if edge.distance(mid) < 0.01 and flat.exterior.distance(mid) > 0.01 and min(z(x0, y0), z(x1, y1)) - base > 0.5:
+                        out.append([m, [x0, y0, base, x1, y1, base, x1, y1, z(x1, y1), x0, y0, z(x0, y0)]])
+            continue
+        # a wall: kept where it stands on the lot, in its own plane
+        xy = [p[:2] for p in pts]
+        (ax, ay), (bx, by) = max(((p, q) for p in xy for q in xy), key=lambda pq: math.dist(*pq))
+        run = math.dist((ax, ay), (bx, by))
+        if run < 0.01:
+            continue
+        ux, uy = (bx - ax) / run, (by - ay) / run
+        wall = Polygon([((x - ax) * ux + (y - ay) * uy, z) for x, y, z in pts]).buffer(0)
+        on = LineString([(ax, ay), (bx, by)]).intersection(lot)
+        for piece in getattr(on, "geoms", [on]):
+            if piece.is_empty or piece.length < 0.01:
+                continue
+            s0, s1 = sorted((x - ax) * ux + (y - ay) * uy for x, y in piece.coords[:: len(piece.coords) - 1])
+            for q in polys(wall.intersection(box(s0, -1e6, s1, 1e6))):
+                if q.area > 0.05:
+                    out.append([m, [c for sv, zv in list(q.exterior.coords)[:-1] for c in (ax + sv * ux, ay + sv * uy, zv)]])
+    return out
+
+
+SCHOOL = next(i for l in lots if l.get("n") == "School" for i in l.get("s", []))
+for i, s in enumerate(stays):
+    if i == SCHOOL:
+        # the plan has house lots over the north wing of the school. Where the plan and the model disagree, the plan decides
+        lot = next(g for l, g in zip(lots, tiles) if l.get("n") == "School")
+        was, s["faces"] = s["ground"], cut(s["faces"], lot)
+        s["ground"] = s["ground"].intersection(lot)
+        print("school cut at its lot:", round(was.area), "sq ft drawn,", round(was.area - s["ground"].area), "of it on other lots")
     if s["key"] == "park":
         lot = next(g for l, g in zip(lots, tiles) if l["z"] == "park" and g.contains(s["ground"].centroid))
+        if lot is MAIN:
+            stretch(s, lot)
         was, s["faces"] = s["ground"], trim(s["faces"], lot)
         s["ground"] = s["ground"].intersection(lot)
+        if lot is MAIN:
+            # what the stretched drawing leaves open along its edge is lawn, at the height of its lowest lawn
+            low = min(min(f[2::3]) for m, f in s["faces"] if m == "grass")
+            gaps = [q for q in polys(lot.difference(s["ground"])) if q.area > 1]
+            s["faces"] += [["grass", [c for x, y in list(q.exterior.coords)[:-1] for c in (x, y, low)]] for q in gaps]
+            s["ground"] = unary_union([s["ground"], *gaps])
+            print("lawn laid where the stretched park left its lot open:", round(sum(q.area for q in gaps)), "sq ft")
         s["main"] = lot is MAIN
         print("park", round(lot.area), "sq ft. Drawn in the model:", round(was.area), "and cut off outside the lot:", round(was.area - s["ground"].area))
 

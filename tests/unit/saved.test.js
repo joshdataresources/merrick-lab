@@ -31,10 +31,15 @@ describe('changes kept between visits', () => {
     save(data, [{ do: 'more', id: 0 }]);
     forget();
     expect([earlier(), localStorage.getItem('merrick-lab-board')]).toEqual(['two-views/', old]);
+    // the one board before the school kept to its lot, when the blocks were numbered another way
+    localStorage.setItem('merrick-lab-one-board', JSON.stringify({ mark: 1, changes: [{ do: 'erase', id: 800 }] }));
+    expect([earlier(), load(data)]).toEqual(['one-board/', []]);
+    save(data, [{ do: 'more', id: 0 }]);
+    expect(JSON.parse(localStorage.getItem('merrick-lab-one-board')).changes).toEqual([{ do: 'erase', id: 800 }]);
   });
 
   it('are empty when the browser blocks storage or holds something broken', () => {
-    localStorage.setItem('merrick-lab-one-board', '{nope');
+    localStorage.setItem('merrick-lab-one-board-2', '{nope');
     expect(load(data)).toEqual([]);
     vi.stubGlobal('localStorage', undefined);
     expect([load(data), earlier()]).toEqual([[], undefined]);

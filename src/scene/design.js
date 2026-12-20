@@ -3,7 +3,8 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { common, minus, pairs } from '../layout/clip.js';
-import { housesGone, inside, staysGone, treesLeft } from '../layout/edits.js';
+import { housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
+import { grove, parkTrees } from '../layout/grove.js';
 import { faceOf } from '../look/skins.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex, surface } from './materials.js';
@@ -63,15 +64,34 @@ const stays = (g, key) => !!g && g.parent === app.designG && g.userData.key === 
 /** The ground of the main park, as it is drawn. */
 const mainPark = () => app.board.lots.find((l) => l.main).foot;
 
-let trees;
-/** The design's trees, without the ones where something was built or moved to. */
+let trees, kind, held;
+const grown = new Map(); // the trees made for each park lot, by its outline
+/** Trees for every lot that is a park, other than the main park, which has its own. They keep off the houses and the buildings that stay. */
+function parks() {
+  const D = app.design;
+  kind = kind || parkTrees(trees, [pairs(D.lots.find((l) => l.main).p)]);
+  held = held || [...Array.from({ length: D.houses.length / 15 }, (_, h) => D.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10)).map(([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]), ...app.board.stays.filter((s) => !s.main).flatMap((s) => s.ground)];
+  const out = [],
+    low = onGround(trees);
+  for (const b of app.P)
+    if (b.cell && b.into === undefined && b.zone === 'park' && !b.main) {
+      const k = JSON.stringify(b.foot);
+      if (!grown.has(k)) grown.set(k, b.foot.flatMap((poly) => grove(poly, { ...kind, taken: low, out: held }).map(([x, y, , r, h]) => [x, y, TILE_Y, r, h])));
+      out.push(...grown.get(k));
+    }
+  return out;
+}
+/** The design's trees and the ones on parks, without the ones where something was built or moved to. */
 function plant() {
   const D = app.design;
   trees = trees || Array.from({ length: D.trees.length / 5 }, (_, i) => D.trees.slice(i * 5, i * 5 + 5).map((v, k) => (k > 2 ? v / 10 : v)));
-  const t = treesLeft(trees, app.P, app.plan, !app.loaded, app.parkGone ? mainPark() : null);
-  if (stays(app.designTrees, t.length)) return;
+  const more = parks(),
+    t = treesLeft([...trees, ...more], app.P, app.plan, !app.loaded, app.parkGone ? mainPark() : null),
+    key = `${t.length} ${more.length} ${more[0]?.[0]}`;
+  app.treesNow = t;
+  if (stays(app.designTrees, key)) return;
   app.designTrees = swap(app.designTrees, treeGroup(t));
-  app.designTrees.userData.key = t.length;
+  app.designTrees.userData.key = key;
 }
 
 let boxes; // [x0, y0, x1, y1] of each house
@@ -208,7 +228,8 @@ function lots(list) {
   for (const c of list) {
     // the parks along Sunrise stay green until something is built there
     const color = colors ? (c.zone === 'mix' ? 'zT5' : `z${c.zone}`) : !c.build ? null : c.park ? 'grass' : 'open';
-    if (color)
+    // the main park's own drawing covers its whole lot, a little lower in places than a zone's color
+    if (color && !(c.main && !app.parkGone))
       for (const p of c.build ? c.free : c.foot) {
         pushFlat(to(color), inScene(p), colors && !c.build ? COVER_Y : TILE_Y, c.id);
         if (colors && c.zone === 'mix') for (const q of stripes(p)) pushFlat(to('zcommercial'), inScene(q), TILE_Y + 0.05, c.id);

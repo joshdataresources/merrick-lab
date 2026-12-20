@@ -1,7 +1,8 @@
 /* The user's changes to the board, kept in this browser so a reload doesn't lose them. */
-const KEY = 'merrick-lab-one-board';
-/** Layouts from the versions before this one. Each opens in its own version, at its own address, and is left as it is. */
+const KEY = 'merrick-lab-one-board-2';
+/** Layouts from the versions before this one, the latest first. Each opens in its own version, at its own address, and is left as it is. */
 const BEFORE = [
+  ['merrick-lab-one-board', 'one-board/'], // before the school kept to its lot, which gave the blocks other numbers, until 2026-12-20
   ['merrick-lab-board', 'two-views/'], // with a Plan and a Design view, until 2026-12-19
   ['merrick-lab-changes', 'before/'], // before the lots could be cut and their zones changed
 ];

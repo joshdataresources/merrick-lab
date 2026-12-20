@@ -47,10 +47,13 @@ The bar over the board has the same tools in every tab. It is on **Select** unle
 
 ## What stays
 
-- **The main park is protected.** It is the green lot marked Park in the regulating plan, just north of the station and east of Merrick Ave. Nothing is placed on it, moved over it or cut into it. **Clear main park** on its card, with a question first, turns it into a lot like any other. **Restore main park** and Back to the plan bring it back exactly as drawn.
+- **The main park is protected.** It is the green lot marked Park in the regulating plan, just north of the station and east of Merrick Ave. Nothing is placed on it, moved over it or cut into it. **Main park** on the Build tab turns it off and on. Off turns it into a lot like any other, and so does **Clear main park** on its card, with a question first. On, **Restore main park** and Back to the plan bring it back exactly as drawn. Undo works for all of them.
+- **The main park fills its lot.** The Blender drawing of the park, with its paths, lawns and trees, was smaller than the plan's lot and left a band along the north and the west bare. It is stretched to the lot, 1.10 times as wide and 1.15 times as deep, from its corner at the station, which stays where it was. A thin edge that the stretched drawing still leaves open is lawn.
 - **House lots (T2), public lots and churches are not built on** until they get another zone, on the card or with paint. A height for T2 in the rules opens the T2 lots too.
-- **One small building on a lot makes room** for a new one when together less than half of the lot is covered. Anything bigger stays. Eight lots with a rule stay open for that reason. One of the buildings, west of Merrick Ave, stands on two of them.
+- **One small building on a lot makes room** for a new one when together less than half of the lot is covered. Anything bigger stays. Four lots with a rule stay open for that reason. One of the buildings, west of Merrick Ave, stands on two of them.
+- **The school stays on the School lot.** As drawn in the Blender model, and in the Rhino model too, its north wing reached over four T3 lots and a T2 lot of the plan. Where the plan and the model disagree, the plan decides, so the school is cut at its lot line and closed there with a wall. Those four T3 lots now get blocks.
 - **Houses, trees and buildings that stay** go where something is built over them and come back when it leaves.
+- **A lot that is a park gets trees**, on its open ground, off its houses and the buildings that stay, and between the trees already there. They are as far apart, and as big, as the trees in the main park, half that distance in from the lot's sides, or in one row down the middle of a narrow lot. Another zone takes them away again. The main park keeps its own.
 
 ## The rules
 
@@ -65,13 +68,13 @@ The table on the Zones tab has the least floors, the most floors and what a new 
 
 ## The street and the Render look
 
-- **Street** in the bar on the left puts the camera on a sidewalk or a street that is tapped, at the eye height set on the Display tab. That height has no default. It is the user's to set. Drag to look around, tap the ground to walk there, or use the arrow keys. A tap on a building picks it, and its card works from here too.
+- **Street** in the bar on the left puts the camera on a sidewalk or a street that is tapped, at an eye height of 5.5 ft, the user's number for everyone. A height typed on the Display tab is kept in that browser, and an empty field goes back to 5.5. Drag to look around, tap the ground to walk there, or use the arrow keys. A tap on a building picks it, and its card works from here too.
 - **The Render look** comes on by itself on the street and can be switched on from above: asphalt, concrete, grass, brick and plaster, a glass ground floor and concrete decks, in daylight. The sun stands where it does over Merrick at the day and the time that are set.
 - **It stays quick.** While the view moves, one picture is drawn each time. When it holds still, 144 are laid over each other in about two and a half seconds, each with the sun and the sky from a slightly other point. That makes soft shadows, corners that darken because less sky reaches them, and smooth edges. Then it stops.
 - **All its colors are in one file**, `src/look/palette.js`.
 - **Export view** saves one zip file with four files of the same size from the same camera: `render.png`, `lines.png` (edges only, on white), `depth.png` (near is white) and `camera.txt` with the latitude, longitude, height above the ground, direction and lens. What is picked, the labels, the lot lines and the zone colors stay out of it.
 
-Undo steps back one change at a time. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes. Layouts from earlier versions open in the version they were made in: https://joshdataresources.github.io/merrick-lab/two-views/ (until 2026-12-20) and https://joshdataresources.github.io/merrick-lab/before/ (before 2026-12-19).
+Undo steps back one change at a time. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes. Layouts from earlier versions open in the version they were made in: https://joshdataresources.github.io/merrick-lab/one-board/ (the one board until the school kept to its lot, 2026-12-20, which numbered the blocks another way), https://joshdataresources.github.io/merrick-lab/two-views/ (until 2026-12-20) and https://joshdataresources.github.io/merrick-lab/before/ (before 2026-12-19).
 
 ## Run it
 
@@ -93,6 +96,9 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 | New decks | 2 levels | "two-story decks" in the same slides |
 | Lots, zones and the line around the transect | 628 lots | the user's regulating plan, `RegulatingPlans.svg` (2026-12-19). It was 624 until 2026-12-20. Where a lot of the plan runs across a street or a driveway of the design, its parts are lots of their own now |
 | Main park | 116,342 sq ft | the plan's Park lot, fitted to the sidewalks. Picked by the user on 2026-12-20 |
+| How the main park fills its lot | stretched 1.10 wide and 1.15 deep | the size of the lot over the size of the drawing on it. The user asked that it take up its lot (2026-12-20) |
+| Trees on a park | 42.7 ft apart, the sizes of its 21 trees in turn | the trees in the main park: the middle distance from each one to its nearest neighbor (36.7 ft as drawn, before the stretch) |
+| Eye height on the street | 5.5 ft | the user, 2026-12-20, for everyone |
 | Ramp opening in a plain deck | 29 by 192 ft | the size of the opening in the Blender model's two-level deck (the user, 2026-12-20). Only where it fits. Smaller decks have none |
 | Setbacks | none | the plan and the rules have no number for them |
 | Latitude and longitude | Merrick station is at 40.663769, -73.550709 | [Wikipedia](https://en.wikipedia.org/wiki/Merrick_station), read on 2026-12-20, tied to the station marker in the Rhino model. One point sets the place, and the model's north is taken as true north |
@@ -140,7 +146,7 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
 - `tools/check_fit.py` measures how well lots and blocks fit the street edge, and `tools/opening_board.mjs` gives it the board as the app opens it.
 - `src/rules/zones.js` holds the zones and the transect rules.
-- `src/layout/` is the board without any drawing: `board.js` has every change as one step, `edits.js` what can be done to one block, `shape.js` cuts, boxes and snapping, and `fit.js` what is on the lots and how to get there. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser.
+- `src/layout/` is the board without any drawing: `board.js` has every change as one step, `edits.js` what can be done to one block, `shape.js` cuts, boxes and snapping, `fit.js` what is on the lots and how to get there, and `grove.js` the trees on a park. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser.
 - `src/scene/` draws it: `design.js` the board, `context.js` and `downtown.js` today, `cameras.js` the view from above.
 - `src/look/` is the Render look: `palette.js` the colors, `skins.js` the materials, `sky.js` and `sun.js` the light, `trees.js`, and `render.js` the pictures laid over each other. It runs on three.js 0.128, which already has what it needs.
 - `src/view/` has the street camera (`street.js`), Export view (`export.js`), places on the real map (`place.js`) and the zip file (`zip.js`).

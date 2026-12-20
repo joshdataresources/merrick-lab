@@ -493,6 +493,8 @@ export const inside = (poly, [x, y]) =>
   }, false);
 
 const EDGE = 3; // ft. A tree this close to what is built goes too
+/** Trees on the ground, not on a roof of the Blender design, which can be off the board. */
+export const onGround = (trees) => trees.filter((t) => t[2] <= EDGE);
 const ON_HOUSE = 25; // sq ft of a house under a mass that take it down, so no piece of it sticks out
 export const ON_STAY = 0.1; // the same for a bigger building that stays. It can't stand through a new one
 const NEAR = [[0, 0], [EDGE, 0], [-EDGE, 0], [0, EDGE], [0, -EDGE]];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import data from '../../src/data/design.json';
-import { overlap, pairs, polyArea } from '../../src/layout/clip.js';
+import { minus, overlap, pairs, polyArea } from '../../src/layout/clip.js';
+import { inside } from '../../src/layout/edits.js';
 import { readDesign, readGrid } from '../../src/layout/design.js';
 
 const plan = readDesign(data);
@@ -141,14 +142,67 @@ describe('the main park', () => {
           if (f[i + 1] > y !== f[j + 1] > y && x < ((f[j] - f[i]) * (y - f[i + 1])) / (f[j + 1] - f[i + 1]) + f[i]) odd = !odd;
         return odd;
       };
-    // the corner by the plaza, where a path curves through the lawn
+    // the corner by the plaza, where a path curves through the lawn. The park is stretched to its lot, from the station end
+    const [x0, x1] = [2730, 5883].map((x) => 5883 - ((5883 - x) * (5883 - 2407)) / (5883 - 2730));
     let all = 0,
       open = 0;
-    for (let x = 2751; x < 3930; x += 10)
+    for (let x = x0 + 21; x < x0 + 1180 * ((5883 - 2407) / (5883 - 2730)); x += 10)
       for (let y = -2537; y < -2150; y += 10) {
         all++;
         if (!up.some(([, f]) => on(f, x, y))) open++;
       }
+    expect(x1).toBeCloseTo(5883, 5);
     expect(open / all).toBeLessThan(0.01);
+  });
+
+  it('fills its whole lot, with its paths, lawns and trees', () => {
+    const lot = data.lots.find((l) => l.main),
+      park = data.stays.find((s) => s.main),
+      ground = park.p.map((r) => r.map(pairs)),
+      edge = [pairs(lot.p)],
+      xs = edge[0].map((q) => q[0]),
+      ys = edge[0].map((q) => q[1]),
+      all = park.f.flatMap(([, f]) => f.filter((_, i) => i % 3 < 2)).map((v) => v / 10),
+      [fx, fy] = [0, 1].map((k) => all.filter((_, i) => i % 2 === k));
+    expect(ground.reduce((a, q) => a + polyArea(q), 0)).toBeGreaterThan(0.99 * polyArea(edge));
+    expect(Math.min(...fx)).toBeCloseTo(Math.min(...xs), 0);
+    expect(Math.max(...fy)).toBeCloseTo(Math.max(...ys), 0);
+    // its trees moved with it. Before, the drawing and its trees stopped at x 273
+    const here = [];
+    for (let i = 0; i < data.trees.length; i += 5) {
+      const [x, y] = data.trees.slice(i, i + 2);
+      if (inside(edge, [x, y])) here.push(x);
+    }
+    expect(here).toHaveLength(21);
+    expect(Math.min(...here)).toBeLessThan(273);
+  });
+});
+
+describe('the school', () => {
+  const lot = data.lots.find((l) => l.n === 'School'),
+    school = data.stays[lot.s[0]],
+    edge = [pairs(lot.p)],
+    side = ([x, y], [a, b], [c, d]) => {
+      const t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
+      return Math.hypot(x - a - t * (c - a), y - b - t * (d - b));
+    },
+    toEdge = (q) => Math.min(...edge[0].map((a, i) => side(q, a, edge[0][(i + 1) % edge[0].length]))),
+    corners = (f) => Array.from({ length: f.length / 3 }, (_, i) => f.slice(i * 3, i * 3 + 3).map((v) => v / 10));
+
+  it('stays on the School lot, and off the house lots beside it', () => {
+    const ground = school.p.map((r) => r.map(pairs));
+    expect(minus(ground, [edge]).reduce((a, q) => a + polyArea(q), 0)).toBeLessThan(1);
+    for (const [, f] of school.f) for (const [x, y] of corners(f)) expect(inside(edge, [x, y]) || toEdge([x, y]) < 0.6, `${x}, ${y}`).toBe(true);
+  });
+
+  it('is closed by a wall where it is cut at the lot line', () => {
+    const walls = school.f.map(([, f]) => corners(f)).filter((c) => new Set(c.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`)).size <= 2 || c.every(([x, y]) => toEdge([x, y]) < 0.6)),
+      onLine = walls.filter((c) => c.every((q) => toEdge(q) < 0.6)),
+      up = Math.max(0, ...onLine.flatMap((c) => c.map((q) => q[2])));
+    expect(onLine.length).toBeGreaterThan(0);
+    // as high as the roof it closes
+    const roofs = school.f.map(([, f]) => corners(f)).filter((c) => c.filter((q) => toEdge(q) < 0.6).length >= 2 && Math.max(...c.map((q) => q[2])) - Math.min(...c.map((q) => q[2])) < 0.5);
+    expect(roofs.length).toBeGreaterThan(0);
+    expect(up).toBeGreaterThanOrEqual(Math.max(...roofs.map((c) => c[0][2])) - 0.5);
   });
 });

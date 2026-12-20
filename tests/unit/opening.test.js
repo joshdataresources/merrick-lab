@@ -43,7 +43,7 @@ describe('the street edge', () => {
 describe('the board when it opens', () => {
   it('has a plain block on every lot with a rule, in the shape of the lot and at the floors of its zone', () => {
     const made = on(P0);
-    expect(made.length).toBe(145);
+    expect(made.length).toBe(149); // with the four house lots north of the school, which stays on its own lot
     for (const b of made) {
       const c = P0[b.cells[0]];
       expect(b.cells).toHaveLength(1);
@@ -62,7 +62,7 @@ describe('the board when it opens', () => {
   it('leaves a lot open when its zone has no floors, or when an existing building stands there', () => {
     const empty = lots(P0).filter((c) => c.zone !== 'T2' && !on(P0).some((b) => b.cells.includes(c.id)));
     for (const c of empty.filter((c) => ZONED.includes(c.zone))) expect(overlap(c.foot, board.stays.flatMap((s) => s.ground)), `lot ${c.id - drawn.length}`).toBeGreaterThan(500);
-    expect(empty.filter((c) => ZONED.includes(c.zone))).toHaveLength(8);
+    expect(empty.filter((c) => ZONED.includes(c.zone))).toHaveLength(4);
     expect(empty.filter((c) => c.zone === 'commercial')).toHaveLength(9);
   });
 
@@ -78,7 +78,7 @@ describe('the board when it opens', () => {
       r = opened(cut, { do: 'rule', zone: 'T5', set: { start: 8 } }, EMPTY);
     expect(on(r.P)).toEqual([]);
     const f = opened(cut, { do: 'rule', zone: 'T5', set: { start: 8 } }, EMPTY, { do: 'fill' });
-    expect(on(f.P)).toHaveLength(146);
+    expect(on(f.P)).toHaveLength(150);
     expect(on(f.P).filter((b) => b.zone === 'T5').every((b) => b.floors === 8)).toBe(true);
     // also from a board with changes on it
     const id = on(P0)[0].id;
@@ -104,11 +104,11 @@ describe('the board when it opens', () => {
       c = b.cells[0],
       split = { do: 'split', id: c, n: 2 },
       r = opened(split);
-    expect(on(r.P)).toHaveLength(146);
+    expect(on(r.P)).toHaveLength(150);
     const two = on(r.P).filter((m) => overlap(ground(m), P0[c].foot) > 100);
     expect(two).toHaveLength(2);
     const back = opened(split, { do: 'merge', ids: r.made.filter((i) => r.P[i].cell) });
-    expect(on(back.P)).toHaveLength(145);
+    expect(on(back.P)).toHaveLength(149);
   });
 
   it('covers lots that have blocks on them with one, of the type that is asked for', () => {
@@ -117,7 +117,7 @@ describe('the board when it opens', () => {
     for (const as of ['building', 'deck']) {
       const r = opened(drop(as, a.id, n)),
         b = r.P[r.made[0]];
-      expect([b.deck, b.floors, b.cells.length, on(r.P).length]).toEqual([as === 'deck', as === 'deck' ? 2 : 6, 2, 144]);
+      expect([b.deck, b.floors, b.cells.length, on(r.P).length]).toEqual([as === 'deck', as === 'deck' ? 2 : 6, 2, 148]);
       expect(area(ground(b))).toBeCloseTo(area(ground(a)) + area(ground(P0[n])), -2);
     }
   });
@@ -134,7 +134,7 @@ describe('the board when it opens', () => {
   it('brings the Blender design back only when asked', () => {
     const r = opened({ do: 'blender' });
     expect(on(r.P)).toHaveLength(drawn.length);
-    expect(on(opened({ do: 'blender' }, { do: 'fill' }).P)).toHaveLength(145);
+    expect(on(opened({ do: 'blender' }, { do: 'fill' }).P)).toHaveLength(149);
     expect(openLots(open()).length).toBe(0);
   });
 });

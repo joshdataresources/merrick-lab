@@ -9,7 +9,7 @@ import { setLight, setLook } from '../look/render.js';
 import { clock, DAYS, daylight } from '../look/sun.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { exportView } from '../view/export.js';
-import { eye, leave, setEye } from '../view/street.js';
+import { eye, EYE, leave, setEye } from '../view/street.js';
 import * as blocks from './blocks.js';
 import { info, select } from './info.js';
 import { clear } from './pointer.js';
@@ -36,6 +36,8 @@ const build = () => `
     <p class="note" id="park"></p>
     <div class="btns">${btn('fill', 'Fill from rules')}${btn('empty', 'Clear board')}${btn('undo', 'Undo')}</div>
     <p class="note">Fill from rules puts a plain block on every lot, in the lot's own shape and at the floors its zone starts with. Both keep your zones, rules and cut lots.</p>
+    <label class="row"><span>Main park</span><input type="checkbox" id="mainPark" /></label>
+    <p class="note" style="margin-top:0">Off clears it, so its lot can be built on. On brings it back as it is drawn.</p>
     <h2>Go back</h2>
     <div class="btns">${btn('replan', 'Back to the plan')}${btn('blender', 'Load Blender design')}</div>
     <p class="note">Back to the plan brings back the zones, lots, rules and main park as they were drawn. Load Blender design puts your modeled buildings on the board in place of these.</p>${older()}`;
@@ -68,7 +70,7 @@ const display = () => `
     ${check('lots', 'Lot lines')}
     ${check('names', 'Street names')}
     <h2>Street level</h2>
-    <label class="row"><span>Eye height, ft</span><span class="step"><input type="number" inputmode="decimal" id="eye" min="1" max="20" step="0.1" value="${eye() ?? ''}" placeholder="–" /></span></label>
+    <label class="row"><span>Eye height, ft</span><span class="step"><input type="number" inputmode="decimal" id="eye" min="1" max="20" step="0.1" value="${eye()}" placeholder="${EYE}" /></span></label>
     <div class="btns">${btn('stand', '')}</div>
     <p class="note" id="stood"></p>
     <h2>Render look</h2>
@@ -125,6 +127,7 @@ function readouts() {
     $('empty').disabled = !all.length;
     $('undo').disabled = !app.changes.length;
     $('replan').disabled = !would({ do: 'plan' });
+    $('mainPark').checked = !app.parkGone;
     $('blender').disabled = !would({ do: 'blender' });
   }
   if (S.tab === 'zones') {
@@ -143,7 +146,7 @@ function readouts() {
     $('clock').textContent = clock(S.hour);
     $('stand').textContent = app.street ? 'Go back up' : 'Stand on the sidewalk';
     $('stand').disabled = S.today;
-    $('stood').textContent = app.street ? 'Drag to look around. Tap the ground to walk there, or use the arrow keys.' : eye() ? '' : 'Set the height of the eyes first. There is no number for it yet.';
+    $('stood').textContent = app.street ? 'Drag to look around. Tap the ground to walk there, or use the arrow keys.' : '';
   }
   // with real materials there is nothing to explain, unless the colors of the zones are on
   $('legend').hidden = app.look && !S.colors;
@@ -171,14 +174,8 @@ function dress() {
   redraw();
   apply();
 }
-/** The view from the street starts with a tap on a sidewalk, and with a height for the eyes. */
-export function goDown() {
-  if (eye()) return blocks.setTool(app.tool === 'stand' ? 'select' : 'stand');
-  app.S.tab = 'display';
-  draw();
-  $('eye').focus();
-  blocks.say('Set the height of the eyes first, on the Display tab.');
-}
+/** The view from the street starts with a tap on a sidewalk. */
+export const goDown = () => blocks.setTool(app.tool === 'stand' ? 'select' : 'stand');
 /** After stepping onto the street, or back up. */
 export function walked() {
   dress();
@@ -214,6 +211,10 @@ export function init() {
   el.addEventListener('change', (e) => {
     const { show: s, rule: z, n } = e.target.dataset;
     if (e.target.id === 'hold') change({ do: 'hold', on: e.target.checked });
+    if (e.target.id === 'mainPark') {
+      blocks.setTool('select');
+      change({ do: 'park', on: e.target.checked });
+    }
     if (z) {
       const v = e.target.value.trim() === '' ? null : parseFloat(e.target.value);
       // a deck always has a number, or there would be no deck to draw
@@ -224,7 +225,7 @@ export function init() {
     if (e.target.id === 'eye') {
       const v = parseFloat(e.target.value);
       if (e.target.value.trim() === '' || (v >= 1 && v <= 20)) setEye(v || null);
-      e.target.value = eye() ?? '';
+      e.target.value = eye();
       readouts();
     }
     if (e.target.id === 'render') {

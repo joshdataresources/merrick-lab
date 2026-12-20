@@ -49,20 +49,29 @@ const colors = (page, png) =>
     return { w: i.width, h: i.height, white: (4 * white) / d.length, black: (4 * black) / d.length, kinds: all.size };
   }, `data:image/png;base64,${png.toString('base64')}`);
 
-test('the street camera needs an eye height from the user, and keeps it', async ({ page }) => {
+test('the street camera stands at 5.5 ft for everyone, and keeps a height the user types', async ({ page }) => {
+  await page.locator('#look').click();
   await page.locator('#street').click();
-  await expect(page.locator('#eye')).toBeFocused();
-  await expect(page.locator('#eye')).toHaveValue('');
-  await expect(page.locator('#stood')).toContainText('Set the height of the eyes first.');
-  await expect(button(page, 'Go up')).toHaveCount(0);
+  await expect(page.locator('#hint')).toContainText('Tap a sidewalk or a street');
+  await tapAt(page, WALK);
+  await expect(button(page, 'Go up')).toBeVisible();
+  expect((await cam(page)).eye).toBeCloseTo(5.5, 5);
+  await button(page, 'Go up').click();
+  await tab(page, 'Display');
+  await expect(page.locator('#eye')).toHaveValue('5.5');
+  await expect(page.locator('#stood')).toHaveText('');
   await page.locator('#eye').fill('900');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#eye')).toHaveValue(''); // not a height for eyes
+  await expect(page.locator('#eye')).toHaveValue('5.5'); // not a height for eyes
   await page.locator('#eye').fill('5.2');
   await page.keyboard.press('Enter');
   await reload(page);
   await tab(page, 'Display');
   await expect(page.locator('#eye')).toHaveValue('5.2');
+  // an empty field goes back to the height for everyone
+  await page.locator('#eye').fill('');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#eye')).toHaveValue('5.5');
 });
 
 test('stands on a tapped sidewalk, looks around, walks, and goes back up to the same view', async ({ page }) => {
