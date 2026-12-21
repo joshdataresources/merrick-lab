@@ -22,8 +22,10 @@ test('starts without waiting for the web font', async ({ page }) => {
 
 test('the tabs change the panel and nothing on the board', async ({ page }) => {
   const look = () => page.evaluate(() => { const m = window.__merrick; return JSON.stringify([m.cam(), m.info().triangles, m.P.length, m.sel]); }),
-    id = await tap(page, HOUSE),
-    was = [await places(page), await look()];
+    id = await tap(page, HOUSE);
+  // the count of triangles is the one of the last picture, so wait for the picture with the outline of the block
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  const was = [await places(page), await look()];
   for (const [name, has] of [['Zones', 'Paint a zone'], ['Display', 'Today, as it is now'], ['Build', 'Fill from rules']]) {
     await tab(page, name);
     await expect(page.locator('#panel')).toContainText(has);

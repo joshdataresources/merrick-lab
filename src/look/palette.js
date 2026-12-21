@@ -23,8 +23,9 @@ export const PALETTE = {
     { kind: 'brick', color: '#7f5a4e', joint: '#a89a8e' },
   ],
   flatRoof: '#b9b7b2', // the flat roofs of all of them
-  glass: '#6f8089', // the ground floor
-  frame: '#3a3c3e', // and what holds its glass
+  glass: '#6f8089', // the ground floor, and darker in the windows above it
+  frame: '#3a3c3e', // and what holds the glass
+  blind: '#c9c4b8', // blinds behind the windows
   concrete: '#b4b0a8', // parking decks
 
   // what is there already

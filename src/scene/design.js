@@ -5,6 +5,7 @@ import { app } from '../app.js';
 import { common, minus, pairs } from '../layout/clip.js';
 import { housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
 import { grove, parkTrees } from '../layout/grove.js';
+import { rimOf, STYLES, styleOf } from '../look/facade.js';
 import { faceOf } from '../look/skins.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex, surface } from './materials.js';
@@ -268,10 +269,8 @@ function drawnGround() {
     });
 }
 
-// How parking on stilts looks, in ft. A look, not a measurement.
-const SLAB = 3,
-  POST = 3.5,
-  GRID = 36;
+// How parking on stilts looks.
+const { slab: SLAB, post: POST, grid: GRID } = STYLES.common.deck;
 const posts = new WeakMap();
 /** Where the stilts stand under one outline: along its edges, and on a grid inside. */
 function postsOf(poly) {
@@ -318,11 +317,14 @@ function slab(b, p, top) {
 function masses(list, ghost = false) {
   const by = {},
     solid = acc(),
+    rims = acc(),
     edges = [],
     to = (c) => (by[c] = by[c] || acc()),
     T = placed();
   // real materials, unless the colors are there to say something
-  const real = app.look && !app.S.colors && !app.S.white;
+  const real = app.look && !app.S.colors && !app.S.white,
+    // the line drawing of an exported view shows the same low walls as its render
+    walled = real || (app.drawing === 'slim' && !app.S.white);
   for (const b of list) {
     const up = b.up || 0,
       A = to(!real ? colorOf(b) : b.lot ? 'road' : b.deck ? 'concrete' : faceOf(b));
@@ -330,12 +332,17 @@ function masses(list, ghost = false) {
     for (const l of b.layers)
       for (const p of l.polys) {
         if (!b.deck) {
-          pushPrism(real && l.y0 === 0 && !up ? to('glass') : A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof });
+          pushPrism(real && l.y0 === 0 && !up ? to('glass') : A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real ? STYLES[styleOf(b)] : undefined });
           continue;
         }
         // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
         for (const q of slab(b, p, l.y1 > b.H - 0.5)) pushPrism(A, inScene(q), l.y1 - SLAB, l.y1, { id: b.id, E: edges, under: true });
         if (l.y0 === 0) pushFlat(A, inScene(p), FLAT_Y, b.id);
+        // cars drive in on the ground, and the plan does not say where. So only the levels above it have a low wall
+        else if (walled) {
+          const { wall, thick } = STYLES[styleOf(b)].deck;
+          for (const r of rimOf(p, thick)) pushPrism(rims, inScene([r]), l.y0, l.y0 + wall, { id: b.id });
+        }
         for (const [x, y] of postsOf(p)) {
           const h = POST / 2;
           if (b.ramp && x > b.ramp[0] && x < b.ramp[2] && y > b.ramp[1] && y < b.ramp[3]) continue;
@@ -348,6 +355,11 @@ function masses(list, ghost = false) {
     if (!by[k].ix.length) continue;
     const m = mesh(by[k], surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...(ghost && { transparent: true, opacity: 0.8 }) }), { cast: !ghost });
     if (!ghost) app.pick.push(m);
+    T.add(m);
+  }
+  if (rims.ix.length) {
+    const m = mesh(rims, surface(real ? 'concrete' : 'deck', ghost && { transparent: true, opacity: 0.8 }), { cast: !ghost });
+    m.userData.rim = true;
     T.add(m);
   }
   if (solid.ix.length && !ghost) {

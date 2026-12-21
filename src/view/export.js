@@ -150,6 +150,8 @@ function linesAndDepth(w, h) {
   const small = new THREE.WebGLRenderTarget(256, 160, { ...near, type: THREE.FloatType }),
     px = new Float32Array(256 * 160 * 4),
     ends = [Infinity, -Infinity];
+  // the depth is of the massing alone, without the low walls of the parking decks
+  shot(kind, (o) => (solid(o) && !o.userData.rim ? kindOf(o) : null));
   gray.u.raw.value = 1;
   gray.draw(small);
   renderer.readRenderTargetPixels(small, 0, 0, 256, 160, px);

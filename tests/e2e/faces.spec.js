@@ -1,0 +1,90 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { blockAt, button, expect, tab, tapId, test } from './helpers.js';
+
+const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave, near the middle of the view. Only the street is in front of it
+
+/** For each upper floor of a block: how much the light changes along its west wall, through the windows and just above them. */
+const rows = async (page, id) => {
+  const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(
+    async ([src, i]) => {
+      const img = await createImageBitmap(await (await fetch(src)).blob()),
+        c = new OffscreenCanvas(img.width, img.height),
+        g = c.getContext('2d', { willReadFrequently: true }),
+        k = img.width / innerWidth,
+        { P, at } = window.__merrick,
+        b = P[i],
+        r = b.foot[0][0],
+        west = Math.min(...r.map((q) => q[0])),
+        ys = r.filter((q) => q[0] < west + 1).map((q) => q[1]),
+        [y0, y1] = [Math.min(...ys) + 4, Math.max(...ys) - 4];
+      g.drawImage(img, 0, 0);
+      const change = (h) => {
+        const v = Array.from({ length: 160 }, (_, n) => {
+            const p = at([west, y0 + ((y1 - y0) * n) / 159], h),
+              d = g.getImageData(Math.round(p.x * k), Math.round(p.y * k), 1, 1).data;
+            return 0.3 * d[0] + 0.59 * d[1] + 0.11 * d[2];
+          }),
+          m = v.reduce((a, x) => a + x, 0) / v.length;
+        return Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / v.length);
+      };
+      return b.layers.filter((l) => l.y0 > 0).map((l) => [change(l.y0 + 5.7), change(l.y0 + 10.1)]);
+    },
+    [`data:image/png;base64,${png}`, id],
+  );
+};
+const settled = (page) => page.waitForFunction(() => window.__merrick.still() > 0.01);
+
+test('in the Render look every upper floor has its row of windows, also a new one, and the plain looks have none', async ({ page }) => {
+  test.slow(); // several pictures in the Render look, without a graphics card
+  await page.setViewportSize({ width: 1000, height: 560 });
+  await tab(page, 'Display');
+  await page.locator('[data-show=trees]').uncheck();
+  await page.locator('[data-show=names]').uncheck();
+  const id = await blockAt(page, AVE),
+    windows = (r) => r.filter(([through, above]) => through > 12 && through > 3 * above).length;
+  for (let i = 0; i < 5; i++) await page.locator('#zin').click();
+  await page.mouse.move(500, 550);
+  expect(windows(await rows(page, id))).toBe(0);
+  await page.locator('#render').check();
+  await settled(page);
+  expect(windows(await rows(page, id))).toBe(5);
+  // the white look and the zone colors stay plain massing, in this light too
+  for (const [where, key] of [['Display', 'white'], ['Zones', 'colors']]) {
+    await tab(page, where);
+    await page.locator(`[data-show=${key}]`).check();
+    await settled(page);
+    expect(windows(await rows(page, id)), key).toBe(0);
+    await page.locator(`[data-show=${key}]`).uncheck();
+  }
+  await tapId(page, id);
+  await page.locator('#more').click();
+  await page.keyboard.press('Escape');
+  await settled(page);
+  expect(windows(await rows(page, id))).toBe(6);
+});
+
+test('an exported view has the low walls of the decks in its lines, and plain massing in its depth', async ({ page }) => {
+  test.slow(); // two exports, without a graphics card
+  await page.setViewportSize({ width: 1000, height: 560 });
+  const save = async () => {
+    const [d] = await Promise.all([page.waitForEvent('download'), button(page, 'Export view').click()]),
+      dir = mkdtempSync(join(tmpdir(), 'merrick-'));
+    await d.saveAs(join(dir, 'v.zip'));
+    execFileSync('unzip', ['-qq', join(dir, 'v.zip'), '-d', dir]);
+    return (n) => readFileSync(join(dir, `${n}.png`));
+  };
+  await tab(page, 'Display');
+  await page.locator('[data-show=trees]').uncheck();
+  // the deck west of Merrick Ave is in the middle of the view
+  for (let i = 0; i < 4; i++) await page.locator('#zin').click();
+  const plain = await save();
+  await page.locator('#render').check();
+  const real = await save();
+  expect(real('depth').equals(plain('depth'))).toBe(true);
+  expect(real('lines').equals(plain('lines'))).toBe(false);
+  expect(real('render').equals(plain('render'))).toBe(false);
+});

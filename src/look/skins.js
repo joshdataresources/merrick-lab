@@ -2,9 +2,10 @@
 // by the graphics card from where a point is, so they keep their real size on every building and fade out far away.
 import THREE from '../three-global.js';
 import { C } from '../scene/materials.js';
+import { STYLES, styleOf } from './facade.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'deck', now: 'plaster', house: 'siding', roof: 'shingle', rail3d: 'deck', glass: 'glass' };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', roof: 'shingle', rail3d: 'deck', glass: 'glass' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
@@ -14,6 +15,8 @@ export const shared = {
   uHaze: { value: 0 },
   uRoof: { value: new THREE.Color() },
   uFrame: { value: new THREE.Color() },
+  uGlass: { value: new THREE.Color() },
+  uBlind: { value: new THREE.Color() },
 };
 
 const COMMON = `
@@ -74,7 +77,7 @@ const SKIN = {
     if (up > 0.5) { c = uRoof * (0.84 + 0.3 * cloudy(g * 0.09)); }
     else {
       c *= 0.93 + 0.14 * cloudy(w * 0.1) - 0.05 * noise(vec2(w.x * 0.8, w.y * 0.05));
-      c *= 1.0 - 0.34 * ruled(vFloor.y * 11.0, 11.0, 0.28, px) - 0.2 * ruled(w.x, 12.0, 0.12, px);
+      c *= 1.0 - 0.34 * ruled(vFloor.y * 11.0, 11.0, 0.28, px) - 0.2 * ruled(w.x, panel, 0.12, px);
     }`,
   paver: `
     c *= 0.86 + 0.28 * hash(floor(g * vec2(1.5, 3.0) + vec2(mod(floor(g.y * 3.0), 2.0) * 0.5, 0.0))) * (1.0 - smoothstep(0.1, 0.5, px)) + 0.1 * cloudy(g * 0.1);`,
@@ -92,10 +95,11 @@ const SKIN = {
   deck: `
     c *= 0.88 + 0.22 * cloudy((up > 0.5 ? g : w) * 0.12) - 0.05 * noise(vec2(w.x * 0.7, w.y * 0.07));
     if (up > 0.5) c *= 1.0 - 0.2 * max(ruled(g.x, 18.0, 0.1, px), ruled(g.y, 18.0, 0.1, px));`,
+  // the glass of the ground floor has a bar under the middle of each window above it, and one halfway to the next
   glass: `
     if (abs(up) > 0.5) { c = uRoof; rough = 0.95; pane = 0.0; }
     else {
-      float bar = max(max(ruled(w.x, 5.0, 0.24, px), 1.0 - smoothstep(0.035, 0.045, vFloor.y)), ruled(vFloor.y - 0.64, 1.0, 0.018, px * 0.07));
+      float bar = max(max(ruled(w.x, vBay.x > 0.0 ? vBay.x * 0.5 : 5.0, 0.24, px), 1.0 - smoothstep(0.035, 0.045, vFloor.y)), ruled(vFloor.y - 0.64, 1.0, 0.018, px * 0.07));
       float band = smoothstep(0.83, 0.835, vFloor.y);
       pane = (1.0 - clamp(bar, 0.0, 1.0)) * (1.0 - band);
       c = mix(mix(uFrame, uRoof * 0.82, band), c * (0.3 + 0.35 * vFloor.y), pane);
@@ -104,7 +108,54 @@ const SKIN = {
     }`,
 };
 
-function build(kind, color, { joint, side, ghost } = {}) {
+// parking is dark inside: its ceilings are too, or the light from the ground would make them bright
+SKIN.garage = `${SKIN.deck}
+    if (face.y < -0.5) c *= 0.4;`;
+
+/**
+ * The windows of a wall, over its brick or plaster. The settings are the ones in facade.js. vFloor.x counts windows along the
+ * wall and vFloor.y goes from 0 to 1 up a floor. vBay: ft from one window to the next, and ft from floor to floor.
+ */
+const WINDOWS = {
+  head: `
+uniform vec4 uWin; // width, sill, height, and how far in the glass is
+uniform vec3 uBar; // frame, panes, blinds
+uniform vec3 uGlass;
+uniform vec3 uBlind;
+// how much of a pixel "soft" wide at x lies between a and b
+float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }`,
+  body: `
+    if (up < 0.5 && vBay.x > 0.0) {
+      vec2 soft = max(fwidth(vFloor * vBay), vec2(1e-4)), at = vec2((fract(vFloor.x) - 0.5) * vBay.x, vFloor.y * vBay.y);
+      float half_ = uWin.x * 0.5, low = uWin.y, high = min(uWin.y + uWin.z, vBay.y - 1.0);
+      // too far away to tell them apart, a wall gets the mix of both
+      float blur = smoothstep(0.3, 0.8, soft.x / vBay.x);
+      float hole = mix(within(at.x, -half_, half_, soft.x), uWin.x / vBay.x, blur) * within(at.y, low, high, soft.y);
+      // a stone sill
+      float ledge = within(at.x, -half_ - 0.35, half_ + 0.35, soft.x) * within(at.y, low - 0.4, low, soft.y) * (1.0 - blur);
+      c = mix(c, mix(c, uJoint, 0.6) * 1.12, ledge);
+      // the glass is behind the wall, so what shows in the opening depends on where one looks from
+      vec3 eye = isOrthographic ? inverseTransformDirection(vec3(0.0, 0.0, 1.0), viewMatrix) : normalize(cameraPosition - vAt);
+      vec2 q = at - vec2(dot(eye.xz, along), eye.y) * uWin.w / max(dot(eye, face), 0.2);
+      float glass = mix(within(q.x, -half_, half_, soft.x), 0.75, blur) * within(q.y, low, high, soft.y);
+      vec3 side = c * (q.y > high ? 0.3 : q.y < low ? 1.05 : 0.6);
+      float pw = uWin.x / uBar.y, bar = abs(fract((q.x + half_) / pw + 0.5) - 0.5) * pw;
+      float open = within(bar, uBar.x * 0.5, 1e3, soft.x) * within(q.x, -half_ + uBar.x, half_ - uBar.x, soft.x) * within(q.y, low + uBar.x, high - uBar.x, soft.y);
+      open = mix(open, 0.8, blur);
+      // no two windows are the same: some darker, some with a blind partly down
+      vec2 which = vec2(floor(vFloor.x) + floor(dot(along, vec2(7.0, 13.0)) + 0.5) * 31.0, floor(vAt.y - vFloor.y * vBay.y + 0.5));
+      float a = hash(which + 0.5), b = hash(which + 17.3);
+      vec3 pan = uGlass * mix(0.1 + 0.2 * a, 0.2, blur);
+      float blind = step(a, uBar.z) * (1.0 - blur) * within(q.y, high - (high - low) * (0.25 + 0.55 * b), high, soft.y);
+      pan = mix(pan, uBlind * 0.5, blind);
+      c = mix(c, mix(side, mix(uFrame, pan, open), glass), hole);
+      pane = hole * glass * open;
+      rough = mix(rough, 0.08, pane);
+      metal = 0.55 * pane * (1.0 - 0.6 * blind);
+    }`,
+};
+
+function build(kind, color, { joint, side, ghost, windows } = {}) {
   const m = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color).convertSRGBToLinear(),
     roughness: ROUGH[kind] ?? 0.96,
@@ -115,11 +166,14 @@ function build(kind, color, { joint, side, ghost } = {}) {
     ...(side && { side }),
     ...(ghost && { transparent: true, opacity: 0.8 }),
   });
-  const uJoint = { value: new THREE.Color(joint || color).convertSRGBToLinear() };
-  m.customProgramCacheKey = () => `merrick ${kind}`;
+  const uJoint = { value: new THREE.Color(joint || color).convertSRGBToLinear() },
+    w = windows,
+    bays = w || kind === 'glass', // it knows where the windows of its wall are
+    own = w && { uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, w.set) }, uBar: { value: new THREE.Vector3(w.frame, w.panes, w.blinds) } };
+  m.customProgramCacheKey = () => `merrick ${kind}${w ? ' with windows' : ''}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uJoint });
-    s.vertexShader = `varying vec3 vAt;\nvarying vec2 vFloor;\n${s.vertexShader}`.replace(
+    Object.assign(s.uniforms, shared, { uJoint }, own);
+    s.vertexShader = `varying vec3 vAt;\nvarying vec2 vFloor;\n${bays ? 'attribute vec2 bay;\nvarying vec2 vBay;\n' : ''}${s.vertexShader}`.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
       vec4 atW = vec4(transformed, 1.0);
@@ -127,10 +181,11 @@ function build(kind, color, { joint, side, ghost } = {}) {
         atW = instanceMatrix * atW;
       #endif
       vAt = (modelMatrix * atW).xyz;
-      vFloor = uv;`,
+      vFloor = uv;
+      ${bays ? 'vBay = bay;' : ''}`,
     );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}${bays ? 'varying vec2 vBay;' : ''}${w ? WINDOWS.head : ''}`)
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
@@ -144,7 +199,11 @@ function build(kind, color, { joint, side, ghost } = {}) {
           vec2 w = vec2(dot(vAt.xz, along), vAt.y);
           vec3 c = diffuseColor.rgb;
           float rough = roughnessFactor, metal = 0.0;
+          ${bays ? 'if (vBay.x > 0.0) w.x = vFloor.x * vBay.x; // from the start of the wall' : ''}
+          // the panels of a plaster wall meet every 12 ft, or halfway between windows
+          float panel = ${w ? 'vBay.x > 0.0 ? vBay.x : ' : ''}12.0;
           ${SKIN[kind]}
+          ${w ? WINDOWS.body : ''}
           diffuseColor.rgb = c;
           roughnessFactor = rough;
           metalnessFactor = metal;
@@ -174,28 +233,32 @@ function build(kind, color, { joint, side, ghost } = {}) {
 }
 
 const made = new Map();
+let seen = null; // what glass mirrors
 /** The material of a surface by its name. Names without a color of their own here are plain, in the app's color for them. */
 export function skin(name, { side, transparent } = {}) {
   const key = [name, side || 0, !!transparent].join();
   if (!made.has(key)) {
-    const f = /^face(\d)$/.exec(name),
-      face = f && PALETTE.facades[f[1]];
+    const f = /^face (\w+) (\d)$/.exec(name),
+      face = f && PALETTE.facades[f[2]];
     let m;
-    if (face) m = build(face.kind, face.color, { joint: face.joint, side, ghost: transparent });
+    if (face) m = build(face.kind, face.color, { joint: face.joint, side, ghost: transparent, windows: STYLES[f[1]].window });
     else if (name.startsWith('leaf')) m = build('leaf', PALETTE.leaf[name[4] || 0], { side });
     else if (name === 'trunk') m = build('bark', PALETTE.trunk);
     else if (PALETTE[name]) m = build(KIND[name] || 'plain', PALETTE[name], { side, ghost: transparent });
     else m = build('plain', `#${C[name].getHexString()}`, { side, ghost: transparent });
+    if (GLASS.test(key)) m.envMap = seen;
     made.set(key, m);
   }
   return made.get(key);
 }
-/** The facade of a building. Neighbors get different ones. */
-export const faceOf = (b) => `face${b.id % PALETTE.facades.length}`;
+/** The face of a building: the windows of its style, on a wall that is not the one of its neighbors. */
+export const faceOf = (b) => `face ${styleOf(b)} ${b.id % PALETTE.facades.length}`;
 
+const GLASS = /^(glass|face)/;
 /** Every glass surface mirrors this. */
 export function mirror(texture) {
-  for (const [k, m] of made) if (k.startsWith('glass')) ((m.envMap = texture), (m.needsUpdate = true));
+  seen = texture;
+  for (const [k, m] of made) if (GLASS.test(k)) ((m.envMap = texture), (m.needsUpdate = true));
 }
 /** Colors that come from the styles change with light and dark. */
 export function restyle() {

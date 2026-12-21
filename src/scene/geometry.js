@@ -1,20 +1,22 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { ringArea } from '../layout/clip.js';
+import { baysOf } from '../look/facade.js';
 import { leafyTrees } from '../look/trees.js';
 import { facing } from './facing.js';
 import { C } from './materials.js';
 
 /** Triangles being collected for one mesh. own: which lot each triangle belongs to, for tapping. */
-export const acc = () => ({ p: [], n: [], uv: [], ix: [], own: [] });
+export const acc = () => ({ p: [], n: [], uv: [], bay: [], ix: [], own: [] });
 
 /** The model's map (x east, y north) to the scene (x east, z south). */
 export const ground = ([x, y]) => [x, -y];
 
-function vertex(A, x, y, z, n, u, v) {
+function vertex(A, x, y, z, n, u, v, wide = 0, high = 0) {
   A.p.push(x, y, z);
   A.n.push(...n);
   A.uv.push(u, v);
+  A.bay.push(wide, high);
   return A.p.length / 3 - 1;
 }
 
@@ -34,12 +36,15 @@ export function pushFlat(A, poly, y, id, side = 1) {
 /**
  * A polygon raised from y0 to y1. fh is the floor height for the floor lines. E collects its edges.
  * roof: false leaves the top open, for a floor with another floor on it. under: it can be seen from below.
+ * windows: the style that says how far apart they are. Its walls then count windows along their length.
  */
-export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true, under = false } = {}) {
+export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true, under = false, windows } = {}) {
   const t = fh ? (y1 - y0) / fh : 0.5;
   poly.forEach((ring, h) => {
     // outer ring one way round, holes the other, so every wall faces out
-    const r = ringArea(ring) > 0 === (h === 0) ? ring : [...ring].reverse();
+    const r = ringArea(ring) > 0 === (h === 0) ? ring : [...ring].reverse(),
+      bays = windows && baysOf(r, windows);
+    if (bays) A.windows = true;
     r.forEach((a, i) => {
       const b = r[(i + 1) % r.length],
         dx = b[0] - a[0],
@@ -47,11 +52,12 @@ export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true, under 
         l = Math.hypot(dx, dz);
       if (l < 0.01) return;
       const n = [dz / l, 0, -dx / l],
+        [u0, u1, ft] = bays ? bays[i] : [0, 1, 0],
         v = [
-          vertex(A, a[0], y0, a[1], n, 0, 0),
-          vertex(A, b[0], y0, b[1], n, 1, 0),
-          vertex(A, b[0], y1, b[1], n, 1, t),
-          vertex(A, a[0], y1, a[1], n, 0, t),
+          vertex(A, a[0], y0, a[1], n, u0, 0, ft, fh),
+          vertex(A, b[0], y0, b[1], n, u1, 0, ft, fh),
+          vertex(A, b[0], y1, b[1], n, u1, t, ft, fh),
+          vertex(A, a[0], y1, a[1], n, u0, t, ft, fh),
         ];
       A.ix.push(v[0], v[2], v[1], v[0], v[3], v[2]);
       A.own.push(id, id);
@@ -99,6 +105,7 @@ export function mesh(A, mat, { cast = false, receive = true } = {}) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2));
+  if (A.windows) g.setAttribute('bay', new THREE.Float32BufferAttribute(A.bay, 2));
   g.setIndex(A.ix);
   const m = new THREE.Mesh(g, mat);
   m.castShadow = cast;

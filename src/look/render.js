@@ -187,6 +187,8 @@ function build() {
   shared.uTurn.value.set(Math.cos(a), Math.sin(a));
   shared.uRoof.value.copy(color(PALETTE.flatRoof));
   shared.uFrame.value.copy(color(PALETTE.frame));
+  shared.uGlass.value.copy(color(PALETTE.glass));
+  shared.uBlind.value.copy(color(PALETTE.blind));
   skin('glass');
   ready = true;
 }
