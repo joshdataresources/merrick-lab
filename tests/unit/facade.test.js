@@ -4,7 +4,8 @@ import { minus, polyArea } from '../../src/layout/clip.js';
 import { readBoard } from '../../src/layout/design.js';
 import { opening, show } from '../../src/layout/board.js';
 import { inside } from '../../src/layout/edits.js';
-import { baysOf, rimOf, shopsOf, styleOf, STYLES } from '../../src/look/facade.js';
+import { baysOf, FULL, rimOf, shopsOf, styleOf, STYLES } from '../../src/look/facade.js';
+import { PALETTE } from '../../src/look/palette.js';
 
 const box = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]]; // prettier-ignore
 const { bay, window: win, shop, deck } = STYLES.common;
@@ -137,6 +138,48 @@ describe('the low walls of a parking deck', () => {
   });
 });
 
-it('every block has the common style for now', () => {
+it('every block has the common style until one is picked for it', () => {
   for (const b of blocks) expect(STYLES[styleOf(b)]).toBe(STYLES.common);
+});
+
+describe('the styles', () => {
+  it('are four, each with a name for the menu and its colors in the palette', () => {
+    expect(Object.keys(STYLES)).toEqual(['common', 'townhouses', 'office', 'apartments']);
+    expect(Object.values(STYLES).map((s) => s.name)).toEqual(['Common', 'Townhouses', 'Glass office', 'Apartments']);
+    for (const s of Object.values(STYLES)) expect(PALETTE[s.colors], s.name).toBeTruthy();
+  });
+
+  it('are the own one of a building, and common for parking or a name it does not know', () => {
+    expect(styleOf({ style: 'office' })).toBe('office');
+    for (const b of [{}, { style: 'castle' }, { style: 'toString' }, { style: 'office', deck: true }, { style: 'office', lot: true }]) expect(styleOf(b)).toBe('common');
+  });
+
+  it('give townhouses two windows for each house front, or one where only one fits', () => {
+    const t = STYLES.townhouses,
+      front = t.bay * t.window.pair;
+    expect(t.window.pair).toBe(2);
+    expect(baysOf(box(5 * front + 3, 2 * front), t).map((b) => b[1])).toEqual([10, 4, 10, 4]);
+    expect(baysOf(box(0.4 * front, 3 * front), t).map((b) => b[1])).toEqual([1, 6, 1, 6]);
+  });
+
+  it('give townhouses a shop with a door under each house front', () => {
+    const t = STYLES.townhouses,
+      [wall] = shopsOf(box(6 * t.bay * t.window.pair, 40), t),
+      doors = wall.openings.filter((o) => o.door);
+    expect(doors).toHaveLength(6);
+    doors.forEach(({ from, to }, j) => expect(Math.floor((from + to) / 2 / wall.ft / t.window.pair)).toBe(j));
+  });
+
+  it('let the glass of an office fill its bays, and give apartments no shops', () => {
+    const o = STYLES.office;
+    expect([o.window.w, o.window.h, o.window.sills, o.shop.seat]).toEqual([FULL, FULL, 0, 0]);
+    expect(baysOf(box(100, 40), o).map((b) => b[1])).toEqual([10, 4, 10, 4]);
+    // its doors are as wide as the glass beside them
+    const [wall] = shopsOf(box(100, 40), o),
+      wide = (x) => Math.round((x.to - x.from) * 100);
+    expect(wall.openings.filter((x) => x.door)).toHaveLength(3);
+    expect(new Set(wall.openings.slice(1, -1).map(wide)).size).toBe(1);
+    expect(STYLES.apartments.shop).toBeNull();
+    expect(STYLES.apartments.window).toBe(STYLES.common.window);
+  });
 });

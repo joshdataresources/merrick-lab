@@ -334,7 +334,8 @@ function masses(list, ghost = false) {
       for (const p of l.polys) {
         if (!b.deck) {
           const style = STYLES[styleOf(b)];
-          if (real && l.y0 === 0 && !up) pushShops(to, p, l.y0, l.y1, { id: b.id, style, wall: faceOf(b), glass: glassOf(b), walk: TILE_Y, roof: l.roof });
+          // a style without shops has windows on its ground floor, like on the floors above
+          if (real && l.y0 === 0 && !up && style.shop) pushShops(to, p, l.y0, l.y1, { id: b.id, style, wall: faceOf(b), glass: glassOf(b), walk: TILE_Y, roof: l.roof });
           else pushPrism(A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real ? style : undefined });
           continue;
         }
@@ -357,6 +358,7 @@ function masses(list, ghost = false) {
   for (const k in by) {
     if (!by[k].ix.length) continue;
     const m = mesh(by[k], surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...(ghost && { transparent: true, opacity: 0.8 }) }), { cast: !ghost });
+    m.name = k; // which surface it is
     if (!ghost) app.pick.push(m);
     T.add(m);
   }

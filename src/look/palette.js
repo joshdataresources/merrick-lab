@@ -22,6 +22,15 @@ export const PALETTE = {
     { kind: 'plaster', color: '#c4bdb1' },
     { kind: 'brick', color: '#7f5a4e', joint: '#a89a8e' },
   ],
+  // townhouses: every house front has the next one, after the Coffee North townhomes in the renders, kept muted
+  fronts: [
+    { kind: 'brick', color: '#8a5d4f', joint: '#c4b9ac' },
+    { kind: 'plaster', color: '#9ba4a3' }, // blue gray
+    { kind: 'plaster', color: '#c4b48c' }, // ochre
+    { kind: 'brick', color: '#a88470', joint: '#cfc5b6' },
+    { kind: 'plaster', color: '#d3cdc0' }, // cream
+  ],
+  curtain: '#cfcfca', // the strips at the floor lines of a glass office
   flatRoof: '#b9b7b2', // the flat roofs of all of them
   stone: '#a9a499', // the ledges under shop windows, and the beams over them
   door: '#6a4a35', // the doors of shops, wood

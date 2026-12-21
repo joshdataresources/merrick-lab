@@ -5,6 +5,7 @@ import { floorsAllowed, neighbors } from '../layout/board.js';
 import { groundOf, MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
 import { isBox, sizeText } from '../layout/shape.js';
+import { styleOf, STYLES } from '../look/facade.js';
 import { ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
 import { setCount } from './handles.js';
@@ -80,8 +81,14 @@ function lotInfo(b) {
     ${parts(b)}${joining(b, 'Merge with a neighbor')}${restore(b)}`;
 }
 
-/** Building or parking, and how many floors or levels. */
-const shape = (b, parking) => `${seg('Type', [['putB', 'Building'], ['putD', 'Parking']], parking ? 'putD' : 'putB')}
+/** The look of a building. It only shows in the Render look, with real materials. */
+const style = (b) =>
+  `<label class="row"><span>Style</span><select id="style">${Object.entries(STYLES)
+    .map(([k, v]) => `<option value="${k}" ${k === styleOf(b) ? 'selected' : ''}>${v.name}</option>`)
+    .join('')}</select></label>${app.look && !app.S.colors && !app.S.white ? '' : '<p class="note">Shows in the Render look.</p>'}`;
+
+/** Building or parking, its style, and how many floors or levels. */
+const shape = (b, parking) => `${seg('Type', [['putB', 'Building'], ['putD', 'Parking']], parking ? 'putD' : 'putB')}${parking ? '' : style(b)}
     <div class="row"><span>${parking ? 'Levels' : 'Floors'}</span><span class="step"><button id="less" aria-label="Remove a ${parking ? 'level' : 'floor'}" ${floorsAllowed(b, b.floors - 1, app.hold) === b.floors ? 'disabled' : ''}>−</button><input type="number" inputmode="numeric" id="count" min="${parking ? 0 : 1}" max="${MOST_FLOORS}" step="1" value="${b.floors}" aria-label="${parking ? 'Levels' : 'Floors'}" /><button id="more" aria-label="Add a ${parking ? 'level' : 'floor'}" ${floorsAllowed(b, b.floors + 1, app.hold) === b.floors ? 'disabled' : ''}>+</button></span></div>`;
 
 /** A block and the lots under it. */
@@ -140,6 +147,7 @@ export function info() {
     $('count').onfocus = () => $('count').select();
   }
   if ($('zone')) $('zone').onchange = () => change({ do: 'zone', ids: b.cell ? [b.id] : b.cells, to: $('zone').value });
+  if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value });
   // pressing the type it already is changes nothing
   const put = (as) => change({ do: 'put', id: b.id, as, fit: app.S.fit }, { pick: true });
   on('putB', () => (b.cell || b.deck || b.lot) && put('building'));

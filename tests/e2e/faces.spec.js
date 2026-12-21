@@ -82,6 +82,22 @@ test('in the Render look every upper floor has its row of windows, also a new on
   expect(windows(await rows(page, id))).toBe(6);
 });
 
+test('each style paints a building its own way in the Render look', async ({ page }) => {
+  const id = await blockAt(page, AVE),
+    skins = () => page.evaluate((i) => window.__merrick.skins(i), id),
+    face = (list) => list.find((n) => n.startsWith('face '));
+  await tapId(page, id);
+  await tab(page, 'Display');
+  await page.locator('#render').check();
+  await expect(page.locator('#info')).not.toContainText('Shows in the Render look.');
+  expect(face(await skins())).toMatch(/^face common \d$/);
+  for (const [to, shops] of [['townhouses', true], ['office', true], ['apartments', false]]) {
+    await page.locator('#style').selectOption(to);
+    await expect.poll(async () => face(await skins())).toMatch(new RegExp(`^face ${to} \\d$`));
+    expect((await skins()).includes(`glass ${to}`), to).toBe(shops);
+  }
+});
+
 test('an exported view has the low walls of the decks in its lines, and plain massing in its depth', async ({ page }) => {
   test.slow(); // two exports, without a graphics card
   await page.setViewportSize({ width: 1000, height: 560 });

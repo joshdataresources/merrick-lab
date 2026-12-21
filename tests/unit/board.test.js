@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { overlap } from '../../src/layout/clip.js';
 import { boxIn, isBox } from '../../src/layout/shape.js';
-import { neighbors, openLots, spot, underLine } from '../../src/layout/board.js';
-import { area, board, data, drawn, drop, EMPTY, ground, id, land, lot, lotAt, lots, NEW, on, only, opened, run, solid, state } from './helpers.js';
+import { neighbors, openLots, spot, step, underLine } from '../../src/layout/board.js';
+import { area, board, data, drawn, drop, EMPTY, ground, id, land, lot, lotAt, lots, NEW, on, only, open, opened, run, solid, state } from './helpers.js';
 
 const cut = (line, ...ids) => ({ do: 'cut', ids, line });
 const merge = (...ids) => ({ do: 'merge', ids });
@@ -389,5 +389,44 @@ describe('moving, stretching and erasing', () => {
       before = JSON.stringify(S.things);
     state({ do: 'move', id: 3, by: [5, 5] }, { do: 'split', id: 3, n: 3 }, { do: 'zone', ids: [lot(3)], to: 'T5' }, EMPTY, { do: 'fill' });
     expect(JSON.stringify(S.things)).toBe(before);
+  });
+});
+
+describe('the style of a building', () => {
+  const S0 = open(),
+    P0 = opened().P,
+    B = on(P0).find((b) => !b.deck && !b.lot && b.fill !== undefined && b.zone === 'T5' && neighbors(S0, b.id).some((i) => !P0[i].cell && !P0[i].deck)),
+    style = (to, at = B.id) => ({ do: 'style', id: at, to });
+
+  it('is put on the building, and Common takes it off again', () => {
+    expect(P0[B.id]).not.toHaveProperty('style');
+    expect(opened(style('office')).P[B.id].style).toBe('office');
+    expect(opened(style('office'), style('common')).P[B.id]).not.toHaveProperty('style');
+  });
+
+  it('changes nothing when it is the same, unknown, or not for a building', () => {
+    const S = open(style('office'));
+    expect(step(S, style('office'))).toBe(S);
+    for (const o of [style('common'), style('castle'), style('toString'), style('office', on(P0).find((b) => b.deck).id), style('office', B.fill)]) expect(step(S0, o)).toBe(S0);
+  });
+
+  it('keeps the block going along with its lot', () => {
+    const { P } = opened(style('townhouses'), { do: 'zone', ids: [B.fill], to: 'T4' });
+    expect(P[B.id]).toMatchObject({ style: 'townhouses', zone: 'T4', fill: B.fill });
+    expect(P[B.id].floors).not.toBe(B.floors);
+  });
+
+  it('goes with every part of a cut, and a merge keeps the first one', () => {
+    const cut = opened(style('townhouses'), { do: 'split', id: B.id, n: 2 });
+    expect(cut.made).toHaveLength(2);
+    for (const i of cut.made) expect(cut.P[i].style).toBe('townhouses');
+    const other = neighbors(S0, B.id).find((i) => !P0[i].cell && !P0[i].deck);
+    expect(opened(style('office'), { do: 'merge', ids: [B.id, other] }).P[B.id].style).toBe('office');
+    expect(opened(style('office'), { do: 'merge', ids: [other, B.id] }).P[other]).not.toHaveProperty('style');
+  });
+
+  it('comes back when parking turns into the building again', () => {
+    const as = (to) => ({ do: 'put', id: B.id, as: to });
+    expect(opened(style('apartments'), as('deck'), as('building')).P[B.id].style).toBe('apartments');
   });
 });

@@ -12,11 +12,13 @@ const { shop } = STYLES.common,
   WALK = 0.8,
   HIGH = 14;
 const poly = [[[0, 0], [90, 0], [90, 60], [0, 60]], [[30, 20], [30, 40], [60, 40], [60, 20]]]; // prettier-ignore
-const build = (id = 7, p = poly) => {
+const build = (id = 7, p = poly, style = STYLES.common) => {
   const by = {};
-  pushShops((k) => (by[k] = by[k] || acc()), p, 0, HIGH, { id, style: STYLES.common, wall: 'wall', glass: 'glass', walk: WALK, roof: true });
+  pushShops((k) => (by[k] = by[k] || acc()), p, 0, HIGH, { id, style, wall: 'wall', glass: 'glass', walk: WALK, roof: true });
   return by;
 };
+/** Each window and door: whether it is a door, and how high its glass starts. */
+const panes = (A) => Array.from({ length: A.p.length / 12 }, (_, i) => ({ door: A.bay[i * 8] < 0, low: A.p[i * 12 + 1] }));
 /** The triangles of a material: their corners, and which way they face, from the corners and as they were told. */
 const triangles = (A) =>
   Array.from({ length: A.ix.length / 3 }, (_, t) => {
@@ -43,7 +45,7 @@ describe('the ground floor with shops', () => {
 
   it('has a ledge to sit on under every window, and a door that goes down to the sidewalk', () => {
     const flat = triangles(by.stone).filter((t) => t.n.y > 0.99),
-      glass = Array.from({ length: by.glass.p.length / 12 }, (_, i) => ({ door: by.glass.bay[i * 8] < 0, low: by.glass.p[i * 12 + 1] })),
+      glass = panes(by.glass),
       doors = glass.filter((g) => g.door),
       windows = glass.filter((g) => !g.door);
     expect(doors.length).toBeGreaterThan(5);
@@ -61,4 +63,31 @@ describe('the ground floor with shops', () => {
       expect(again[k].p).toEqual(by[k].p);
     }
   });
+});
+
+describe('a ground floor of glass, with no ledge', () => {
+  const by = build(7, poly, STYLES.office),
+    glass = panes(by.glass);
+
+  it('has glass from the sidewalk up, no stone to sit on, and a floor in front of every opening', () => {
+    expect(glass.filter((g) => g.door).length).toBeGreaterThan(3);
+    expect(glass.filter((g) => !g.door).length).toBeGreaterThan(10);
+    for (const g of glass) expect(g.low).toBeCloseTo(WALK, 6);
+    expect(triangles(by.stone).filter((t) => t.n.y > 0.99)).toHaveLength(0);
+    const floor = triangles(by.paving).filter((t) => t.n.y > 0.99);
+    expect(floor).toHaveLength(glass.length * 2);
+    for (const t of floor) for (const c of t.c) expect(c.y).toBeCloseTo(WALK, 6);
+  });
+
+  it('shows every face to the outside', () => {
+    for (const A of Object.values(by)) for (const { turn, n } of triangles(A)) expect(turn.dot(n)).toBeGreaterThan(0.99);
+  });
+});
+
+it('counts its walls in windows, the sides of the openings too, so each house front keeps its color', () => {
+  const { wall } = build(7, poly, STYLES.townhouses),
+    upright = Array.from({ length: wall.bay.length / 2 }, (_, i) => i).filter((i) => wall.n[i * 3 + 1] === 0),
+    spacing = new Set(upright.map((i) => -wall.bay[i * 2]));
+  // the outline is 90 by 60 ft and the courtyard 30 by 20: 10, 6, 4 and 2 windows
+  expect([...spacing].sort()).toEqual([10, 7.5, 9]);
 });

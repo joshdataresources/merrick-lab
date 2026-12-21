@@ -4,12 +4,14 @@
  * Changes that make no sense are skipped. In ft, in the design's own axes.
  *
  * It opens with a plain block on every lot that has a rule: the lot's own shape, at the zone's starting floors. fill is
- * true for such a block for as long as nobody changes it, and it goes along with its lot. The masses of the Blender model
+ * true for such a block for as long as nobody changes it, and it goes along with its lot. Its style is only a look, so it
+ * keeps going along when that is all that changed, and the block that takes its place keeps the style. The masses of the Blender model
  * are off the board until they are asked for.
  *
  * Every lot and mass has one number: first the masses in the Blender model, then the lots in the plan, then whatever is
  * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
+import { STYLES } from '../look/facade.js';
 import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea } from './clip.js';
 import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
@@ -233,7 +235,7 @@ function follow(S, was, wants = (c) => was.things[c.id]?.zone !== c.zone || !rul
       if (!(b || wants(c)) || !filling(S, c) || overlap(hand, c.foot) > SLIVER) continue;
       const
         id = b ? b.id : things.length;
-      things[id] = block(S, id, c);
+      things[id] = b?.style ? { ...block(S, id, c), style: b.style } : block(S, id, c);
     }
     S = { ...S, things };
   }
@@ -623,6 +625,13 @@ export function step(S, o) {
     // parking with something on its roof stays a deck
     least = onRoof(S, o.id).length ? 1 : 0,
     to = (n) => floorsAllowed({ ...b, rule: ruleOn(S, { ...b, ...place(S, find(S, b.id)) }) }, n, S.hold);
+  if (o.do === 'style') {
+    // the common style is what a building has without one of its own
+    const { style, ...plain } = b,
+      to = o.to === 'common' ? undefined : o.to;
+    if (isParking(b) || !Object.hasOwn(STYLES, o.to) || style === to) return S;
+    return { ...S, things: S.things.map((x) => (x === b ? (to ? { ...plain, style: to } : plain) : x)), made: [b.id] };
+  }
   if (o.do === 'erase') return next(S, [{ ...b, into: null }]);
   if (o.do === 'more') return to(b.floors + 1) > b.floors ? keep(addFloor(b, usual), byHand) : S;
   if (o.do === 'less') return b.floors - 1 >= least && to(b.floors - 1) < b.floors ? keep(removeFloor(b, usual), byHand) : S;

@@ -203,6 +203,24 @@ test('parking has levels, down to a surface lot, and switches to a building and 
   expect(Math.abs((await covers(page, await page.evaluate(() => window.__merrick.sel))) - was)).toBeLessThan(2);
 });
 
+test('a building keeps the style picked on its card, undo takes it back, and parking has none', async ({ page }) => {
+  const id = await blockAt(page, [60, -60]),
+    style = page.locator('#style');
+  await tapId(page, id);
+  await expect(style).toHaveValue('common');
+  await expect(style.locator('option')).toHaveText(['Common', 'Townhouses', 'Glass office', 'Apartments']);
+  await expect(page.locator('#info')).toContainText('Shows in the Render look.');
+  await style.selectOption('townhouses');
+  await expect(style).toHaveValue('townhouses');
+  await reload(page);
+  await tapId(page, id);
+  await expect(style).toHaveValue('townhouses');
+  await button(page, 'Undo').click();
+  await expect(style).toHaveValue('common');
+  await turnInto(page, 'Parking');
+  await expect(style).toHaveCount(0);
+});
+
 test('a dragged block keeps the view still, stays inside the street edge and moves alone', async ({ page }) => {
   const cam = () => page.evaluate(() => window.__merrick.cam()),
     view = await cam(),

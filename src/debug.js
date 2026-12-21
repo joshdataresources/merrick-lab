@@ -43,6 +43,8 @@ export function init() {
     cam: () => ({ iso: app.cam.isOrthographicCamera === true, pos: app.cam.position.toArray(), target: app.ctl.target.toArray(), zoom: app.cam.zoom, eye: app.street ? app.cam.position.y - footing(app.street.at) : null }),
     /** The colors a building is drawn in. */
     fills: (id) => app.pick.filter((m) => m.material.visible && m.userData.own.includes(id)).map((m) => `#${m.material.color.getHexString()}`),
+    /** The names of the surfaces a building is drawn with, such as face common 2 or glass office. */
+    skins: (id) => [...new Set(app.pick.filter((m) => m.material.visible && m.userData.own.includes(id)).map((m) => m.name))],
     /** The trees on the board: [x, y, ground height, crown radius, height]. */
     get trees() {
       return app.treesNow;

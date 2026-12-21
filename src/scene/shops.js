@@ -30,8 +30,8 @@ function cut(poly, y0, y1, style, walk) {
     for (const { l, ft, at, openings } of shopsOf(r, style)) {
       // counted in windows along the wall, so the pattern of the wall goes on from the floor above. Less than 0: no windows here
       const face = (s0, s1, d, a, b) => upright(wall, at(s0, d), at(s1, d), a, b, (end, y) => [ft ? (end ? s1 : s0) / ft : 0, (y - y0) / fh, -ft, fh]),
-        // the sides of an opening have the pattern of the wall too, a few ft from where a panel would end
-        side = (a, b) => upright(wall, a, b, y0, top, (end, y) => [(end ? 3 + deep : 3) / 12, (y - y0) / fh, -12, fh]),
+        // the sides of an opening are counted in windows too, from s0 to s1 along the wall, so they go on with its pattern
+        side = (s0, s1, a, b) => upright(wall, a, b, y0, top, (end, y) => [(end ? s1 : s0) / ft, (y - y0) / fh, -ft, fh]),
         beam = (s0, s1, a, b) => upright(stone, at(s0, 0), at(s1, 0), a, b, () => FLAT[0]),
         level = (A, s0, s1, d, y, up) => {
           const c = [at(s0, 0), at(s1, 0), at(s1, d), at(s0, d)].map(([x, z]) => [x, y, z]);
@@ -45,18 +45,20 @@ function cut(poly, y0, y1, style, walk) {
         beam(from, to, top, top + lintel);
         face(from, to, 0, top + lintel, y1);
         level(stone, from, to, deep, top, -1);
-        side(at(from, 0), at(from, deep));
-        side(at(to, deep), at(to, 0));
-        if (door) level(step, from, to, deep, walk, 1);
+        side(from, from + deep, at(from, 0), at(from, deep));
+        side(to - deep, to, at(to, deep), at(to, 0));
+        // a door, or glass down to the sidewalk where a style has no ledge, has floor in front of it
+        const low = door || !seat;
+        if (low) level(step, from, to, deep, walk, 1);
         else {
           face(from, to, lip, y0, ledge - cap);
           beam(from, to, ledge - cap, ledge);
-          level(stone, from, to, lip, ledge - cap, -1);
+          if (lip) level(stone, from, to, lip, ledge - cap, -1);
           level(stone, from, to, deep, ledge, 1);
         }
         // the glass knows its place in ft: from its left side, and above the sidewalk. A width less than 0 is a door
         const w = to - from;
-        upright(glass, at(from, deep), at(to, deep), door ? walk : ledge, top, (end, y) => [end * w, y - walk, door ? -w : w, top - walk]);
+        upright(glass, at(from, deep), at(to, deep), low ? walk : ledge, top, (end, y) => [end * w, y - walk, door ? -w : w, top - walk]);
       }
       face(done, l, 0, y0, y1);
     }

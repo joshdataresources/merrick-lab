@@ -1,47 +1,75 @@
 // The faces of the blocks in the Render look: every setting of the windows, the shops and the edges of parking, and where
 // they go on a wall. Colors are in palette.js, the windows are drawn in skins.js, and the shops are built in scene/shops.js.
 
-/**
- * All in ft. A look, not a measurement. One entry for each style, and every building has the common one for now.
- * Windows never change a shape: they are painted on the walls, floor by floor, so they follow whatever a floor's outline is.
- * Shops are real shapes, cut into the ground floor. They never go past its outline.
- */
-export const STYLES = {
-  common: {
-    bay: 11, // from the middle of one window to the next. A wall stretches it a little, so its windows come out even
-    window: {
-      w: 5.5,
-      sill: 2.7, // from the floor up to the window
-      h: 6, // of the window. It stays below the next floor
-      set: 0.9, // how far the glass is behind the wall
-      frame: 0.28,
-      panes: 2, // side by side
-      blinds: 0.3, // the share of windows with a blind partly down
-    },
-    shop: {
-      every: 3, // windows of the floor above. One shop for each so many, with one door
-      pier: 2.2, // the wall between two openings, at least
-      seat: 1.5, // the top of the ledge under a window, above the sidewalk. High enough to sit on
-      deep: 1.5, // how deep the ledge is, and how far the glass and the doors are behind the wall
-      cap: 0.3, // how thick the stone of the ledge is
-      lip: 0.15, // how far the wall under it stands back
-      head: 2.8, // the wall left above the openings
-      lintel: 0.7, // the stone beam at the bottom of that wall
-      door: 6, // the width of a door with two leaves
-      tall: 7.6, // the height of a door. A bar runs through the windows at the same height
-      frame: 0.22,
-    },
-    deck: {
-      slab: 3,
-      post: 3.5,
-      grid: 36, // between posts
-      wall: 3.5, // the low wall around a level that cars drive up to
-      thick: 0.7,
-    },
+/** For a window as wide as the space from one to the next, or as tall as its floor lets it be. */
+export const FULL = 1000;
+
+const common = {
+  name: 'Common',
+  colors: 'facades', // in palette.js. Buildings take turns with them
+  bay: 11, // from the middle of one window to the next. A wall stretches it a little, so its windows come out even
+  window: {
+    w: 5.5,
+    sill: 2.7, // from the floor up to the window
+    h: 6, // of the window. It stays below the next floor
+    set: 0.9, // how far the glass is behind the wall
+    frame: 0.28,
+    panes: 2, // side by side
+    blinds: 0.3, // the share of windows with a blind partly down
+    sills: 0.35, // how far the stone sill under a window reaches past it on each side. 0 for none
+  },
+  shop: {
+    every: 3, // windows of the floor above. One shop for each so many, with one door
+    pier: 2.2, // the wall between two openings, at least
+    seat: 1.5, // the top of the ledge under a window, above the sidewalk. High enough to sit on. 0 for no ledge
+    deep: 1.5, // how deep the ledge is, and how far the glass and the doors are behind the wall
+    cap: 0.3, // how thick the stone of the ledge is
+    lip: 0.15, // how far the wall under it stands back
+    head: 2.8, // the wall left above the openings
+    lintel: 0.7, // the stone beam at the bottom of that wall
+    door: 6, // the width of a door with two leaves. FULL for doors as wide as their opening
+    tall: 7.6, // the height of a door. A bar runs through the windows at the same height
+    frame: 0.22,
+    glassDoors: false, // doors of glass, or of wood
+  },
+  deck: {
+    slab: 3,
+    post: 3.5,
+    grid: 36, // between posts
+    wall: 3.5, // the low wall around a level that cars drive up to
+    thick: 0.7,
   },
 };
-/** The name of the style of a building or parking deck. */
-export const styleOf = () => 'common';
+
+/**
+ * All in ft. A look, not a measurement. One entry for each style, in the order of the menu. Every building has the common
+ * one until another is picked for it, and parking always has it.
+ * Windows never change a shape: they are painted on the walls, floor by floor, so they follow whatever a floor's outline is.
+ * Shops are real shapes, cut into the ground floor. They never go past its outline. A style without shops has windows there.
+ */
+export const STYLES = {
+  common,
+  // after the Coffee North townhomes in the renders: a narrow house front of its own color for every two windows
+  townhouses: {
+    name: 'Townhouses',
+    colors: 'fronts', // one for each house front, in turns
+    bay: 9,
+    window: { w: 3.4, sill: 2.4, h: 7, set: 0.7, frame: 0.3, panes: 1, blinds: 0.35, sills: 0.35, pair: 2 }, // pair: windows on one house front
+    shop: { ...common.shop, every: 2, door: 4.5 }, // a narrower door, as house fronts are narrow
+  },
+  // after the curved office in the renders: a band of glass on every floor, between thin strips at the floor lines
+  office: {
+    name: 'Glass office',
+    colors: 'curtain',
+    bay: 10, // between mullions that go from floor to ceiling
+    window: { w: FULL, sill: 1.3, h: FULL, set: 0.3, frame: 0.2, panes: 2, blinds: 0.15, sills: 0 },
+    shop: { every: 3, pier: 1.2, seat: 0, deep: 0.6, cap: 0, lip: 0, head: 1.6, lintel: 0, door: FULL, tall: 7.6, frame: 0.2, glassDoors: true }, // doors as wide as the glass beside them
+  },
+  // the windows and colors of the common style, on the ground floor too
+  apartments: { name: 'Apartments', colors: 'facades', bay: common.bay, window: common.window, shop: null },
+};
+/** The name of the style of a building. Parking, and a building without a style of its own, have the common one. */
+export const styleOf = (b) => (b.deck || b.lot || !Object.hasOwn(STYLES, b.style) ? 'common' : b.style);
 
 const TURN = 0.04; // how much a wall can turn and still be one wall, in radians. Lots have points along straight sides
 
@@ -49,7 +77,7 @@ const TURN = 0.04; // how much a wall can turn and still be one wall, in radians
  * The straight walls of an outline. Each has the numbers of its sides, their lengths, its own length l, how many windows fit
  * along it, the ft from one to the next, and how far the outline turns at its start: more than 0 where the corner sticks out.
  */
-function wallsOf(ring, { bay, window: { w, frame } }) {
+function wallsOf(ring, { bay, window: { w, frame, pair = 1 } }) {
   const n = ring.length,
     sides = ring.map(([x, y], i) => [ring[(i + 1) % n][0] - x, ring[(i + 1) % n][1] - y]),
     turn = sides.map(([x, y], i) => {
@@ -65,7 +93,9 @@ function wallsOf(ring, { bay, window: { w, frame } }) {
     while (k < n && !corner[(first + k) % n]);
     const long = wall.map((i) => Math.hypot(...sides[i])),
       l = long.reduce((a, v) => a + v, 0),
-      count = l < w + 4 * frame ? 0 : Math.max(1, Math.round(l / bay));
+      // whole house fronts where one fits, or else a single window
+      fronts = Math.round(l / (bay * pair)),
+      count = l < Math.min(w, bay) + 4 * frame ? 0 : fronts ? fronts * pair : 1;
     out.push({ sides: wall, long, l, count, ft: count ? l / count : 0, turn: turn[wall[0]] });
   }
   return out;
@@ -109,14 +139,23 @@ export function shopsOf(ring, style) {
     const lo = keep(turn),
       hi = l - keep(walls[(k + 1) % walls.length].turn),
       shops = count < 2 ? 0 : Math.max(1, Math.round(count / every)),
-      doors = new Set(Array.from({ length: shops }, (_, j) => Math.floor(((j + 0.5) * count) / shops))),
+      from = (i) => Math.max(lo, i * ft + pier / 2),
+      to = (i) => Math.min(hi, (i + 1) * ft - pier / 2),
+      fits = (i) => (door >= FULL ? to(i) - from(i) > LEAST : (i + 0.5) * ft - door / 2 >= from(i) && (i + 0.5) * ft + door / 2 <= to(i)),
+      // each shop has its door under the window in its middle, or under the next one where that is too close to a corner
+      doors = new Set(
+        Array.from({ length: shops }, (_, j) => {
+          const [a, b, m] = [j, j + 1, j + 0.5].map((k) => Math.floor((k * count) / shops));
+          return Array.from({ length: b - a }, (_, k) => a + k)
+            .sort((x, y) => Math.abs(x - m) - Math.abs(y - m))
+            .find(fits);
+        }),
+      ),
       openings = [];
     for (let i = 0; i < count; i++) {
-      const mid = (i + 0.5) * ft,
-        from = Math.max(lo, i * ft + pier / 2),
-        to = Math.min(hi, (i + 1) * ft - pier / 2);
-      if (doors.has(i) && mid - door / 2 >= from && mid + door / 2 <= to) openings.push({ from: mid - door / 2, to: mid + door / 2, door: true });
-      else if (to - from > LEAST) openings.push({ from, to, door: false });
+      const mid = (i + 0.5) * ft;
+      if (doors.has(i)) openings.push(door >= FULL ? { from: from(i), to: to(i), door: true } : { from: mid - door / 2, to: mid + door / 2, door: true });
+      else if (to(i) - from(i) > LEAST) openings.push({ from: from(i), to: to(i), door: false });
     }
     const at = (s, d) => {
       let i = 0;
