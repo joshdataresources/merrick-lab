@@ -12,7 +12,8 @@ export const acc = () => ({ p: [], n: [], uv: [], bay: [], ix: [], own: [] });
 /** The model's map (x east, y north) to the scene (x east, z south). */
 export const ground = ([x, y]) => [x, -y];
 
-function vertex(A, x, y, z, n, u, v, wide = 0, high = 0) {
+/** One corner of a triangle, and its number. u, v, wide and high are for its material. */
+export function vertex(A, x, y, z, n, u, v, wide = 0, high = 0) {
   A.p.push(x, y, z);
   A.n.push(...n);
   A.uv.push(u, v);

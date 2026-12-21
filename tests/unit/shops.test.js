@@ -1,0 +1,64 @@
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+
+vi.mock('../../src/three-global.js', () => ({ default: THREE }));
+vi.mock('../../src/scene/materials.js', () => ({ C: {} }));
+vi.mock('../../src/look/trees.js', () => ({ leafyTrees: () => null }));
+const { STYLES } = await import('../../src/look/facade.js');
+const { acc } = await import('../../src/scene/geometry.js');
+const { pushShops } = await import('../../src/scene/shops.js');
+
+const { shop } = STYLES.common,
+  WALK = 0.8,
+  HIGH = 14;
+const poly = [[[0, 0], [90, 0], [90, 60], [0, 60]], [[30, 20], [30, 40], [60, 40], [60, 20]]]; // prettier-ignore
+const build = (id = 7, p = poly) => {
+  const by = {};
+  pushShops((k) => (by[k] = by[k] || acc()), p, 0, HIGH, { id, style: STYLES.common, wall: 'wall', glass: 'glass', walk: WALK, roof: true });
+  return by;
+};
+/** The triangles of a material: their corners, and which way they face, from the corners and as they were told. */
+const triangles = (A) =>
+  Array.from({ length: A.ix.length / 3 }, (_, t) => {
+    const c = A.ix.slice(t * 3, t * 3 + 3).map((i) => new THREE.Vector3(...A.p.slice(i * 3, i * 3 + 3)));
+    return { c, turn: c[1].clone().sub(c[0]).cross(c[2].clone().sub(c[0])).normalize(), n: new THREE.Vector3(...A.n.slice(A.ix[t * 3] * 3, A.ix[t * 3] * 3 + 3)) };
+  });
+
+describe('the ground floor with shops', () => {
+  const by = build();
+
+  it('stays inside its block: not past the outline, not into the courtyard, not above the floor', () => {
+    for (const A of Object.values(by))
+      for (let i = 0; i < A.p.length; i += 3) {
+        const [x, y, z] = [A.p[i], A.p[i + 1], -A.p[i + 2]];
+        expect(x > -0.001 && x < 90.001 && z > -0.001 && z < 60.001).toBe(true);
+        expect(x > 30.001 && x < 59.999 && z > 20.001 && z < 39.999).toBe(false);
+        expect(y > -0.001 && y < HIGH + 0.001).toBe(true);
+      }
+  });
+
+  it('shows every face to the outside', () => {
+    for (const A of Object.values(by)) for (const { turn, n } of triangles(A)) expect(turn.dot(n)).toBeGreaterThan(0.99);
+  });
+
+  it('has a ledge to sit on under every window, and a door that goes down to the sidewalk', () => {
+    const flat = triangles(by.stone).filter((t) => t.n.y > 0.99),
+      glass = Array.from({ length: by.glass.p.length / 12 }, (_, i) => ({ door: by.glass.bay[i * 8] < 0, low: by.glass.p[i * 12 + 1] })),
+      doors = glass.filter((g) => g.door),
+      windows = glass.filter((g) => !g.door);
+    expect(doors.length).toBeGreaterThan(5);
+    expect(windows.length).toBeGreaterThan(doors.length);
+    for (const g of glass) expect(g.low).toBeCloseTo(g.door ? WALK : WALK + shop.seat, 6);
+    expect(flat).toHaveLength(windows.length * 2);
+    for (const t of flat) for (const c of t.c) expect(c.y).toBeCloseTo(WALK + shop.seat, 6);
+  });
+
+  it('is found by a tap on any part of it, also when it was made before for another number', () => {
+    const again = build(12);
+    for (const k in by) {
+      expect(by[k].own).toEqual(Array(by[k].ix.length / 3).fill(7));
+      expect(again[k].own).toEqual(Array(by[k].ix.length / 3).fill(12));
+      expect(again[k].p).toEqual(by[k].p);
+    }
+  });
+});

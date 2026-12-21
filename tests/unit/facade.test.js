@@ -3,10 +3,11 @@ import data from '../../src/data/design.json';
 import { minus, polyArea } from '../../src/layout/clip.js';
 import { readBoard } from '../../src/layout/design.js';
 import { opening, show } from '../../src/layout/board.js';
-import { baysOf, rimOf, styleOf, STYLES } from '../../src/look/facade.js';
+import { inside } from '../../src/layout/edits.js';
+import { baysOf, rimOf, shopsOf, styleOf, STYLES } from '../../src/look/facade.js';
 
 const box = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]]; // prettier-ignore
-const { bay, window: win, deck } = STYLES.common;
+const { bay, window: win, shop, deck } = STYLES.common;
 const { P } = show(opening(readBoard(data)));
 const blocks = P.filter((b) => !b.cell && b.into === undefined && !b.lot);
 
@@ -44,6 +45,70 @@ describe('the windows of a wall', () => {
         expect(win.sill + win.h, b.name).toBeLessThan(l.y1 - l.y0);
         for (const p of l.polys) for (const r of p) for (const [, n, ft] of baysOf(r, STYLES[styleOf(b)])) if (n) expect(ft).toBeGreaterThan(win.w);
       }
+  });
+});
+
+// with the building on the left of every side, as shopsOf wants it
+const around = (poly) => poly.map((r, h) => (r.reduce((a, [x, y], i) => a + x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y, 0) > 0 === (h === 0) ? r : [...r].reverse()));
+describe('the shops on the ground floor', () => {
+  it('have a door for every few windows, each under a window of the floor above', () => {
+    const [front, side] = shopsOf(box(12 * bay, 3 * bay), STYLES.common);
+    expect(front.openings).toHaveLength(12);
+    expect(front.openings.filter((o) => o.door)).toHaveLength(12 / shop.every);
+    expect(side.openings.map((o) => o.door)).toEqual([false, true, false]);
+    for (const { from, to, door } of front.openings) if (door) expect(((from + to) / 2 / bay) % 1).toBeCloseTo(0.5, 6);
+  });
+
+  it('leave front wall between all openings and at both ends', () => {
+    for (const { l, openings } of shopsOf(box(70, 43), STYLES.common)) {
+      const solid = [...openings, { from: l }].map((o, i) => o.from - (openings[i - 1]?.to ?? 0));
+      for (const w of solid) expect(w).toBeGreaterThan(shop.pier - 0.001);
+    }
+  });
+
+  it('do not run into each other around a corner, however sharp it is', () => {
+    const sharp = [[0, 0], [90, 0], [0, 60]], // prettier-ignore
+      dent = [[0, 0], [80, 0], [80, 40], [40, 40], [40, 80], [0, 80]]; // prettier-ignore
+    for (const ring of [box(50, 50), sharp, dent]) {
+      const holes = shopsOf(ring, STYLES.common).flatMap(({ at, openings }) => openings.map(({ from, to }) => [[at(from, 0), at(to, 0), at(to, shop.deep), at(from, shop.deep)]]));
+      expect(holes.length).toBeGreaterThan(3);
+      const all = holes.reduce((a, p) => a + polyArea(p), 0);
+      // no hole lies over another one, and none goes past the outline
+      expect(holes.reduce((a, h, i) => a - minus([h], holes.filter((_, k) => k !== i), true).reduce((b, p) => b + polyArea(p), 0), all)).toBeCloseTo(0, 3);
+      // clip.js rounds to a tenth of a ft, so a slanted wall leaves a hair
+      expect(minus(holes, [[ring]], true).reduce((a, p) => a + polyArea(p), 0)).toBeLessThan(0.2);
+    }
+  });
+
+  it('stay inside the outline of every block, and nearly every block has a door', () => {
+    let doors = 0;
+    const shops = blocks.filter((b) => !b.deck);
+    for (const b of shops) {
+      const l = b.layers[0],
+        walls = l.polys.flatMap((p) => around(p).flatMap((r) => shopsOf(r, STYLES[styleOf(b)])));
+      doors += walls.some((w) => w.openings.some((o) => o.door));
+      for (const { at, openings } of walls)
+        for (const { from, to } of openings) {
+          expect(to - from).toBeGreaterThan(3);
+          const mid = at((from + to) / 2, shop.deep);
+          expect(l.polys.some((p) => inside(p, mid)), b.name).toBe(true);
+        }
+      // a door and the glass above it fit under the wall that carries the next floor
+      expect(shop.tall + 1).toBeLessThan(l.y1 - l.y0 - shop.head - 0.8);
+    }
+    expect(doors).toBe(shops.length);
+  });
+
+  it('are left out where the building is thinner than a ledge', () => {
+    const fin = [[0, 0], [100, 0], [100, 40], [60, 40], [60, 90], [59.9, 90], [59.9, 40], [0, 40]], // prettier-ignore
+      open = shopsOf(fin, STYLES.common).map((w) => w.openings.length);
+    expect(open.slice(3, 6)).toEqual([0, 0, 0]);
+    expect(open[0]).toBeGreaterThan(5);
+  });
+
+  it('have a ledge at the height and the depth of a bench', () => {
+    expect(shop.seat).toBe(1.5);
+    expect(shop.deep).toBe(1.5);
   });
 });
 

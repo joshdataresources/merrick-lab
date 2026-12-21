@@ -189,7 +189,8 @@ function build() {
   shared.uFrame.value.copy(color(PALETTE.frame));
   shared.uGlass.value.copy(color(PALETTE.glass));
   shared.uBlind.value.copy(color(PALETTE.blind));
-  skin('glass');
+  shared.uDoor.value.copy(color(PALETTE.door));
+  shared.uHandle.value.copy(color(PALETTE.handle));
   ready = true;
 }
 

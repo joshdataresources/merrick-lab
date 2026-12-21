@@ -5,7 +5,7 @@ import { C } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', roof: 'shingle', rail3d: 'deck', glass: 'glass' };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', roof: 'shingle', rail3d: 'deck', stone: 'stone' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
@@ -17,6 +17,8 @@ export const shared = {
   uFrame: { value: new THREE.Color() },
   uGlass: { value: new THREE.Color() },
   uBlind: { value: new THREE.Color() },
+  uDoor: { value: new THREE.Color() },
+  uHandle: { value: new THREE.Color() },
 };
 
 const COMMON = `
@@ -40,6 +42,8 @@ float ruled(float x, float size, float wide, float px) {
   float d = abs(fract(x / size + 0.5) - 0.5) * size;
   return (1.0 - smoothstep(wide * 0.5 - px * 0.5, wide * 0.5 + px * 0.5 + 0.001, d)) * min(1.0, wide / max(px, 0.001)) * (1.0 - smoothstep(size * 0.35, size, px));
 }
+// how much of a pixel "soft" wide at x lies between a and b
+float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }
 vec3 skyIn(vec3 d) { return texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb; }
 `;
 
@@ -95,17 +99,32 @@ const SKIN = {
   deck: `
     c *= 0.88 + 0.22 * cloudy((up > 0.5 ? g : w) * 0.12) - 0.05 * noise(vec2(w.x * 0.7, w.y * 0.07));
     if (up > 0.5) c *= 1.0 - 0.2 * max(ruled(g.x, 18.0, 0.1, px), ruled(g.y, 18.0, 0.1, px));`,
-  // the glass of the ground floor has a bar under the middle of each window above it, and one halfway to the next
+  stone: `
+    c *= 0.9 + 0.2 * cloudy((up > 0.5 ? g : w) * 0.5) + (hash(floor((up > 0.5 ? g : w) * 22.0)) - 0.5) * 0.1 * (1.0 - smoothstep(0.02, 0.15, px));`,
+  // A shop window or a door. vFloor: ft from its left side and above the sidewalk. vBay: its width, less than 0 for a door,
+  // and its top. uShop: the ledge, the height of a door and the frame, in ft
   glass: `
-    if (abs(up) > 0.5) { c = uRoof; rough = 0.95; pane = 0.0; }
-    else {
-      float bar = max(max(ruled(w.x, vBay.x > 0.0 ? vBay.x * 0.5 : 5.0, 0.24, px), 1.0 - smoothstep(0.035, 0.045, vFloor.y)), ruled(vFloor.y - 0.64, 1.0, 0.018, px * 0.07));
-      float band = smoothstep(0.83, 0.835, vFloor.y);
-      pane = (1.0 - clamp(bar, 0.0, 1.0)) * (1.0 - band);
-      c = mix(mix(uFrame, uRoof * 0.82, band), c * (0.3 + 0.35 * vFloor.y), pane);
-      rough = mix(0.6, rough, pane);
-      metal = 0.62 * pane;
-    }`,
+    float wide = abs(vBay.x), top = vBay.y, out_ = abs(vFloor.x - wide * 0.5);
+    bool door = vBay.x < 0.0;
+    vec2 soft = max(fwidth(vFloor), vec2(1e-4));
+    float fr = uShop.z, low = door ? 0.0 : uShop.x;
+    // glass above and below the bar at the height of a door, with a bar up the middle
+    float across = within(out_, fr * 0.5, wide * 0.5 - fr, soft.x);
+    float light = within(vFloor.y, uShop.y + fr * 0.5, top - fr, soft.y), show = within(vFloor.y, low + fr, uShop.y - fr * 0.5, soft.y);
+    vec3 frame = uFrame;
+    pane = across * (light + show);
+    float metal_ = 0.0;
+    if (door) {
+      // two leaves of wood, each with a tall pane, a closed foot and a handle by the middle
+      float leaf = within(vFloor.y, 0.04, uShop.y - fr * 0.5, soft.y) * within(out_, 0.03, wide * 0.5 - fr, soft.x);
+      pane = across * light + within(out_, 0.5, wide * 0.5 - fr - 0.45, soft.x) * within(vFloor.y, 1.5, uShop.y - fr * 0.5 - 0.5, soft.y);
+      frame = mix(frame, uDoor * (0.8 + 0.4 * noise(vec2(vFloor.x * 14.0, vFloor.y * 0.9))), leaf);
+      metal_ = within(out_, 0.2, 0.31, soft.x) * within(vFloor.y, 2.9, 4.5, soft.y);
+      frame = mix(frame, uHandle, metal_);
+    }
+    c = mix(frame, c * (0.26 + 0.3 * vFloor.y / top), pane);
+    rough = mix(mix(0.6, 0.35, metal_), rough, pane);
+    metal = 0.62 * pane;`,
 };
 
 // parking is dark inside: its ceilings are too, or the light from the ground would make them bright
@@ -121,9 +140,7 @@ const WINDOWS = {
 uniform vec4 uWin; // width, sill, height, and how far in the glass is
 uniform vec3 uBar; // frame, panes, blinds
 uniform vec3 uGlass;
-uniform vec3 uBlind;
-// how much of a pixel "soft" wide at x lies between a and b
-float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }`,
+uniform vec3 uBlind;`,
   body: `
     if (up < 0.5 && vBay.x > 0.0) {
       vec2 soft = max(fwidth(vFloor * vBay), vec2(1e-4)), at = vec2((fract(vFloor.x) - 0.5) * vBay.x, vFloor.y * vBay.y);
@@ -155,7 +172,12 @@ float within(float x, float a, float b, float soft) { return clamp((min(x + soft
     }`,
 };
 
-function build(kind, color, { joint, side, ghost, windows } = {}) {
+const SHOP = `
+uniform vec3 uShop;
+uniform vec3 uDoor;
+uniform vec3 uHandle;`;
+
+function build(kind, color, { joint, side, ghost, windows, shop } = {}) {
   const m = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color).convertSRGBToLinear(),
     roughness: ROUGH[kind] ?? 0.96,
@@ -168,8 +190,8 @@ function build(kind, color, { joint, side, ghost, windows } = {}) {
   });
   const uJoint = { value: new THREE.Color(joint || color).convertSRGBToLinear() },
     w = windows,
-    bays = w || kind === 'glass', // it knows where the windows of its wall are
-    own = w && { uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, w.set) }, uBar: { value: new THREE.Vector3(w.frame, w.panes, w.blinds) } };
+    bays = w || shop, // it knows where the windows of its wall are
+    own = shop ? { uShop: { value: new THREE.Vector3(shop.seat, shop.tall, shop.frame) } } : w && { uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, w.set) }, uBar: { value: new THREE.Vector3(w.frame, w.panes, w.blinds) } };
   m.customProgramCacheKey = () => `merrick ${kind}${w ? ' with windows' : ''}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { uJoint }, own);
@@ -185,7 +207,7 @@ function build(kind, color, { joint, side, ghost, windows } = {}) {
       ${bays ? 'vBay = bay;' : ''}`,
     );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}${bays ? 'varying vec2 vBay;' : ''}${w ? WINDOWS.head : ''}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}${bays ? 'varying vec2 vBay;' : ''}${w ? WINDOWS.head : ''}${shop ? SHOP : ''}`)
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
@@ -199,9 +221,9 @@ function build(kind, color, { joint, side, ghost, windows } = {}) {
           vec2 w = vec2(dot(vAt.xz, along), vAt.y);
           vec3 c = diffuseColor.rgb;
           float rough = roughnessFactor, metal = 0.0;
-          ${bays ? 'if (vBay.x > 0.0) w.x = vFloor.x * vBay.x; // from the start of the wall' : ''}
+          ${w ? 'if (vBay.x != 0.0) w.x = vFloor.x * abs(vBay.x); // from the start of the wall' : ''}
           // the panels of a plaster wall meet every 12 ft, or halfway between windows
-          float panel = ${w ? 'vBay.x > 0.0 ? vBay.x : ' : ''}12.0;
+          float panel = ${w ? 'vBay.x != 0.0 ? abs(vBay.x) : ' : ''}12.0;
           ${SKIN[kind]}
           ${w ? WINDOWS.body : ''}
           diffuseColor.rgb = c;
@@ -239,9 +261,11 @@ export function skin(name, { side, transparent } = {}) {
   const key = [name, side || 0, !!transparent].join();
   if (!made.has(key)) {
     const f = /^face (\w+) (\d)$/.exec(name),
-      face = f && PALETTE.facades[f[2]];
+      face = f && PALETTE.facades[f[2]],
+      shop = STYLES[/^glass (\w+)$/.exec(name)?.[1]]?.shop;
     let m;
     if (face) m = build(face.kind, face.color, { joint: face.joint, side, ghost: transparent, windows: STYLES[f[1]].window });
+    else if (shop) m = build('glass', PALETTE.glass, { side, ghost: transparent, shop });
     else if (name.startsWith('leaf')) m = build('leaf', PALETTE.leaf[name[4] || 0], { side });
     else if (name === 'trunk') m = build('bark', PALETTE.trunk);
     else if (PALETTE[name]) m = build(KIND[name] || 'plain', PALETTE[name], { side, ghost: transparent });
@@ -253,6 +277,8 @@ export function skin(name, { side, transparent } = {}) {
 }
 /** The face of a building: the windows of its style, on a wall that is not the one of its neighbors. */
 export const faceOf = (b) => `face ${styleOf(b)} ${b.id % PALETTE.facades.length}`;
+/** The glass of its shops, with their doors. */
+export const glassOf = (b) => `glass ${styleOf(b)}`;
 
 const GLASS = /^(glass|face)/;
 /** Every glass surface mirrors this. */

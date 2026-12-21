@@ -6,11 +6,14 @@ import { blockAt, button, expect, tab, tapId, test } from './helpers.js';
 
 const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave, near the middle of the view. Only the street is in front of it
 
-/** For each upper floor of a block: how much the light changes along its west wall, through the windows and just above them. */
-const rows = async (page, id) => {
+/**
+ * For each upper floor of a block: how much the light changes along its west wall, through the windows and just above them.
+ * shops: how much of the ground floor is as dark as glass, at the height of a head and under the ledges.
+ */
+const rows = async (page, id, shops = false) => {
   const png = (await page.screenshot()).toString('base64');
   return page.evaluate(
-    async ([src, i]) => {
+    async ([src, i, low]) => {
       const img = await createImageBitmap(await (await fetch(src)).blob()),
         c = new OffscreenCanvas(img.width, img.height),
         g = c.getContext('2d', { willReadFrequently: true }),
@@ -22,18 +25,25 @@ const rows = async (page, id) => {
         ys = r.filter((q) => q[0] < west + 1).map((q) => q[1]),
         [y0, y1] = [Math.min(...ys) + 4, Math.max(...ys) - 4];
       g.drawImage(img, 0, 0);
-      const change = (h) => {
-        const v = Array.from({ length: 160 }, (_, n) => {
+      const along = (h) =>
+          Array.from({ length: 160 }, (_, n) => {
             const p = at([west, y0 + ((y1 - y0) * n) / 159], h),
               d = g.getImageData(Math.round(p.x * k), Math.round(p.y * k), 1, 1).data;
             return 0.3 * d[0] + 0.59 * d[1] + 0.11 * d[2];
           }),
-          m = v.reduce((a, x) => a + x, 0) / v.length;
-        return Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / v.length);
-      };
+        change = (h) => {
+          const v = along(h),
+            m = v.reduce((a, x) => a + x, 0) / v.length;
+          return Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / v.length);
+        };
+      if (low) {
+        // the wall over the shops has no glass
+        const wall = along(13).sort((a, b) => a - b)[80];
+        return [6.5, 1.5].map((h) => along(h).filter((v) => v < wall * 0.7).length / 160);
+      }
       return b.layers.filter((l) => l.y0 > 0).map((l) => [change(l.y0 + 5.7), change(l.y0 + 10.1)]);
     },
-    [`data:image/png;base64,${png}`, id],
+    [`data:image/png;base64,${png}`, id, shops],
   );
 };
 const settled = (page) => page.waitForFunction(() => window.__merrick.still() > 0.01);
@@ -52,6 +62,11 @@ test('in the Render look every upper floor has its row of windows, also a new on
   await page.locator('#render').check();
   await settled(page);
   expect(windows(await rows(page, id))).toBe(5);
+  // shop windows between pieces of front wall, and a wall under them that only the doors go through
+  const [head, foot] = await rows(page, id, true);
+  expect(head).toBeGreaterThan(0.3);
+  expect(head).toBeLessThan(0.85);
+  expect(foot).toBeLessThan(head / 2);
   // the white look and the zone colors stay plain massing, in this light too
   for (const [where, key] of [['Display', 'white'], ['Zones', 'colors']]) {
     await tab(page, where);

@@ -6,10 +6,11 @@ import { common, minus, pairs } from '../layout/clip.js';
 import { housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
 import { grove, parkTrees } from '../layout/grove.js';
 import { rimOf, STYLES, styleOf } from '../look/facade.js';
-import { faceOf } from '../look/skins.js';
+import { faceOf, glassOf } from '../look/skins.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex, surface } from './materials.js';
 import { scene } from './renderer.js';
+import { pushShops } from './shops.js';
 
 // Heights of the ground, in ft. They keep the layers apart and make a curb. A look, not a measurement.
 export const ROAD_Y = 0.3,
@@ -332,7 +333,9 @@ function masses(list, ghost = false) {
     for (const l of b.layers)
       for (const p of l.polys) {
         if (!b.deck) {
-          pushPrism(real && l.y0 === 0 && !up ? to('glass') : A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real ? STYLES[styleOf(b)] : undefined });
+          const style = STYLES[styleOf(b)];
+          if (real && l.y0 === 0 && !up) pushShops(to, p, l.y0, l.y1, { id: b.id, style, wall: faceOf(b), glass: glassOf(b), walk: TILE_Y, roof: l.roof });
+          else pushPrism(A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real ? style : undefined });
           continue;
         }
         // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
