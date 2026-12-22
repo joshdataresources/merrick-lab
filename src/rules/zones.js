@@ -5,19 +5,24 @@
  * A zone without floors has no height in the plan. The user can give it one, and can change all of them.
  * build: lots in this zone are open to build on. The others are once they are given a height or another zone.
  * The order is the one in the plan's legend. mix is the block striped in both colors in the plan of 2026-12-19.
+ * fixed: the user's call of 2026-12-21. Lots in this zone stay in it, and no other lot is put in it. Its houses stay until
+ * something is built over them, once the zone has a height.
  */
 export const ZONES = {
   T5: { name: 'T5, station core', short: 'T5', floors: [6, 8], drawn: 6, build: true },
   mix: { name: 'T5 and commercial', short: 'T5 and commercial', tag: 'T5 + com.', floors: [6, 8], drawn: 6, build: true },
   T4: { name: 'T4, downtown', short: 'T4', floors: [4, 6], drawn: 4, build: true },
   T3: { name: 'T3, residential edge', short: 'T3', floors: [2, 3], drawn: 3, build: true },
-  T2: { name: 'T2, single family', short: 'T2' },
+  T2: { name: 'T2, single family', short: 'T2', fixed: true },
   commercial: { name: 'Commercial', short: 'Commercial', tag: 'Com.', build: true },
   deck: { name: 'Parking decks', short: 'Parking decks', tag: 'Decks', build: true },
   public: { name: 'Public amenities', short: 'Public' },
   park: { name: 'Public parks', short: 'Parks' },
   church: { name: 'Churches', short: 'Churches' },
 };
+/** T1, natural, is in the transect but on no lot of the board. It is only named in the legend, and can't be picked (the user, 2026-12-21). */
+export const T1 = { name: 'T1, natural', short: 'T1' };
+
 /** The zones that hold buildings, so they can have a number of floors. */
 export const BUILT = ['T5', 'mix', 'T4', 'T3', 'T2', 'commercial'];
 

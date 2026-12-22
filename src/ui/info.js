@@ -7,6 +7,7 @@ import { polyArea } from '../layout/clip.js';
 import { isBox, sizeText } from '../layout/shape.js';
 import { styleOf, STYLES } from '../look/facade.js';
 import { ZONES } from '../rules/zones.js';
+import { placeOf } from '../layout/board.js';
 import { drawSelection } from '../scene/downtown.js';
 import { setCount } from './handles.js';
 import { spacesText } from './spaces.js';
@@ -30,8 +31,14 @@ export function ruleText(r) {
   return r.least === r.most ? floors(r.least) : `${r.least} to ${floors(r.most)}`;
 }
 
-/** The zone, which can be changed here too. */
-const zone = (z, n = 1) => `<label class="row"><span>${n > 1 ? `Zone of its ${n} lots` : 'Zone'}</span><select id="zone">${Object.entries(ZONES).map(([k, v]) => `<option value="${k}" ${k === z ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label>`;
+/** The zone, which can be changed here too, other than one that stays. */
+const zone = (z, n = 1) =>
+  ZONES[z].fixed
+    ? `<dl>${row(n > 1 ? `Zone of its ${n} lots` : 'Zone', ZONES[z].name)}</dl>`
+    : `<label class="row"><span>${n > 1 ? `Zone of its ${n} lots` : 'Zone'}</span><select id="zone">${Object.entries(ZONES)
+        .filter(([, v]) => !v.fixed)
+        .map(([k, v]) => `<option value="${k}" ${k === z ? 'selected' : ''}>${v.name}</option>`)
+        .join('')}</select></label>`;
 const asks = (z, r, parking) => (z === 'deck' ? row('The plan asks for', `parking, ${levels(app.rules.deck.start)}`) : parking ? '' : row('The plan asks for', ruleText(r)));
 
 /** Cutting it by numbers. The tool in the bar does it by hand. */
@@ -76,7 +83,9 @@ function lotInfo(b) {
     ${
       b.build
         ? `${seg('What a block fills', [['fitLot', 'Whole lot'], ['fitBox', 'Straight box']], app.S.fit === 'box' ? 'fitBox' : 'fitLot')}<div class="btns">${button('putB', 'Add a building')}${button('putD', 'Add parking')}</div>`
-        : '<p class="note">Nothing new is built in this zone. Pick another one above to build on this lot.</p>'
+        : ZONES[b.zone].fixed
+          ? `<p class="note">This lot stays ${ZONES[b.zone].short}, with its houses. Give ${ZONES[b.zone].short} floors on the Zones tab to build here.</p>`
+          : '<p class="note">Nothing new is built in this zone. Pick another one above to build on this lot.</p>'
     }
     ${parts(b)}${joining(b, 'Merge with a neighbor')}${restore(b)}`;
 }
@@ -125,7 +134,7 @@ function builtInfo(b) {
 
 /** What it is called on the card. Plain blocks have no name of their own. */
 function title(b) {
-  if (b.cell) return b.main ? (app.parkGone ? 'Main park, cleared' : 'Main park') : b.name === 'Lot' ? `Open lot, ${ZONES[b.zone].short}` : b.name;
+  if (b.cell) return b.main ? (app.parkGone ? 'Main park, cleared' : 'Main park') : (placeOf(b) ?? `Open lot, ${ZONES[b.zone].short}`);
   if (!b.made) return b.name;
   const what = b.deck ? 'Parking deck' : b.lot ? 'Surface parking' : 'Building';
   return b.up ? `${what} on a parking deck` : b.cells.length > 1 ? `${what} on ${b.cells.length} lots` : b.zone && !(b.zone === 'deck' && b.deck) ? `${what}, ${ZONES[b.zone].short}` : what;

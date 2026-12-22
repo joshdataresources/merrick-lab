@@ -5,7 +5,7 @@ import { renderer } from './renderer.js';
 
 export const C = {};
 const NAMES =
-  'land side road paving lots grass house roof crown trunk now rail3d water edge g0 com deck open white zT5 zT4 zT3 zT2 zcommercial zdeck zpublic zpark zchurch plan brick bike paint-white paint-yellow lot meas wave-a wave-b'.split(' ');
+  'land side road paving lots grass house roof crown trunk now rail3d water edge g0 com deck open white zT5 zT4 zT3 zT1 zcommercial zdeck zpublic zpark zchurch plan brick bike paint-white paint-yellow lot meas wave-a wave-b'.split(' ');
 
 export function readColors() {
   const probe = document.createElement('span');

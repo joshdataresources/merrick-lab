@@ -2,6 +2,7 @@
 import { app } from './app.js';
 import { opening, show, standing, step } from './layout/board.js';
 import { forget, load, save } from './saved.js';
+import START from './data/start.json';
 
 let after = () => {},
   states = []; // the board as it opens, and after each change
@@ -26,9 +27,16 @@ function run() {
   app.parkGone = v.parkGone; // the main park was cleared
 }
 
+/** The board as it opens: the plan with the layout the user laid out on it, or the plan alone with ?plain in the address. */
+function opened(board) {
+  let S = opening(board);
+  if (!new URLSearchParams(location.search).has('plain')) for (const c of START.changes) S = step(S, c);
+  return { ...S, made: [] };
+}
+
 export function init() {
   app.changes = [];
-  states = [opening(app.board)];
+  states = [opened(app.board)];
   // a change that no longer does anything is left out
   for (const c of load(app.design)) {
     const S = step(last(), c);

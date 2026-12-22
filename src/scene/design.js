@@ -20,7 +20,9 @@ const TILE_Y = 0.8, // lots are level with the sidewalk
 const FLAT_Y = 1; // surface parking
 const LIFT = new THREE.Color(0x2e2e2e); // keeps white walls in shade light gray. A look, not a measurement
 const BELOW = -2; // a tap on this means the lot under it
-const STRIPE = 22; // ft. How wide the stripes of the block with two zones are
+const STRIPE = 22; // ft. How wide the stripes of a zone drawn in two colors are
+/** The zones drawn in two colors: the color under, and the one of the stripes. T2 is between T1 and T3. */
+const TWO = { mix: ['zT5', 'zcommercial'], T2: ['zT1', 'zT3'] };
 const inScene = (poly) => poly.map((r) => r.map(ground));
 
 /** A group in the design's axes, placed on the real map. */
@@ -197,14 +199,14 @@ const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
 const colorOf = (b) => (app.S.colors ? zoneColor(b) : b.lot ? (app.S.white ? 'paving' : 'deck') : app.S.white ? 'white' : b.deck ? 'deck' : 'g0');
 
 const striped = new WeakMap();
-/** The stripes over a lot that is in two zones at once. */
+/** The stripes over a lot of a zone drawn in two colors. They line up from one lot to the next. */
 function stripes(poly) {
   if (!striped.has(poly)) {
     const xs = poly[0].map((p) => p[0] + p[1]),
       ys = poly[0].map((p) => p[1]),
       [lo, hi] = [Math.min(...ys) - 5, Math.max(...ys) + 5],
       bands = [];
-    for (let k = Math.min(...xs); k < Math.max(...xs); k += 2 * STRIPE) bands.push([[[k - lo, lo], [k + STRIPE - lo, lo], [k + STRIPE - hi, hi], [k - hi, hi]]]);
+    for (let k = Math.floor(Math.min(...xs) / (2 * STRIPE)) * 2 * STRIPE; k < Math.max(...xs); k += 2 * STRIPE) bands.push([[[k - lo, lo], [k + STRIPE - lo, lo], [k + STRIPE - hi, hi], [k - hi, hi]]]);
     striped.set(poly, common([poly], bands));
   }
   return striped.get(poly);
@@ -229,12 +231,13 @@ function lots(list) {
     colors = app.S.colors;
   for (const c of list) {
     // the parks along Sunrise stay green until something is built there
-    const color = colors ? (c.zone === 'mix' ? 'zT5' : `z${c.zone}`) : !c.build ? null : c.park ? 'grass' : 'open';
+    const color = colors ? (TWO[c.zone]?.[0] ?? `z${c.zone}`) : !c.build ? null : c.park ? 'grass' : 'open';
     // the main park's own drawing covers its whole lot, a little lower in places than a zone's color
     if (color && !(c.main && !app.parkGone))
       for (const p of c.build ? c.free : c.foot) {
-        pushFlat(to(color), inScene(p), colors && !c.build ? COVER_Y : TILE_Y, c.id);
-        if (colors && c.zone === 'mix') for (const q of stripes(p)) pushFlat(to('zcommercial'), inScene(q), TILE_Y + 0.05, c.id);
+        const y = colors && !c.build ? COVER_Y : TILE_Y;
+        pushFlat(to(color), inScene(p), y, c.id);
+        if (colors && TWO[c.zone]) for (const q of stripes(p)) pushFlat(to(TWO[c.zone][1]), inScene(q), y + 0.05, c.id);
       }
     if (app.S.lots && !app.look && !app.drawing && !app.clean)
       for (const [p, q] of c.lines) {

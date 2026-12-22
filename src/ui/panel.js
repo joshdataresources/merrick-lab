@@ -3,11 +3,12 @@ import { app, onBoard } from '../app.js';
 import { change, onChange, undo, would } from '../changes.js';
 import { openLots } from '../layout/board.js';
 import { MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
-import { BUILT, TODAY_SPACES, ZONES } from '../rules/zones.js';
+import { BUILT, T1, TODAY_SPACES, ZONES } from '../rules/zones.js';
 import { asText, earlier } from '../saved.js';
 import { setLight, setLook } from '../look/render.js';
 import { clock, DAYS, daylight } from '../look/sun.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
+import { placeNames } from '../scene/loop.js';
 import { exportView } from '../view/export.js';
 import { eye, EYE, leave, setEye } from '../view/street.js';
 import * as blocks from './blocks.js';
@@ -71,7 +72,7 @@ const zones = () => `
     ${check('colors', 'Zone colors')}
     <h2>Paint a zone</h2>
     <p class="note" style="margin-top:0">Pick a zone, then tap lots or press and drag over them.</p>
-    <div class="paints">${Object.entries(ZONES).map(([k, z]) => `<button class="sw" data-zone="${k}" aria-pressed="false" title="${z.name}">${swatch(k)}<span>${z.short}</span></button>`).join('')}</div>
+    <div class="paints">${Object.entries(ZONES).filter(([, z]) => !z.fixed).map(([k, z]) => `<button class="sw" data-zone="${k}" aria-pressed="false" title="${z.name}">${swatch(k)}<span>${z.short}</span></button>`).join('')}</div>
     <h2>Rules</h2>
     <table class="rules"><thead><tr><th>Floors</th><th>Least</th><th>Most</th><th>New</th></tr></thead><tbody>
     ${BUILT.map((z) => `<tr><th>${swatch(z)}${ZONES[z].short}</th>${cell(z, 'least', `Least floors in ${ZONES[z].name}`)}${cell(z, 'most', `Most floors in ${ZONES[z].name}`)}${cell(z, 'start', `Floors of a new building in ${ZONES[z].name}`)}</tr>`).join('')}
@@ -118,12 +119,18 @@ export function draw() {
 }
 
 const key = (c, l) => `<span><i style="background:var(--${c})"></i>${l}</span>`;
+const TRANSECT = ['T5', 'mix', 'T4', 'T3', 'T2'];
 /** What the colors on the model mean. */
 function legend() {
   const S = app.S;
   if (S.today) return key('now', 'Buildings') + key('roof', 'Houses');
   const used = Object.keys(ZONES).filter((z) => app.P.some((b) => b.cell && b.into === undefined && b.zone === z));
-  if (S.colors) return used.map((z) => key(`z${z}`, ZONES[z].short)).join('') + '<span><i class="line thick" style="background:var(--plan)"></i>Edge of the transect</span>';
+  if (S.colors) {
+    // T1 comes after the transect zones on the board, though no lot is in it
+    const keys = used.map((z) => key(`z${z}`, ZONES[z].short));
+    keys.splice(used.filter((z) => TRANSECT.includes(z)).length, 0, key('zT1', T1.short));
+    return keys.join('') + '<span><i class="line thick" style="background:var(--plan)"></i>Edge of the transect</span>';
+  }
   return (S.white ? key('white', 'Buildings and parking decks') : key('g0', 'Buildings') + key('deck', 'Parking decks')) + key('open', 'Open lots') + key('now', 'Stays as it is') + key('roof', 'Houses');
 }
 
@@ -178,6 +185,7 @@ function readouts() {
 
 export function apply() {
   buildDowntownScene();
+  placeNames();
   show();
   readouts();
   info();

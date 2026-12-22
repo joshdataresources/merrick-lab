@@ -124,6 +124,9 @@ function place(S, b) {
   };
 }
 
+/** The name of the place a lot is, such as School: for as long as its zone is not one that is built on. Nothing for a plain lot. */
+export const placeOf = (c) => (c.name !== 'Lot' && !ZONES[c.zone]?.build ? c.name : undefined);
+
 /** The main park, for as long as it is not cleared. Nothing is put on it, and it is not cut, joined or given a zone. */
 const kept = (S, c) => !!c.main && !S.parkGone;
 /** A lot can be built on when its zone holds buildings or decks, or was given a height, and in the parks along Sunrise. */
@@ -442,7 +445,8 @@ function merge(S, ids) {
 /** True when two can become one: they are side by side, on the same level, and not a lot with a mass to take into it. */
 function canMerge(S, i, j) {
   const [a, b] = [i, j].map((k) => (S.things[k].cell ? S.things[k] : find(S, k)));
-  if (a.cell) return !!b.cell && !kept(S, a) && !kept(S, b) && !!between(a.foot, b.foot);
+  // a lot in a zone that stays only becomes one with a lot in the same zone
+  if (a.cell) return !!b.cell && !kept(S, a) && !kept(S, b) && (a.zone === b.zone || !(ZONES[a.zone].fixed || ZONES[b.zone].fixed)) && !!between(a.foot, b.foot);
   if (b.cell && (a.up || !buildable(S, b))) return false;
   // a building and parking stay apart. One of them can be switched first
   if (!b.cell && isParking(a) !== isParking(b)) return false;
@@ -586,8 +590,8 @@ export function step(S, o) {
   if (o.do === 'rule') return S.rules[o.zone] && o.set ? follow({ ...S, rules: { ...S.rules, [o.zone]: changeRule(S.rules[o.zone], o.set) }, made: [] }, S) : S;
   if (o.do === 'hold') return S.hold === !!o.on ? S : { ...S, hold: !!o.on, made: [] };
   if (o.do === 'zone') {
-    const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c));
-    return ZONES[o.to] && set.length ? follow(next(S, set.map((c) => ({ ...c, zone: o.to })), { lines: {} }), S) : S;
+    const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c) && !ZONES[c.zone].fixed);
+    return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...c, zone: o.to })), { lines: {} }), S) : S;
   }
   if (o.do === 'plan') {
     const was = planRules();

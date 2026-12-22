@@ -23,7 +23,9 @@
   --zdeck: light-dark(#e2588d, #8f3a5b);
   --zpublic: light-dark(#62a8e0, #3a6688);
   --zpark: light-dark(#85d35c, #4c7a35);
-  --zT2: light-dark(#dfeaf6, #33414f);
+  /* T1 in plain green, and T2 between T1 and T3: green with yellow stripes (the user, 2026-12-21) */
+  --zT1: light-dark(#4f9d4a, #2f6a33);
+  --zT2: repeating-linear-gradient(135deg, var(--zT1) 0 3px, var(--zT3) 3px 6px);
   --zchurch: light-dark(#00c8b5, #0f7d73);
   --zmix: repeating-linear-gradient(135deg, var(--zT5) 0 3px, var(--zcommercial) 3px 6px);
   --plan: light-dark(#111827, #f1f5f9);

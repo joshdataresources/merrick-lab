@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { overlap } from '../../src/layout/clip.js';
-import { boxIn, isBox } from '../../src/layout/shape.js';
+import { between, bounds, boxIn, isBox } from '../../src/layout/shape.js';
 import { neighbors, openLots, spot, step, underLine } from '../../src/layout/board.js';
 import { area, board, data, drawn, drop, EMPTY, ground, id, land, lot, lotAt, lots, NEW, on, only, open, opened, run, solid, state } from './helpers.js';
 
@@ -32,11 +32,27 @@ describe('the Blender design', () => {
     expect(c.free).toBe(c.foot);
   });
 
-  it('keeps the house lots as they are until their zone or their height changes', () => {
+  it('keeps the house lots as they are until T2 is given a height', () => {
     const house = lots(PLAIN.P).find((c) => c.zone === 'T2').id;
     expect(run(drop('building', house)).P).toEqual(PLAIN.P);
-    expect(run({ do: 'zone', ids: [house], to: 'T3' }, drop('building', house)).P.at(-1)).toMatchObject({ zone: 'T3', floors: 3 });
     expect(run({ do: 'rule', zone: 'T2', set: { start: 2 } }, drop('building', house)).P.at(-1)).toMatchObject({ zone: 'T2', floors: 2 });
+  });
+
+  it('keeps T2 to the house lots: they stay T2, and no other lot becomes T2', () => {
+    const house = lots(PLAIN.P).find((c) => c.zone === 'T2').id,
+      other = lots(PLAIN.P).find((c) => c.zone === 'T3').id;
+    expect(run({ do: 'zone', ids: [house], to: 'T3' }).P).toEqual(PLAIN.P);
+    expect(run({ do: 'zone', ids: [other], to: 'T2' }).P).toEqual(PLAIN.P);
+    // painted over both, only the other one changes
+    const P = run({ do: 'zone', ids: [house, other], to: 'T4' }).P;
+    expect([P[house].zone, P[other].zone]).toEqual(['T2', 'T4']);
+    // nor does it become one lot with a lot of another zone beside it
+    const L = lots(PLAIN.P),
+      box = (c) => bounds(c.foot),
+      near = (a, b) => !(a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]),
+      [h, n] = L.filter((c) => c.zone === 'T2').flatMap((a) => L.filter((c) => c.zone === 'T3' && near(box(a), box(c)) && between(a.foot, c.foot)).map((c) => [a.id, c.id]))[0];
+    expect(run({ do: 'merge', ids: [h, n] }).P).toEqual(PLAIN.P);
+    expect(run({ do: 'merge', ids: [n, h] }).P).toEqual(PLAIN.P);
   });
 });
 

@@ -15,7 +15,7 @@ test('opens on plain blocks, one on every lot with a rule', async ({ page }) => 
 // Safari runs the app without its styles while a stylesheet is loading, which made the whole view black
 test('starts without waiting for the web font', async ({ page }) => {
   await page.route('https://fonts.googleapis.com/**', () => {}); // never answers
-  await page.goto('/merrick-lab.html', { waitUntil: 'commit' });
+  await page.goto('/merrick-lab.html?plain', { waitUntil: 'commit' });
   await ready(page);
   await expect(page.locator('#load')).toBeHidden();
 });
@@ -66,7 +66,7 @@ test('one card for the lot, its zone and the block on it, also from a tap on its
   await expect(info).toBeHidden();
   await tap(page, SINGLE);
   await expect(info.locator('h2')).toHaveText('Open lot, T2');
-  await expect(info).toContainText('Nothing new is built in this zone.');
+  await expect(info).toContainText('This lot stays T2, with its houses. Give T2 floors on the Zones tab to build here.');
   await expect(button(page, 'Add a building')).toHaveCount(0);
   expect((await block(page, id)).into).toBe(undefined);
 });
@@ -233,7 +233,30 @@ test('Copy board puts the changes on the clipboard, as the text the browser keep
   // the same text a reload opens the board from, so pasted under that key in another browser it opens the same board
   const text = await page.evaluate(() => window.copied);
   expect(JSON.parse(text).changes).toEqual([{ do: 'style', id, to: 'townhouses' }]);
-  expect(text).toBe(await page.evaluate(() => localStorage.getItem('merrick-lab-one-board-2')));
+  expect(text).toBe(await page.evaluate(() => localStorage.getItem('merrick-lab-one-board-3')));
+});
+
+test('opens with the layout the user laid out, the school around its building, and ?plain opens the plan alone', async ({ page }) => {
+  await page.goto('/merrick-lab.html');
+  await ready(page);
+  await expect(page.locator('#sum')).toHaveText('146 buildings, 5 parking decks and 1 parking lot. The tallest is 72 ft, 6 floors. 8 open lots with a rule to fill.');
+  // the layout is where the board starts, so there is nothing to undo or copy
+  await expect(button(page, 'Undo')).toBeDisabled();
+  await expect(button(page, 'Copy board')).toBeDisabled();
+  // the name of the school stands on what is left of its lot
+  await page.locator('#look').click();
+  await tab(page, 'Zones');
+  await page.getByLabel('Zone colors').check();
+  const name = page.locator('#names .name', { hasText: /^School$/ }),
+    at = await page.evaluate(() => window.__merrick.at([165, 1018]));
+  await expect(name).toBeVisible();
+  const box = await name.boundingBox();
+  expect(Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y)).toBeLessThan(30);
+  await tap(page, [450, 1000]);
+  await expect(page.locator('#info h2')).toHaveText('Building, T5');
+  await page.goto('/merrick-lab.html?plain');
+  await ready(page);
+  await expect(page.locator('#sum')).toHaveText('146 buildings and 3 parking decks. The tallest is 72 ft, 6 floors.');
 });
 
 test('a dragged block keeps the view still, stays inside the street edge and moves alone', async ({ page }) => {
@@ -523,13 +546,31 @@ test('paints a zone onto lots through the blocks on them, and changes it on the 
   await tab(page, 'Build');
   await button(page, 'Undo').click();
   expect(await page.evaluate((i) => window.__merrick.P[i].zone, lot)).toBe('T3');
-  // a house lot becomes T4 on its card, and then it can be built on
+  // a house lot stays T2: its card names the zone, there is no T2 to paint with, and paint leaves it
   await tap(page, SINGLE);
-  await expect(page.locator('#zone')).toHaveValue('T2');
-  await page.locator('#zone').selectOption('T4');
-  await expect(page.locator('#info')).toContainText('4 to 6 floors');
-  await expect(page.locator('#info h2')).toHaveText('Building, T4');
-  await is(page, 'Building', 4);
+  await expect(page.locator('#zone')).toHaveCount(0);
+  await expect(page.locator('#info')).toContainText('T2, single family');
+  await tab(page, 'Zones');
+  expect(await page.locator('#panel .sw').allTextContents()).toEqual(['T5', 'T5 and commercial', 'T4', 'T3', 'Commercial', 'Parking decks', 'Public', 'Parks', 'Churches']);
+  await page.keyboard.press('Escape');
+  await page.locator('#panel .sw', { hasText: 'T4' }).click();
+  await page.mouse.click(...Object.values(await page.evaluate((q) => window.__merrick.at(q), SINGLE)));
+  await page.waitForTimeout(200);
+  expect(await zone(SINGLE)).toBe('T2');
+});
+
+test('T2 is green with yellow stripes, and T1 is named in plain green though no lot is in it', async ({ page }) => {
+  await page.locator('#look').click();
+  await tab(page, 'Zones');
+  await page.getByLabel('Zone colors').check();
+  const legend = page.locator('#legend'),
+    color = (v) => page.evaluate((n) => { const i = document.createElement('i'); i.style.color = `var(--${n})`; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; }, v),
+    hex = (rgb) => '#' + rgb.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
+  await expect(legend.locator('span')).toContainText(['T5', 'T4', 'T3', 'T2', 'T1', 'Commercial']);
+  expect(await legend.locator('span', { hasText: /^T2$/ }).locator('i').evaluate((i) => getComputedStyle(i).backgroundImage)).toContain('repeating-linear-gradient');
+  const lot = await lotAt(page, SINGLE);
+  expect((await page.evaluate((i) => window.__merrick.fills(i), lot)).sort()).toEqual([hex(await color('zT1')), hex(await color('zT3'))].sort());
+  expect(await page.evaluate(() => window.__merrick.P.some((b) => b.zone === 'T1'))).toBe(false);
 });
 
 test('a lot made a park gets trees, and loses them with the zone', async ({ page }) => {

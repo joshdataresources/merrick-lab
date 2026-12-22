@@ -8,7 +8,8 @@ export const test = base.extend({
     page.on('pageerror', (e) => errors.push(e.message));
     // fonts come from the web. Tests run without them.
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ contentType: 'text/css', body: '' }));
-    await page.goto('/merrick-lab.html');
+    // the tests start from the plan's plain blocks, not from the user's layout
+    await page.goto('/merrick-lab.html?plain');
     await ready(page);
     await use(page);
     expect(errors, 'console or page errors').toEqual([]);
