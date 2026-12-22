@@ -63,6 +63,7 @@ export const PALETTE = {
   land: '#7d8a62',
   lots: '#7b7b7e',
   water: '#4f6f7d',
+  pool: '#5b8c9c', // the water in a fountain
   'house-b': '#cdb9a2',
   'house-c': '#b9c2c4',
   'house-d': '#c9c7b0',

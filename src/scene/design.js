@@ -5,10 +5,12 @@ import { app } from '../app.js';
 import { common, minus, pairs } from '../layout/clip.js';
 import { housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
 import { grove, parkTrees } from '../layout/grove.js';
+import { seams } from '../layout/seam.js';
 import { rimOf, STYLES, styleOf } from '../look/facade.js';
 import { faceOf, glassOf } from '../look/skins.js';
 import { frontOf, town } from '../look/town.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
+import { cleared, drawFountains, fountains } from './garden.js';
 import { C, floorTex, surface } from './materials.js';
 import { props } from './props.js';
 import { scene } from './renderer.js';
@@ -18,7 +20,9 @@ import { pushShops } from './shops.js';
 
 // Heights of the ground, in ft. They keep the layers apart and make a curb. A look, not a measurement.
 export const ROAD_Y = 0.3,
-  WALK_Y = 0.8;
+  WALK_Y = 0.8,
+  /** How high one stands on each kind of ground outside the lots. The bike path is a part of the sidewalk. */
+  LEVEL = { road: ROAD_Y, bike: WALK_Y, walk: WALK_Y, brick: WALK_Y };
 const TILE_Y = 0.8, // lots are level with the sidewalk
   COVER_Y = 1; // a zone's color over the paving on a lot that keeps it
 const FLAT_Y = 1; // surface parking
@@ -83,7 +87,7 @@ const grown = new Map(); // the trees made for each park lot, by its outline
 function parks() {
   const D = app.design;
   kind = kind || parkTrees(trees, [pairs(D.lots.find((l) => l.main).p)]);
-  held = held || [...Array.from({ length: D.houses.length / 15 }, (_, h) => D.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10)).map(([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]), ...app.board.stays.filter((s) => !s.main).flatMap((s) => s.ground)];
+  held = held || [...app.houses, ...app.board.stays.filter((s) => !s.main).flatMap((s) => s.ground)];
   const out = [],
     low = onGround(trees);
   for (const b of app.P)
@@ -99,8 +103,9 @@ function plant() {
   const D = app.design;
   trees = trees || Array.from({ length: D.trees.length / 5 }, (_, i) => D.trees.slice(i * 5, i * 5 + 5).map((v, k) => (k > 2 ? v / 10 : v)));
   const more = parks(),
-    t = treesLeft([...trees, ...more], app.P, app.plan, !app.loaded, app.parkGone ? mainPark() : null),
-    key = `${t.length} ${more.length} ${more[0]?.[0]}`;
+    out = cleared(app.fountains),
+    t = treesLeft([...trees, ...more], app.P, app.plan, !app.loaded, app.parkGone ? mainPark() : null).filter((x) => !out(x)),
+    key = `${t.length} ${more.length} ${more[0]?.[0]} ${app.P.filter((c) => c.trees === false).map((c) => c.id)} ${app.fountains.map((f) => f.at)}`;
   app.treesNow = t;
   if (stays(app.designTrees, key)) return;
   app.designTrees = swap(app.designTrees, treeGroup(t));
@@ -147,17 +152,28 @@ const faces = (A, f, id) => {
 };
 /** The raised park and the buildings that stay, as drawn in the model, without the ones that something was built over. */
 function keep() {
-  const gone = staysGone(app.P, app.board.stays, app.parkGone),
+  const gone = (app.gone = staysGone(app.P, app.board.stays, app.parkGone)),
+    { stay, drawn } = app.board.fountain, // a park of its own can have it, or not
     key = [...gone].join();
   if (stays(app.designStays, key)) return;
   const solid = { now: acc(), grass: acc(), paving: acc() };
   app.design.stays.forEach((s, i) => {
-    if (!gone.has(i)) for (const [tag, f] of s.f) faces(solid[!s.park ? 'now' : tag === 'grass' ? 'grass' : 'paving'], f, BELOW);
+    if (!gone.has(i)) for (const [k, [tag, f]] of s.f.entries()) if (i !== stay || !drawn.has(k)) faces(solid[!s.park ? 'now' : tag === 'grass' ? 'grass' : 'paving'], f, BELOW);
   });
   const G = new THREE.Group();
   for (const k in solid) if (solid[k].ix.length) G.add(mesh(solid[k], surface(k, { side: THREE.DoubleSide }), { cast: true }));
   app.designStays = swap(app.designStays, G);
   G.userData.key = key;
+}
+
+/** The fountains in the parks. */
+function splash() {
+  app.houses = app.houses || Array.from({ length: app.design.houses.length / 15 }, (_, h) => app.design.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10)).map(([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]);
+  app.fountains = fountains();
+  const key = JSON.stringify([app.fountains, app.gone.has(app.board.fountain.stay)]);
+  if (stays(app.designFountains, key)) return;
+  app.designFountains = swap(app.designFountains, drawFountains(app.fountains, BELOW));
+  app.designFountains.userData.key = key;
 }
 
 const boxed = (polys) => polys.map((p) => [p, [0, 1].flatMap((k) => [Math.min(...p[0].map((c) => c[k])), Math.max(...p[0].map((c) => c[k]))])]);
@@ -180,15 +196,17 @@ export function buildDesignContext() {
   pushPrism(side, slab, -app.half * 0.03, -0.5);
   pushFlat(land, slab, 0, -1);
   G.add(mesh(side, surface('side')), mesh(land, surface('grass')));
-  // streets, then the sidewalk up to the lots, a curb higher. Then what is on the lots that keep theirs
+  // streets, then the sidewalk up to the lots with the bike path in it, a curb higher. Then what is on the lots that keep theirs
   const shapes = {};
-  for (const [key, color, y] of [['road', 'road', ROAD_Y], ['bike', 'bike', ROAD_Y + 0.05], ['walk', 'paving', WALK_Y], ['brick', 'brick', WALK_Y + 0.1], ['drive', 'road', 0.5], ['paving', 'paving', 0.6]]) {
+  for (const [key, color, y] of [['road', 'road', ROAD_Y], ['bike', 'bike', LEVEL.bike], ['walk', 'paving', WALK_Y], ['brick', 'brick', WALK_Y + 0.1], ['drive', 'road', 0.5], ['paving', 'paving', 0.6]]) {
     const A = acc();
     shapes[key] = D.land[key].map((p) => p.map(pairs));
-    for (const p of shapes[key]) key === 'walk' ? pushPrism(A, inScene(p), 0, y) : pushFlat(A, inScene(p), y, -1);
+    for (const p of shapes[key]) key === 'walk' || key === 'bike' ? pushPrism(A, inScene(p), 0, y) : pushFlat(A, inScene(p), y, -1);
+    // the path goes on under the edge of the sidewalk, or the ground would show between the two
+    if (key === 'bike') for (const p of seams(shapes.bike, D.land.walk.map((q) => q.map(pairs)))) pushPrism(A, inScene(p), 0, y - 0.02);
     G.add(mesh(A, surface(color)));
   }
-  const street = boxed([...shapes.road, ...shapes.bike]);
+  const street = boxed(shapes.road);
   for (const k of ['white', 'yellow']) {
     const A = acc();
     for (const q of D.paint[k]) {
@@ -201,9 +219,14 @@ export function buildDesignContext() {
   for (const [, f] of D.rail) faces(rail, f, -1);
   app.railG = mesh(rail, surface('rail3d', { side: THREE.DoubleSide }), { cast: true });
   G.add(app.railG);
+  fill();
+}
+/** What stands on the ground, without what something was built over. */
+function fill() {
+  keep();
+  splash();
   plant();
   settle();
-  keep();
 }
 
 /** Anything off the lots has the color of paving. */
@@ -473,14 +496,15 @@ export function reshape(b, riders = []) {
   if (app.selG) scene.add(app.selG);
 }
 
-/** The floors that are picked, outlined, with their walls filled in a little. */
-export function floorsMark(floors, up = 0) {
+/** The floors that are picked, outlined, with their walls filled in a little. fill: false leaves their windows as they are. */
+export function floorsMark(floors, up = 0, fill = true) {
   const E = [],
     A = acc(),
     T = placed();
   for (const l of floors) for (const p of l.polys) (pushPrism(acc(), inScene(p), up + l.y0, up + l.y1, { E, roof: true }), pushPrism(A, inScene(p), up + l.y0, up + l.y1));
   const m = mesh(A, new THREE.MeshBasicMaterial({ color: C.meas, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-  T.add(m, fatLines(E, C.meas, 2.5));
+  if (fill) T.add(m);
+  T.add(fatLines(E, C.meas, fill ? 2.5 : 1.6));
   return T;
 }
 /** What a building can fill: its lots, up to the most floors of the zone, as a glass box. low: how high the least floors are. */
@@ -509,15 +533,14 @@ export function envelopeMark({ foot, H, low }, up = 0) {
 
 /** Everything on the board. What is being dragged or stretched is a group of its own, so it can change alone. */
 export function buildDesignScene(G) {
-  plant();
-  settle();
-  keep();
-  app.pick.push(...app.designHouses.children, ...app.designStays.children);
+  fill();
+  app.pick.push(...app.designHouses.children, ...app.designStays.children, ...app.designFountains.children);
   const here = app.P.filter((b) => b.into === undefined),
     all = here.filter((b) => !b.cell),
     held = (b) => b.id === app.held || b.id === app.detail?.id || app.riders.includes(b.id) || (app.lifting && b.under === app.held);
-  // what is not worked on steps back: the blocks while the lots are, and the others while one building is shaped
-  const faint = app.clean ? 1 : app.detail ? FAINT.others : app.S.layer === 'lot' ? FAINT.lots : 1;
+  // what is not worked on steps back: the blocks while the lots are, and the others while one building or park is designed.
+  // From the street all of them are there, to see it among its neighbors
+  const faint = app.clean || (app.detail && app.street) ? 1 : app.detail ? FAINT.others : app.S.layer === 'lot' ? FAINT.lots : 1;
   const pop = !app.detail && !app.exporting && !calm.matches && faint === 1 ? app.pop : null,
     up = (b) => !!pop && pop.ids.includes(b.id) && !held(b) && !b.up;
   app.pop = popping = null;

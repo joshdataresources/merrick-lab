@@ -12,6 +12,7 @@ import { placeNames } from '../scene/loop.js';
 import { exportView } from '../view/export.js';
 import { eye, EYE, leave, setEye } from '../view/street.js';
 import * as blocks from './blocks.js';
+import { fromAbove, toStreet } from './detail.js';
 import { info, select } from './info.js';
 import { clear } from './pointer.js';
 import { againstToday, spacesText } from './spaces.js';
@@ -191,7 +192,8 @@ export function show() {
   const on = onBoard();
   app.context.visible = !on;
   app.designG.visible = on;
-  app.treeG.visible = app.designTrees.visible = app.S.trees && !app.detail;
+  // a building is shaped without the trees in front of it. A park and the street have theirs
+  app.treeG.visible = app.designTrees.visible = app.S.trees && (!app.detail || app.detail.park || !!app.street);
   blocks.show();
   $('panel').hidden = !!app.detail;
   $('legend').hidden = (app.look && !app.S.colors) || !!app.detail;
@@ -199,22 +201,25 @@ export function show() {
 
 /** Switches to the materials and the light that belong to what is on. */
 function dress() {
-  if (!setLook(looking())) return;
+  if (!setLook(looking())) return false;
   redraw();
   apply();
+  return true;
 }
-/** The view from the street starts with a tap on a sidewalk. */
-export const goDown = () => blocks.setTool(app.tool === 'stand' ? 'select' : 'stand');
+/** The view from the street starts with a tap on a sidewalk. While something is designed, it is the street in front of it. */
+export const goDown = () => app.detail ? toStreet() : blocks.setTool(app.tool === 'stand' ? 'select' : 'stand');
 /** After stepping onto the street, or back up. */
 export function walked() {
-  dress();
+  // what stepped back around a building that is shaped is there again on the street
+  if (!dress() && app.detail) apply();
   show();
   readouts();
   app.drawRail();
 }
 export function goUp() {
   leave();
-  select(null);
+  if (app.detail) fromAbove();
+  else select(null);
   walked();
 }
 

@@ -20,17 +20,16 @@ describe('the board the app opens with', () => {
     });
   });
 
-  it('has the school only around its building, its front and south side in T5, and its fields behind it', () => {
+  it('has the whole school yard as one lot, up to the sidewalk, with nothing on it but the school', () => {
     const school = lots(P).filter((c) => placeOf(c) === 'School');
     expect(school).toHaveLength(1);
-    expect(school[0].zone).toBe('public');
-    // the building that stays is on it, and the parts around it are T5 with blocks
-    expect(lotAt(P, [160, 1000]).id).toBe(school[0].id);
-    expect(lotAt(P, [140, 1290]).id).toBe(school[0].id); // its north wing too
-    for (const at of [[160, 830], [45, 1000]]) {
-      const c = lotAt(P, at);
-      expect([c.zone, placeOf(c)]).toEqual(['T5', undefined]);
-    }
+    expect(school[0]).toMatchObject({ zone: 'public', build: false });
+    // the building that stays, its north wing, its front lawn on Merrick Ave from one end to the other, and its south side
+    for (const at of [[160, 1000], [140, 1290], [45, 1000], [45, 1190], [45, 1290], [45, 830], [160, 830]]) expect(lotAt(P, at)?.id, `${at}`).toBe(school[0].id);
+    const on = (list) => list.filter((b) => !b.cell && b.into === undefined && overlap(groundOf(b), school[0].foot) > 1);
+    expect(on(P)).toEqual([]);
+    // and filling the board puts nothing back there
+    expect(on(show([{ do: 'empty' }, { do: 'fill' }].reduce(step, opened)).P)).toEqual([]);
     expect(lotAt(P, FIELDS)).toMatchObject({ zone: 'public', name: 'School fields', kept: true, build: false });
   });
 

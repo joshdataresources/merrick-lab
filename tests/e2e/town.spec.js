@@ -121,6 +121,7 @@ test('the whole school is on its lot, which can be edited: its lines move, and s
   const school = await page.evaluate(() => window.__merrick.P.find((b) => b.cell && b.into === undefined && b.name === 'School' && b.zone === 'public').id),
     size = () => page.evaluate((i) => { const r = window.__merrick.P[i].foot[0][0]; return Math.abs(r.reduce((a, [x, y], k) => { const [u, v] = r[(k + 1) % r.length]; return a + x * v - u * y; }, 0)) / 2; }, school);
   await page.locator('#look').click();
+  for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the bar with the tools
   await layer(page, 'Lots');
   const p = await spot(page, 200, 980);
   await page.mouse.click(p.x, p.y);
@@ -128,11 +129,11 @@ test('the whole school is on its lot, which can be edited: its lines move, and s
   const was = await size(),
     lines = page.locator('#walls button:visible');
   await expect(lines.first()).toBeVisible();
-  // the line on the south side: up takes ground away from the school, and the lot beside it gets it
+  // there are streets around the yard, other than on its north side: the longer line there goes up, onto the lot behind it
   const handles = await lines.all();
-  let low = handles[0];
-  for (const h of handles) if ((await h.boundingBox()).y > (await low.boundingBox()).y) low = h;
-  await pull(page, low, 14);
+  let line = handles[0];
+  for (const h of handles) if ((await h.boundingBox()).x > (await line.boundingBox()).x) line = h;
+  await pull(page, line, 14);
   await expect(page.locator('#tag')).toContainText('Lot');
   await expect(page.locator('#tag')).toContainText('+');
   await page.mouse.up();

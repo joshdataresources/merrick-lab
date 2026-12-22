@@ -1,9 +1,11 @@
-// Shaping one building floor by floor. The view goes up close, the rest of the board steps back, and the envelope shows: what
-// the lots and the zone let it fill. Floors are picked in the list or on the building, and the handles on their walls step
-// them in or push them out.
+// Designing one thing up close: a building floor by floor, or a park (see park.js). The view goes up close and the rest of the
+// board steps back. For a building the envelope shows: what the lots and the zone let it fill. Floors are picked in the list or
+// on the building, and the handles on their walls step them in or push them out. The same panel stays open on the street, so
+// every change can be seen from there.
 import { app } from '../app.js';
 import { change, tryOut, undo } from '../changes.js';
 import { envelopeOf, floorsAllowed } from '../layout/board.js';
+import { isPark } from '../layout/garden.js';
 import { polyArea } from '../layout/clip.js';
 import { groundOf } from '../layout/edits.js';
 import { floorsOf, wallsIn } from '../layout/form.js';
@@ -13,9 +15,12 @@ import { closeUp, flyBack, viewNow } from '../scene/cameras.js';
 import { envelopeMark, floorsMark, mark, onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import THREE from '../three-global.js';
-import { setLayer, setTool } from './blocks.js';
+import { frontOf } from '../view/front.js';
+import { footing, look, returnTo, stand, underfoot } from '../view/street.js';
+import { say, setLayer, setTool } from './blocks.js';
 import { select } from './info.js';
-import { show } from './panel.js';
+import { goUp, show, walked } from './panel.js';
+import * as park from './park.js';
 import { help, row } from './tip.js';
 import { sources } from './walls.js';
 
@@ -33,24 +38,55 @@ function range(n = now().floors) {
 }
 const named = ([a, b]) => (a === b ? (a ? `Floor ${a + 1}` : 'Ground floor') : `Floors ${a + 1} to ${b + 1}`);
 
-/** Goes up close to a building to shape its floors. */
+/** Whether it can be designed up close: a building, or a park. */
+const can = (b) => !!b && b.into === undefined && (b.cell ? isPark(b, app.parkGone) : !b.deck && !b.lot);
+const PARK_H = 40; // ft. How much of the air over a park shows, for its trees
+
+/** Moves the view from above close to it. */
+function approach() {
+  const b = now(),
+    e = b.cell ? { foot: b.foot, H: PARK_H } : envelopeOf(app.state, b.id);
+  app.detail.view = viewNow();
+  closeUp(e.foot, Math.max(b.H, e.H || 0) + (b.up || 0));
+}
+/** Goes up close to a building to shape its floors, or to a park. On the street the view stays where it is. */
 export function enter(id) {
   const b = app.P[id];
-  if (!b || b.cell || b.deck || b.lot || app.street) return;
+  if (!can(b)) return;
   setTool('select');
   setLayer('mass');
   app.sel = id;
-  app.detail = { id, floor: Math.max(0, b.floors - 2), scope: 'up', part: 'all', view: viewNow() };
+  app.detail = { id, park: !!b.cell, floor: Math.max(0, b.floors - 2), scope: 'up', part: 'all', view: null };
   document.querySelector('.app').classList.add('shaping');
   buildDowntownScene();
-  const e = envelopeOf(app.state, id);
-  closeUp(e.foot, Math.max(b.H, e.H || 0) + (b.up || 0));
+  if (!app.street) approach();
   draw();
   show();
   $('info').scrollTop = 0;
   $('done').focus({ preventScroll: true });
 }
-/** Back to the board, where the view was. */
+/** Down to the street in front of it, or into the park, with the panel still open. */
+export function toStreet() {
+  const b = now(),
+    { foot, H, ground } = b.cell ? park.middle(b) : { foot: groundOf(b), H: (b.up || 0) + b.H, ground: 0 },
+    // in a park one stands on the same level as what one looks at
+    level = (p) => {
+      const h = underfoot(p);
+      return h !== null && Math.abs(h - ground) < 4 ? h : null;
+    },
+    others = app.P.filter((o) => !o.cell && o.into === undefined && o.id !== b.id).flatMap(groundOf),
+    f = frontOf(foot, H, { footing: b.cell ? level : footing, blocks: others, trees: app.S.trees ? app.treesNow : [] });
+  if (!f || !stand(f.at)) return say(b.cell ? 'There is nowhere to stand in this park.' : 'No street runs in front of it.');
+  look(f.to, ground + H);
+  walked();
+  $('info').scrollTop = 0;
+}
+/** The view from above again, after the street. */
+export function fromAbove() {
+  if (!app.detail.view) approach();
+}
+
+/** Back to the board, where the view was. On the street one stays there, and goes up from it later. */
 export function leave() {
   if (!app.detail) return;
   const { id, view } = app.detail;
@@ -59,13 +95,16 @@ export function leave() {
   labels([]);
   document.querySelector('.app').classList.remove('shaping');
   buildDowntownScene();
-  flyBack(view);
+  if (!app.street) flyBack(view);
+  else if (view) returnTo(view);
   show();
-  select(app.P[id]?.into === undefined ? id : null, app.lot);
+  select(app.P[id]?.into === undefined ? id : null, app.P[id]?.cell ? id : app.lot);
 }
 
-/** A tap on the building picks the floor that was tapped. */
-export function pickFloor({ id, point }) {
+/** A tap on the building picks the floor that was tapped. In a park it moves the fountain. */
+export function pickFloor(h) {
+  const { id, point } = h;
+  if (app.detail.park) return park.tap(h);
   if (id !== app.detail.id) return;
   const b = now(),
     f = floorsOf(b).findIndex((l) => point.y - (b.up || 0) <= l.y1 + 0.2);
@@ -118,8 +157,10 @@ function marks(b = now()) {
     [x0, y0, x1, y1] = bounds(turn(polys, -a)),
     back = (p) => turn([[[p]]], a)[0][0][0],
     corners = (l) => l.flatMap((p) => p[0]);
-  mark('envelope', envelopeMark(e, up));
-  mark('floors', floorsMark(list, up));
+  // from the street only the picked floors are outlined, so it looks the way it is built
+  mark('envelope', app.street ? null : envelopeMark(e, up));
+  mark('floors', floorsMark(list, up, !app.street));
+  if (app.street) return labels([]);
   labels([
     ...(e.H ? [{ text: `Envelope: ${e.most} floors, ${fmt(e.H)} ft`, pts: corners(e.foot), h: up + e.H, by: 'top', off: [0, -18], kind: 'env' }] : []),
     { text: `${fmt(x1 - x0)} ft`, pts: [back([(x0 + x1) / 2, y0])], h: up + list[0].y0, off: [0, 16] },
@@ -139,7 +180,11 @@ const TIP = {
   face: 'The windows of the picked floors. The style of the whole building is on its card.',
 };
 
-export function panel(el) {
+const TOP = (title, down) => `<div class="ihead"><h2>${title}</h2><button id="done" class="btn main" data-key="done">Done</button></div>
+    <div class="btns tight">${app.street ? '<button class="btn" data-do="above" data-key="street">Go back up</button>' : `<button class="btn" data-do="street" data-key="street">${down}</button>`}</div>${app.street && !app.detail.park ? '<p class="note">Every change shows here right away. Walls are moved from above.</p>' : ''}`;
+const UNDO = () => `<button class="btn" data-do="undo" data-key="undo" ${app.changes.length ? '' : 'disabled'}>Undo</button>`;
+
+function panel(el) {
   const b = now(),
     floors = floorsOf(b),
     [from, to] = range(floors.length),
@@ -154,8 +199,7 @@ export function panel(el) {
     more = floorsAllowed(b, b.floors + 1, app.hold) !== b.floors,
     less = floorsAllowed(b, b.floors - 1, app.hold) !== b.floors,
     ghosts = e.most ? Math.max(0, e.most - floors.length) : 0;
-  const held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  el.innerHTML = `<div class="ihead"><h2>Shape the floors</h2><button id="done" class="btn main" data-key="done">Done</button></div>
+  el.innerHTML = `${TOP('Shape the floors', 'See it from the street')}
     <div class="stack" role="listbox" aria-label="Floors" aria-multiselectable="true">
       ${Array.from({ length: ghosts }, (_, i) => `<div class="ghost">${e.most - i}</div>`).join('')}
       ${floors
@@ -165,7 +209,7 @@ export function panel(el) {
     </div>
     <div class="btns tight"><button class="btn" data-do="less" data-key="less" ${less ? '' : 'disabled'}>− Floor</button><button class="btn" data-do="more" data-key="more" ${more ? '' : 'disabled'}>+ Floor</button></div>
     ${seg('Pick floors', [['one', 'This one'], ['up', 'And above'], ['all', 'All']], app.detail.scope, help(TIP.pick, 'picking floors'))}
-    ${seg('Wall to move', PARTS, app.detail.part, help(TIP.part, 'moving a part of a wall'))}
+    ${app.street ? '' : seg('Wall to move', PARTS, app.detail.part, help(TIP.part, 'moving a part of a wall'))}
     ${row('face', 'Windows', TIP.face, `<select id="face" data-key="face"><option value="" ${face === '' ? 'selected' : ''}>As the building, ${STYLES[styleOf(b)].name}</option>${face === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${Object.entries(STYLES).map(([k, s]) => `<option value="${k}" ${k === face ? 'selected' : ''}>${s.name}</option>`).join('')}</select>`)}
     ${row('balconies', 'Balconies', '', `<select id="balconies" data-key="balconies"><option value="" ${bal === 'style' ? 'selected' : ''}>As the style${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}</option>${bal === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${[['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => `<option value="${k}" ${String(bal) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
     <h2>Envelope${help(TIP.env, 'the envelope')}</h2>
@@ -175,17 +219,20 @@ export function panel(el) {
       <dt>Ground covered</dt><dd>${fmt((100 * area(groundOf(b))) / area(e.foot))}%</dd>
     </dl>
     ${e.most ? `<div class="meter" role="img" aria-label="${fmt((100 * total) / room)}% of the envelope is used"><i style="width:${Math.min(100, (100 * total) / room)}%"></i></div>` : ''}
-    <div class="btns"><button class="btn" data-do="undo" data-key="undo" ${app.changes.length ? '' : 'disabled'}>Undo</button><button class="btn" data-do="plain" data-key="plain" ${tryOut({ do: 'plain', id: b.id }) ? '' : 'disabled'}>Straight floors</button></div>`;
-  const back = held && el.querySelector(`[data-key="${held}"]`);
-  if (back) (back.disabled ? $('done') : back).focus({ preventScroll: true });
+    <div class="btns">${UNDO()}<button class="btn" data-do="plain" data-key="plain" ${tryOut({ do: 'plain', id: b.id }) ? '' : 'disabled'}>Straight floors</button></div>`;
 }
 
-/** Draws the panel and the marks again. The card does this after every change while a building is shaped. */
+/** Draws the panel and the marks again. The card does this after every change while something is designed. */
 export function draw() {
-  const b = now();
-  if (!b || b.cell || b.into !== undefined || b.deck || b.lot) return leave();
-  panel($('info'));
-  marks();
+  const b = now(),
+    el = $('info');
+  if (!can(b) || !!b.cell !== app.detail.park) return leave();
+  // it is drawn anew, so the keyboard goes back to where it was
+  const held = el.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  if (b.cell) (park.panel(el, b, TOP('Design the park', 'Stand in the park'), `<div class="btns">${UNDO()}</div>`), park.marks(b), labels([]));
+  else (panel(el), marks());
+  const back = held && el.querySelector(`[data-key="${held}"]`);
+  if (back) (back.disabled ? $('done') : back).focus({ preventScroll: true });
 }
 
 function click(e) {
@@ -204,10 +251,13 @@ function click(e) {
   if (floor !== undefined || pick || wall) return draw();
   const what = b.dataset.do;
   if (what === 'undo') undo();
+  else if (what === 'street') toStreet();
+  else if (what === 'above') goUp();
   else if (what) change({ do: what, id: D.id });
 }
 function changed(e) {
   if (!app.detail) return;
+  if (app.detail.park) return park.changed(e);
   const [from, to] = range(),
     { id } = app.detail,
     v = e.target.value;
@@ -228,7 +278,7 @@ function part({ wall: [p, q], n, len }, which) {
 }
 let kept = null;
 sources.unshift(() => {
-  if (!app.detail) return null;
+  if (!app.detail || app.detail.park || app.street) return null;
   const b = now();
   if (!b || b.into !== undefined) return null;
   const key = `${app.detail.floor} ${app.detail.scope} ${app.detail.part}`;

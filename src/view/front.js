@@ -1,0 +1,53 @@
+// Pure: where on the streets one sees a building, or a park, best. In ft, in the design's own axes.
+import { inside } from '../layout/edits.js';
+import { wallsIn } from '../layout/form.js';
+
+const FAR = [24, 130], // ft from the wall
+  STEP = 7,
+  CURB = 0.5, // ft. Lower ground than this is the street itself
+  CARS = 20, // as many ft closer or further away it goes to stay off the street
+  SIDE = 60; // the same, for a wall that has no street in front of it
+
+/** Whether a line from p to q goes over a polygon. */
+function over(poly, p, q) {
+  const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  return inside(poly, p) || poly.some((r) => r.some((a, i) => {
+    const b = r[(i + 1) % r.length];
+    return side(p, q, a) > 0 !== side(p, q, b) > 0 && side(a, b, p) > 0 !== side(a, b, q) > 0;
+  }));
+}
+/** How far a point is from the line between two others. */
+function off([x, y], [ax, ay], [bx, by]) {
+  const dx = bx - ax,
+    dy = by - ay,
+    t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+}
+
+/**
+ * Where to stand and what to look at: { at: [x, y], to: [x, y] }, or nothing when no street is near. H: how high it is.
+ * footing: how high the ground is, or nothing where one can't stand. blocks: what stands in the way. trees: [x, y, ground, crown radius, height].
+ */
+export function frontOf(polys, H, { footing, blocks = [], trees = [] }) {
+  // far enough back to see the top of it
+  const ideal = Math.max(45, Math.min(FAR[1], H * 1.6));
+  let best = null;
+  for (const { wall: [p, q], n, len } of wallsIn(polys, 10)) {
+    const mid = [0, 1].map((k) => (p[k] + q[k]) / 2),
+      u = [(q[0] - p[0]) / len, (q[1] - p[1]) / len],
+      front = [8, 16, 24, 32].some((d) => footing([0, 1].map((k) => mid[k] + n[k] * d)) !== null);
+    for (let d = FAR[0]; d <= FAR[1]; d += STEP)
+      for (let s = -6; s <= 6; s++) {
+        // straight in front, or a little to the side, for a look along the wall
+        const aside = (s / 6) * Math.min(len / 2 + 30, 80),
+          at = [0, 1].map((k) => mid[k] + n[k] * d + u[k] * aside);
+        const h = footing(at);
+        if (h === null || blocks.some((b) => over(b, at, [mid[0] + n[0], mid[1] + n[1]]))) continue;
+        const leaves = trees.reduce((a, t) => a + (off(t, at, mid) < t[3] + 2 ? 1 : 0), 0),
+          // too close is not as bad as too far, as one can look up
+          score = (d < ideal ? 0.6 * (d - ideal) : ideal - d) - (front ? 0 : SIDE) - 0.25 * Math.abs(aside) - 28 * leaves - (h < CURB ? CARS : 0) + 0.12 * Math.min(len, 150);
+        if (!best || score > best.score) best = { score, at, to: mid };
+      }
+  }
+  return best && { at: best.at, to: best.to };
+}

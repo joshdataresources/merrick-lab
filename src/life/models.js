@@ -27,8 +27,8 @@ function maker() {
       g.computeVertexNormals();
       add(g, t, l);
     },
-    wheel(x, z, r, w, t) {
-      add(new THREE.CylinderGeometry(r, r, w, 10).rotateX(Math.PI / 2).translate(x, r, z), t);
+    wheel(x, z, r, w, t, sides = 10) {
+      add(new THREE.CylinderGeometry(r, r, w, sides).rotateX(Math.PI / 2).translate(x, r, z), t);
     },
     ball(x, y, z, r, t, high = 1, l) {
       add(new THREE.IcosahedronGeometry(r, 1).scale(1, high, 1).translate(x, y, z), t, l);
@@ -62,6 +62,10 @@ export const CARS = [
 function wheels(m, x0, x1, r = 1.1, w = 3) {
   for (const x of [x0, x1]) for (const z of [-w + 0.35, w - 0.35]) m.wheel(x, z, r, 0.75, TIRE);
 }
+/** The same for a car that is parked: one low cylinder from wheel to wheel, so hundreds of them stay light. */
+function axles(m, x0, x1, r, w) {
+  for (const x of [x0, x1]) m.wheel(x, 0, r, 2 * w, TIRE, 8);
+}
 const SHAPE = {
   sedan() {
     const m = maker();
@@ -75,19 +79,21 @@ const SHAPE = {
     wheels(m, -4.7, 4.7);
     return m.done();
   },
-  /** Two that stand on a parking deck, with fewer faces, as there are hundreds of them. */
+  /** Two that are parked, with fewer faces, as there are hundreds of them. */
   still() {
     const m = maker();
-    m.box(-7.7, 7.7, 0.5, 2.75, -2.95, 2.95, 0, [0.25, 0.35, 0.18]);
+    m.box(-7.7, 7.7, 0.85, 2.75, -2.95, 2.95, 0, [0.25, 0.35, 0.18]);
     m.box(-5.6, 3.3, 2.75, 4.6, -2.7, 2.7, GLASS, [1.5, 2.3, 0.55]);
     m.box(-4.0, 0.95, 4.55, 4.72, -2.1, 2.1, 0, [0.1, 0.1, 0.1]);
+    axles(m, -4.7, 4.7, 1.1, 3.02);
     return m.done();
   },
   stillTall() {
     const m = maker();
-    m.box(-7.8, 7.8, 0.6, 3.25, -3.1, 3.1, 0, [0.15, 0.4, 0.15]);
+    m.box(-7.8, 7.8, 1, 3.25, -3.1, 3.1, 0, [0.15, 0.4, 0.15]);
     m.box(-7.4, 3.0, 3.25, 5.45, -2.9, 2.9, GLASS, [0.8, 2.0, 0.45]);
     m.box(-6.5, 1.0, 5.4, 5.65, -2.4, 2.4, 0, [0.1, 0.1, 0.1]);
+    axles(m, -4.9, 4.9, 1.25, 3.17);
     return m.done();
   },
   suv() {
@@ -163,6 +169,12 @@ const SHAPE = {
   lens() {
     const m = maker();
     m.ball(0, 0, -1.2, 0.44, GLOW);
+    return m.done();
+  },
+  /** Water in the air. */
+  drop() {
+    const m = maker();
+    m.box(-0.065, 0.065, -0.2, 0.2, -0.065, 0.065, GLOW, [0.03, 0.03, 0.03]);
     return m.done();
   },
   bird() {
@@ -291,7 +303,7 @@ export function many(name, n, material) {
 }
 
 let soft;
-/** The soft shade under something that moves. Its real shadow would mean working out the shadows of the whole board again. */
+/** The soft shade under a car or a person. The real shadow of something that moves would mean working out the shadows of the whole board again. */
 export function shade(n) {
   if (!soft) {
     const c = document.createElement('canvas');

@@ -2,6 +2,7 @@
 // drawn on real or painted fronts, never on plain massing, in a line drawing or in a depth picture, so no height and no
 // footprint in the model or in an export changes.
 import THREE from '../three-global.js';
+import { dice } from './dice.js';
 import { app } from '../app.js';
 import { ringArea } from '../layout/clip.js';
 import { groundOf, inside } from '../layout/edits.js';
@@ -18,14 +19,6 @@ const RAIL = 3.4, // ft, the railing of a balcony
   SHOPS = ['T5', 'mix', 'T4', 'commercial']; // the zones whose ground floors get signs and awnings
 /** What the shops sell. Made up and plain, no real names. */
 const SELLS = ['Bakery', 'Coffee', 'Books', 'Flowers', 'Pizza', 'Deli', 'Barber', 'Toys', 'Pharmacy', 'Shoes', 'Yoga', 'Records', 'Tacos', 'Ice cream', 'Hardware', 'Gallery', 'Noodles', 'Bikes', 'Dentist', 'Tailor', 'Plants', 'Cheese', 'Bagels', 'Market', 'Optician', 'Pets', 'Tea room', 'Laundry', 'Fish', 'Art supply', 'Diner', 'Candy']; // prettier-ignore
-
-/** The same numbers every time for the same building, so nothing jumps when the board is drawn again. */
-export const dice = (seed) => {
-  const r = () => (seed = (seed * 48271 + 11) % 2147483647) / 2147483647;
-  // numbers that are close to each other start out alike
-  for (let i = 0; i < 4; i++) r();
-  return r;
-};
 
 // ---- One picture with every sign and awning
 

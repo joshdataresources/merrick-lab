@@ -34,6 +34,7 @@
   --park: light-dark(#bbf7d0, #14532d);
   --tree: light-dark(#16a34a, #22c55e);
   --water: light-dark(#93c5fd, #0b2233);
+  --pool: light-dark(#6fc0dc, #3a8fb0);
   /* the side of the model base the board sits on */
   --base: light-dark(#64748b, #232323);
   --dash: light-dark(#94a3b8, #525252);

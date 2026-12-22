@@ -127,6 +127,21 @@ test('the street button lights the streets and shows a target where one would st
   expect(await mark('streets')).toBe(false);
 });
 
+test('the bike path is level with the sidewalk it runs in, a curb above the street', async ({ page }) => {
+  await page.locator('#look').click();
+  const up = async (at) => {
+    await page.locator('#street').click();
+    await tapAt(page, at);
+    await expect(button(page, 'Go up')).toBeVisible();
+    const h = (await cam(page)).pos[1];
+    await button(page, 'Go up').click();
+    return h;
+  };
+  const [walk, bike, street] = [await up([16, 600]), await up([9.4, 600]), await up([-22, 600])];
+  expect(bike).toBeCloseTo(walk, 5);
+  expect(bike).toBeGreaterThan(street + 0.4);
+});
+
 test('does not stand on a roof or on a lot', async ({ page }) => {
   await tab(page, 'Display');
   await page.locator('#eye').fill('5');

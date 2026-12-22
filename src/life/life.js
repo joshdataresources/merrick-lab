@@ -4,24 +4,26 @@
 import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
 import { pairs } from '../layout/clip.js';
-import { groundOf, inside } from '../layout/edits.js';
+import { inside } from '../layout/edits.js';
 import { bounds } from '../layout/shape.js';
-import { placed, ROAD_Y, WALK_Y } from '../scene/design.js';
+import { FROM } from '../scene/cameras.js';
+import { fromMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
 import { scene } from '../scene/renderer.js';
-import { dice } from '../scene/props.js';
+import { dice } from '../scene/dice.js';
 import { isNight } from '../look/town.js';
-import { footing } from '../view/street.js';
 import { crowd, sidewalks } from './crowd.js';
 import { lampMesh, playground, signMesh } from './furniture.js';
 import { CARS, many, moving, shade } from './models.js';
+import { parkedCars } from './parked.js';
 import { lamps, signs } from './posts.js';
 import { along, ground, roadsFrom } from './roads.js';
 import { hear } from './sound.js';
+import { dropAt, drops } from './water.js';
 import { traffic } from './traffic.js';
 
 /** Things that move are drawn apart from the rest: on this layer. The Render look lays them over its still picture. */
 export const LAYER = 1;
-const COUNT = { cars: 110, people: 420, birds: 16, parked: 1400 },
+const COUNT = { cars: 110, people: 420, birds: 16 },
   CLOSE = 0.85, // px for each ft. Closer than this the people show
   PAINT = ['#d8dadb', '#f4f4f2', '#3b3f45', '#8d9298', '#a92f2a', '#2c5a94', '#23262a', '#7d8f7a', '#c9a24b', '#5b7f9b', '#b5532c', '#e4e1d8'],
   SHIRT = ['#c9483b', '#2f6f9f', '#e0b04a', '#f1efe9', '#3c4a5c', '#5f8f63', '#d9835b', '#8a5b8f', '#6b7480', '#d8c7ae', '#263238', '#b7cbd6'],
@@ -61,36 +63,25 @@ export const present = () => !!G && app.S.life && onBoard() && !app.exporting &&
 
 // ---- What stands still
 
-/** Cars on the open levels of the parking: about half of the places one could draw there. A look, not a count. */
-function park(P) {
-  const spots = [];
-  for (const b of P) {
-    if (b.cell || b.into !== undefined || !(b.deck || b.lot)) continue;
-    const h = b.lot ? 1.1 : (b.up || 0) + b.H + 0.1,
-      r = dice(b.id * 13 + 5);
-    for (const poly of b.lot ? b.foot : groundOf(b)) {
-      const [x0, y0, x1, y1] = bounds([poly]),
-        long = x1 - x0 >= y1 - y0,
-        [a0, a1, c0, c1] = long ? [x0, x1, y0, y1] : [y0, y1, x0, x1];
-      // rows of two stalls, nose to nose, with an aisle between them
-      for (let c = c0 + 12; c < c1 - 10; c += 61)
-        for (const [side, way] of [[0, 1], [18.5, -1]])
-          for (let a = a0 + 8; a < a1 - 8; a += 9.2) {
-            if (r() < 0.45 || spots.length >= COUNT.parked) continue;
-            const p = long ? [a, c + side] : [c + side, a],
-              near = [[-9, -5], [9, -5], [9, 5], [-9, 5], [0, 0]].map(([u, v]) => (long ? [p[0] + v, p[1] + u] : [p[0] + u, p[1] + v]));
-            if (!near.every((q) => inside(poly, q))) continue;
-            const R = b.ramp;
-            if (R && near.some(([x, y]) => x > R[0] - 3 && x < R[2] + 3 && y > R[1] - 3 && y < R[3] + 3)) continue;
-            const s = r() < 0.8 ? way : -way;
-            spots.push({ at: long ? [p[0], p[1], 0, s] : [p[0], p[1], s, 0], h, kind: r() < 0.55 ? 0 : 1, c: r() });
-          }
-    }
-  }
-  return spots;
+/** The parked cars, none of them cut in half by a roof in the usual view. */
+function park() {
+  const flat = Math.hypot(FROM.x, FROM.z);
+  return parkedCars(app.P, { to: fromMap([FROM.x / flat, FROM.z / flat]), climb: FROM.y / flat });
 }
 
-/** People who are not on their way: on the platform and in the parks. */
+const WET = drops();
+/** Lets the water of the fountains fall. */
+function fall() {
+  app.fountains.forEach(({ at, s, h }, f) =>
+    WET.forEach((d, i) => {
+      const [out, up] = dropAt(d, (time * d.speed + d.t0) % 1);
+      parts.water.set(f * WET.length + i, [at[0] + Math.cos(d.a) * out * s, at[1] + Math.sin(d.a) * out * s, 1, 0], h + up * s, Math.max(0.6, s));
+    }),
+  );
+  parts.water.moved();
+}
+
+/** People who are not on their way: on the platform, in the parks and around the fountains. */
 function resting() {
   const r = dice(77),
     out = [];
@@ -99,11 +90,20 @@ function resting() {
     out.push({ at: [PLATFORM.x[0] + r() * (PLATFORM.x[1] - PLATFORM.x[0]), r() < 0.5 ? PLATFORM.y[0] + 3 + 3 * r() : PLATFORM.y[1] - 3 - 3 * r(), Math.cos(a), Math.sin(a)], h: PLATFORM.h });
   }
   const tops = app.board.stays.map((s, i) => [s, i]).filter(([s]) => s.park);
+  const { r: wide, stay, drawn } = app.board.fountain,
+    wet = ([x, y]) => app.fountains.some((f) => Math.hypot(x - f.at[0], y - f.at[1]) < wide * f.s + 1);
+  for (const { at, s, h, own } of app.fountains)
+    for (let i = 0, n = Math.round(11 * s); i < n; i++) {
+      const a = ((i + 0.7 * r()) / n) * 6.28,
+        d = wide * s + 1.8 + 2 * r();
+      // most of them look at the water
+      out.push({ at: [at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d, ...(r() < 0.7 ? [-Math.cos(a), -Math.sin(a)] : [-Math.sin(a), Math.cos(a)])], h: h + (own ? 0 : 0.08) });
+    }
   for (const [s, i] of tops) {
-    if (s.main && app.parkGone) continue;
+    if (s.main ? app.parkGone : app.gone.has(i)) continue;
     const [x0, y0, x1, y1] = bounds(s.ground);
     // the lawns and paths of the drawn parks are at different heights, so each looks for the one under it
-    const faces = app.design.stays[i].f.filter(([t]) => t === 'grass' || t === 'paving' || t === '').map(([, f]) => {
+    const faces = app.design.stays[i].f.filter((_, k) => i !== stay || !drawn.has(k)).filter(([t]) => t === 'grass' || t === 'paving' || t === '').map(([, f]) => {
       const p = [];
       for (let k = 0; k < f.length; k += 3) p.push([f[k] / 10, f[k + 1] / 10, f[k + 2] / 10]);
       return p;
@@ -111,7 +111,7 @@ function resting() {
     for (let n = 0, k = 0; k < 900 && n < (s.main ? 44 : 8); k++) {
       const [x, y] = [x0 + r() * (x1 - x0), y0 + r() * (y1 - y0)],
         f = faces.filter((p) => inside([p.map((q) => q.slice(0, 2))], [x, y])).sort((a, b) => b[0][2] - a[0][2])[0];
-      if (!f) continue;
+      if (!f || wet([x, y])) continue;
       n++;
       const a = r() * 6.28,
         h = f[0][2];
@@ -166,8 +166,11 @@ export function rebuild() {
     idle = many('person', rest.length, mat),
     dots = shade(COUNT.people + rest.length),
     birds = many('bird', COUNT.birds, moving({ wing: true })),
+    water = many('drop', Math.max(1, app.fountains.length * WET.length), mat),
     train = many('train', TRAIN.cars * 2, moving({ ends: [app.design.base[0] / 10 - 25, app.design.base[2] / 10 + 25] })),
-    spots = park(app.P),
+    spots = park(),
+    // the Render look has their real shadows, as they stand still. In the usual view those are too coarse for something this small
+    below = shade(Math.max(1, spots.length)),
     parked = ['still', 'stillTall'].map((name, k) => { const l = spots.filter((s) => s.kind === k); return [l, many(name, Math.max(1, l.length), mat)]; }),
     lit = signMesh(posts.signs, mat),
     field = app.P.some((c) => c.kept && !c.main && c.into === undefined) ? [playground()] : [];
@@ -177,17 +180,22 @@ export function rebuild() {
     idle.set(i, at, h, 0.92 + 0.14 * ((i * 0.43) % 1));
     dots.set(COUNT.people + i, at, h + 0.06, 2.4, 2.4);
   });
+  water.mesh.count = app.fountains.length * WET.length;
+  for (let i = 0; i < water.mesh.count; i++) water.paint(i, app.look ? '#93aab4' : isNight() ? '#8cc3d8' : '#dff1f8');
   for (let i = 0; i < COUNT.birds; i++) birds.paint(i, isNight() ? '#8d98a5' : '#f7f7f4');
   for (let i = 0; i < TRAIN.cars * 2; i++) train.paint(i, '#c4c9cc', '#1f5aa8');
   for (const [l, m] of parked) {
     m.mesh.count = l.length;
+    m.mesh.castShadow = true;
     l.forEach((s, i) => (m.set(i, s.at, s.h), m.paint(i, any(PAINT, s.c))));
   }
-  const movers = [...kinds.map((k) => k.mesh), under.mesh, folk.mesh, idle.mesh, dots.mesh, birds.mesh, train.mesh, lit.lit];
+  below.mesh.count = app.look ? 0 : spots.length;
+  spots.forEach((s, i) => below.set(i, s.at, s.h + 0.07, 19, 8.8));
+  const movers = [...kinds.map((k) => k.mesh), under.mesh, folk.mesh, idle.mesh, dots.mesh, birds.mesh, train.mesh, water.mesh, lit.lit];
   for (const m of movers) m.layers.set(LAYER);
-  G.add(...movers, lampMesh(posts.lamps), lit.mesh, ...field, ...parked.map(([, m]) => m.mesh));
+  G.add(...movers, lampMesh(posts.lamps), lit.mesh, ...field, below.mesh, ...parked.map(([, m]) => m.mesh));
   scene.add(G);
-  parts = { kinds, under, folk, idle, dots, birds, train, parked, lit };
+  parts = { kinds, under, folk, idle, dots, birds, train, water, parked, below, lit };
   colors = new Map();
   place();
   show();
@@ -214,8 +222,9 @@ function place() {
   });
   kinds.forEach((k, i) => ((k.mesh.count = n[i]), k.moved()));
   under.moved();
-  folk.mesh.visible = idle.mesh.visible = dots.mesh.visible = close;
+  folk.mesh.visible = idle.mesh.visible = dots.mesh.visible = parts.water.mesh.visible = close;
   if (close) {
+    fall();
     people.people.forEach((p, i) => {
       const at = people.at(p),
         h = p.link?.over ? ROAD_Y : WALK_Y;
@@ -251,11 +260,11 @@ function place() {
   train.moved();
 }
 
-/** The board changed: other parking has other cars, and a cleared park no visitors. */
+/** The board changed: other parking has other cars, a cleared park no visitors, and a new fountain has people around it. */
 export function board() {
   if (!G) return;
-  const spots = present() || app.S.life ? park(app.P) : [],
-    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone}`;
+  const spots = present() || app.S.life ? park() : [],
+    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify(app.fountains)}`;
   if (key === parts.key) return;
   if (parts.key === undefined) return void (parts.key = key);
   rebuild();
@@ -265,9 +274,11 @@ export function board() {
 /** Whether it shows, and what of it. */
 export function show() {
   if (!G) return;
-  G.visible = present() && !app.detail;
-  // the blocks under them fade while the lots are worked on
-  for (const [, m] of parts.parked) m.mesh.visible = app.S.layer !== 'lot';
+  // around a building that is shaped from above, nothing moves. A park and the street are seen with their people
+  const above = app.detail && !app.street;
+  G.visible = present() && !(above && !app.detail.park);
+  // the blocks under them fade while the lots are worked on, and around a park that is designed
+  for (const m of [parts.below, ...parts.parked.map(([, m]) => m)]) m.mesh.visible = app.S.layer !== 'lot' && !above;
 }
 
 /** Called for each picture. */
@@ -308,4 +319,4 @@ export function init() {
   last = performance.now() / 1000;
 }
 /** For the tests. */
-export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, close: !!parts?.folk.mesh.visible, time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });
+export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, drops: G?.visible && parts.water.mesh.visible ? parts.water.mesh.count : 0, close: !!parts?.folk.mesh.visible, time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });

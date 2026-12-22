@@ -11,7 +11,7 @@ function fromSide([x, y], [x0, y0], [x1, y1]) {
   return Math.hypot(x - x0 - t * dx, y - y0 - t * dy);
 }
 /** How far a point is from the nearest side of any of the polygons. */
-const fromSides = (p, polys) => Math.min(...polys.flatMap((poly) => poly.flatMap((r) => r.map((a, i) => fromSide(p, a, r[(i + 1) % r.length])))));
+export const fromSides = (p, polys) => Math.min(...polys.flatMap((poly) => poly.flatMap((r) => r.map((a, i) => fromSide(p, a, r[(i + 1) % r.length])))));
 
 /** The trees in a park: { spacing: the middle distance from each tree to its nearest neighbor, sizes: [crown radius, height] of each }. */
 export function parkTrees(trees, poly) {

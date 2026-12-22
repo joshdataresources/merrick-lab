@@ -5,7 +5,7 @@ import { ocam, pcam, renderer, stage } from './renderer.js';
 
 const TAN = Math.tan((pcam.fov / 2) * (Math.PI / 180));
 /** From the southwest, the usual isometric angle. The station is in front, downtown behind it. */
-const FROM = new THREE.Vector3(-1, 0.816, 1).normalize();
+export const FROM = new THREE.Vector3(-1, 0.816, 1).normalize();
 /** The middle of the design, in its own axes. The long buildings along the tracks run far past it. */
 const CORE = 760;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

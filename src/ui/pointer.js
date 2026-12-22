@@ -58,9 +58,12 @@ function aim(e) {
 function hit(e) {
   aim(e);
   if (!onBoard()) return { id: null };
-  const h = ray.intersectObjects(app.pick)[0];
+  const own = (h) => h.object.userData.own[h.faceIndex],
+    // a park is designed through the buildings in front of it, which are faint
+    through = app.detail?.park && !app.street,
+    h = ray.intersectObjects(app.pick).find((h) => !through || !(own(h) >= 0) || app.P[own(h)].cell);
   let point = h && h.point,
-    id = h ? h.object.userData.own[h.faceIndex] : -1;
+    id = h ? own(h) : -1;
   if (!h) {
     floor.constant = 0;
     if (!ray.ray.intersectPlane(floor, spot)) return { id: null };
@@ -367,17 +370,21 @@ function up(e) {
 function stand(e) {
   const { id, point, at } = hit(e);
   aimAt(null);
-  if (isMass(id) || !point || !street.stand(at)) return say('There is no sidewalk or street there. Tap one to stand on it.');
+  if (isMass(id) || !point || street.footing(at) === null || !street.stand(at)) return say('There is no sidewalk or street there. Tap one to stand on it.');
   select(null);
   setTool('select');
   walked();
 }
 /** A tap on the street picks a building, or walks to that place. */
 function fromStreet(e) {
-  const { id, lot, at } = hit(e);
-  if (isMass(id)) select(id, lot);
-  else if (at && street.footing(at) !== null) street.stand(at);
-  else select(null);
+  const h = hit(e),
+    { id, lot, at } = h;
+  if (isMass(id)) {
+    if (!app.detail) select(id, lot);
+    else if (id === app.detail.id) pickFloor(h);
+  }
+  else if (at && street.underfoot(at) !== null) street.stand(at);
+  else if (!app.detail) select(null);
 }
 
 export function erase(id) {
@@ -393,8 +400,8 @@ function look(e) {
   const { id, at } = forTool(hit(e)),
     b = id == null ? null : app.P[id],
     style = renderer.domElement.style;
-  if (app.detail) return void (style.cursor = id === app.detail.id ? 'pointer' : '');
-  if (app.street) return void (style.cursor = isMass(id) ? 'pointer' : 'grab');
+  if (app.street) return void (style.cursor = isMass(id) && (!app.detail || id === app.detail.id) ? 'pointer' : 'grab');
+  if (app.detail) return void (style.cursor = id === app.detail.id && (!app.detail.park || b.fountain) ? 'pointer' : '');
   style.cursor = app.tool === 'stand' ? 'crosshair' : movable(id) ? 'grab' : b && app.tool !== 'select' && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
   // the target goes where one would stand, and what is under it does not matter
   if (app.tool === 'stand') return void aimAt(isMass(id) ? null : at);

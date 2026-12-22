@@ -1,5 +1,5 @@
 {
-  "about": "The layout the board opens with, as changes on top of the plan: the board the user sent with Copy board on 2026-12-21, then the school shrunk to its building as they marked it, with the rest of its lot in T5.",
+  "about": "The layout the board opens with, as changes on top of the plan: the board the user sent with Copy board on 2026-12-21, then the school fields protected behind the school, and the whole school yard as one lot with no buildings but the school, as they marked it.",
   "changes": [
     {"do":"pull","id":783,"side":"south","by":-348.3},
     {"do":"cut","ids":[783],"line":[[496.5,555.2],[496.5,742.2]]},
@@ -157,6 +157,8 @@
     {"do":"cut","ids":[927],"line":[[63.7,850.1],[63.7,1168]]},
     {"do":"zone","ids":[416,928,929],"to":"T5"},
     {"do":"keep","ids":[416],"name":"School fields"},
-    {"do":"keep","ids":[407,409,411,414],"name":"School fields"}
+    {"do":"keep","ids":[407,409,411,414],"name":"School fields"},
+    {"do":"zone","ids":[928,929,413,405,404,406],"to":"public"},
+    {"do":"merge","ids":[927,928,929,413,405,404,406]}
   ]
 }

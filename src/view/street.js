@@ -4,14 +4,16 @@ import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
 import { size } from '../scene/cameras.js';
-import { onMap, ROAD_Y, WALK_Y } from '../scene/design.js';
+import { LEVEL, onMap } from '../scene/design.js';
+import { parkGround } from '../scene/garden.js';
 import { pcam, stage } from '../scene/renderer.js';
 
 const KEY = 'merrick-lab-eye',
   NEAR = [20, 1], // ft in front of the camera where the view starts, from above and on the street
   UP = 1.2, // radians that one can look up or down
   TURN = (5 * Math.PI) / 180, // for each press of an arrow key
-  STEP = 5; // ft, the same
+  STEP = 5, // ft, the same
+  CLIMB = 5; // ft up or down that one step can go. Stairs are less, and the wall of the main park is more
 
 /** ft. The user's eye height for everyone (2026-12-20). A height typed on the Display tab is kept in that browser. */
 export const EYE = 5.5;
@@ -37,15 +39,18 @@ export function setEye(ft) {
 let ground; // [[polygon, box, height], …]
 /** How high the sidewalk or the street is at a point of the board, or nothing where there is neither. */
 export function footing([x, y]) {
-  ground = ground || [['brick', WALK_Y], ['walk', WALK_Y], ['bike', ROAD_Y], ['road', ROAD_Y]].flatMap(([k, h]) =>
-    app.design.land[k].map((p) => p.map(pairs)).map((p) => [p, [0, 1].flatMap((i) => [Math.min(...p[0].map((c) => c[i])), Math.max(...p[0].map((c) => c[i]))]), h]));
+  ground = ground || ['brick', 'walk', 'bike', 'road'].flatMap((k) =>
+    app.design.land[k].map((p) => p.map(pairs)).map((p) => [p, [0, 1].flatMap((i) => [Math.min(...p[0].map((c) => c[i])), Math.max(...p[0].map((c) => c[i]))]), LEVEL[k]]));
   const g = ground.find(([p, b]) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inside(p, [x, y]));
   return g ? g[2] : null;
 }
 
-/** Puts the camera at a point, at eye height. False when there is no street or sidewalk there. */
+/** The same, and the ground of a park: once on the street, one can walk into it. */
+export const underfoot = (at) => footing(at) ?? parkGround(at);
+
+/** Puts the camera at a point, at eye height. False when one can't stand there. */
 function place(at) {
-  const h = footing(at);
+  const h = underfoot(at);
   if (h === null) return false;
   const [x, z] = onMap(at);
   app.street.at = at;
@@ -64,7 +69,7 @@ function turn(right, up) {
 
 /** Stands at a point of the board, in the design's axes. The way to look is the way the view from above looked. */
 export function stand(at) {
-  if (footing(at) === null) return false;
+  if (underfoot(at) === null) return false;
   if (!app.street) {
     const cam = app.cam,
       d = cam.getWorldDirection(new THREE.Vector3());
@@ -77,6 +82,21 @@ export function stand(at) {
     size();
   }
   return place(at);
+}
+
+/** Looks at something: [x, y] in the design's axes. h: how high its top is. The head goes up until the top shows. */
+export function look([x, y], h) {
+  const [X, Z] = onMap([x, y]),
+    [dx, dz] = [X - pcam.position.x, Z - pcam.position.z];
+  app.street.way = Math.atan2(-dx, -dz);
+  app.street.up = Math.max(0, Math.atan2(h - pcam.position.y, Math.hypot(dx, dz)) - (0.72 * pcam.fov * Math.PI) / 360);
+  turn(0, 0);
+}
+/** Going up ends at another view than the one it started from. */
+export function returnTo({ pos, at, zoom }) {
+  app.street.from.pos.copy(pos);
+  app.street.from.zoom = zoom;
+  app.ctl.target.copy(at);
 }
 
 /** Back to the view from before. */
@@ -120,7 +140,8 @@ export function key(k) {
     const { a } = app.design.turn,
       n = k === 'ArrowUp' ? STEP : -STEP,
       [e, f] = [-Math.sin(s.way) * n, Math.cos(s.way) * n]; // east and north
-    place([s.at[0] + Math.cos(a) * e + Math.sin(a) * f, s.at[1] - Math.sin(a) * e + Math.cos(a) * f]);
+    const to = [s.at[0] + Math.cos(a) * e + Math.sin(a) * f, s.at[1] - Math.sin(a) * e + Math.cos(a) * f];
+    if (Math.abs((underfoot(to) ?? Infinity) - underfoot(s.at)) <= CLIMB) place(to);
   } else return false;
   return true;
 }

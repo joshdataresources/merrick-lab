@@ -1,6 +1,7 @@
 /* Pure: design.json in, building and lot records out. */
 import { noSpikes, pairs } from './clip.js';
 import { usualFloors } from './edits.js';
+import { drawnFountain } from './garden.js';
 
 const shapes = (list) => list.map((p) => p.map(pairs));
 
@@ -58,6 +59,15 @@ export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p),
 
 /** Everything that the changes are made to. blocks: the back of the sidewalk around each block, which no lot and no building crosses. */
 export function readBoard(data) {
-  const plan = readDesign(data);
-  return { plan, lots: readGrid(data), blocks: shapes(data.blocks), stays: readStays(data), usual: usualFloors(plan) };
+  const plan = readDesign(data),
+    fountain = drawnFountain(data);
+  return {
+    plan,
+    // the square that the fountain is drawn in has it from the start
+    lots: readGrid(data).map((l) => (l.stays.includes(fountain.stay) ? { ...l, fountain: true } : l)),
+    blocks: shapes(data.blocks),
+    stays: readStays(data),
+    usual: usualFloors(plan),
+    fountain,
+  };
 }

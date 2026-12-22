@@ -5,7 +5,7 @@ import { C } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone' };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
@@ -50,6 +50,10 @@ vec3 skyIn(vec3 d) { return texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0
 /** Changes the color c, how rough it is and how much it mirrors. w: the wall or ground in ft, along and up. px: ft in a pixel. */
 const SKIN = {
   plain: '',
+  water: `
+    c *= 0.72 + 0.5 * cloudy(g * 0.55);
+    rough = 0.08;
+    pane = 0.5;`,
   asphalt: `
     c *= 0.86 + 0.28 * cloudy(g * 0.06) + 0.1 * cloudy(g * 0.9);
     c *= 1.0 + (hash(floor(g * 14.0)) - 0.5) * 0.34 * (1.0 - smoothstep(0.03, 0.25, px));`,
@@ -335,7 +339,7 @@ export const faceOf = (b, l) => {
 /** The glass of its shops, with their doors. */
 export const glassOf = (b, l) => `glass ${styleOf(b, l)}`;
 
-const GLASS = /^(glass|face)/;
+const GLASS = /^(glass|face|pool)/;
 /** Every glass surface mirrors this. */
 export function mirror(texture) {
   seen = texture;

@@ -7,6 +7,7 @@ import { change, tryOut, would } from '../changes.js';
 import { floorsAllowed, neighbors, standing } from '../layout/board.js';
 import { groundOf, LEAST, MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
+import { isPark } from '../layout/garden.js';
 import { floorsOf } from '../layout/form.js';
 import { isBox, sizeText } from '../layout/shape.js';
 import { styleOf, STYLES } from '../look/facade.js';
@@ -64,12 +65,14 @@ const joining = (b, label, more = '') =>
 /** The school fields: nothing is built there, so there is nothing to change on the card. */
 const fieldsInfo = (b) => `<dl>${row('Size', `${fmt(area(b.foot))} sq ft`)}${row('Zone', ZONES[b.zone].name)}</dl>
     <p class="note">The ball fields and the playground are protected. Nothing is built on them, moved onto them or cut into them.</p>`;
+/** Goes up close to a park, for its trees and its fountain. */
+const garden = (b) => (isPark(b, app.parkGone) ? `<div class="btns"><button class="btn main" id="shapePark" data-tip="With or without trees, and with a fountain where you want it.">Design the park</button></div>` : '');
 /** The main park: on the board until it is cleared on purpose, and back again. */
 function parkInfo(b) {
   if (app.asking === 'park')
     return `<p class="note">Clear the main park? Its ground becomes a lot that you can build on, and the trees and paths go. You can bring it back as it is drawn.</p>
     <div class="btns">${button('parkYes', 'Clear it')}${button('parkNo', 'Keep it')}</div>`;
-  return `<dl>${row('Size', `${fmt(area(b.foot))} sq ft`)}${row('Zone', ZONES[b.zone].name)}</dl>
+  return `${garden(b)}<dl>${row('Size', `${fmt(area(b.foot))} sq ft`)}${row('Zone', ZONES[b.zone].name)}</dl>
     <p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>
     <div class="btns">${button('parkOff', 'Clear main park')}</div>`;
 }
@@ -84,7 +87,7 @@ function lotInfo(b) {
     built = on !== b.id ? app.P[on] : null,
     open = b.build && free > LEAST,
     fixed = ZONES[b.zone].fixed;
-  return `${zone(b.zone)}<dl>
+  return `${zone(b.zone)}${garden(b)}<dl>
     ${row('Size', `${fmt(all)} sq ft`)}
     ${row('Width and depth', sizeText(b.foot))}
     ${b.build && free < 0.98 * all ? row('Open ground', `${fmt(free)} sq ft`) : ''}
@@ -128,7 +131,7 @@ function builtInfo(b) {
   const stepped = !parking && floorsOf(b).some((l) => l.polys !== b.layers[0].polys && Math.abs(area(l.polys) - area(b.layers[0].polys)) > 1);
   return `${shape(b, parking)}
     ${held ? `<p class="note">${off ? `This zone is ${ruleText(b.rule)}, so it only goes that way.` : 'This zone stops here.'}${help('The numbers of the zone can be changed or let go on the Zones tab.', 'the rule')}</p>` : ''}
-    ${parking || app.street ? '' : `<div class="btns"><button class="btn main" id="shapeFloors" data-tip="Goes up close to step floors back, push them out, and give them windows and balconies of their own, inside the envelope of the zone.">Shape the floors</button></div>`}
+    ${parking ? '' : `<div class="btns"><button class="btn main" id="shapeFloors" data-tip="Step floors back, push them out, and give them windows and balconies of their own, inside the envelope of the zone.">Shape the floors</button></div>`}
     <dl>
     ${row('Height', b.lot ? tallness(b) : `${tallness(b)}, ${many(b.floors)}`)}
     ${stepped ? row('Floor area', `${fmt(floorsOf(b).reduce((s, l) => s + area(l.polys), 0))} sq ft`) : ''}
@@ -194,7 +197,7 @@ export function info() {
   on('splitTurn', () => cut({ do: 'split', id: b.id, n: Math.round(+$('parts').value) || 0, turn: true }));
   on('toLot', () => setLayer('lot'));
   on('toMass', () => setLayer('mass'));
-  on('shapeFloors', () => enter(b.id));
+  for (const what of ['shapeFloors', 'shapePark']) on(what, () => enter(b.id));
   on('byLot', () => cut({ do: 'split', id: b.id, by: 'lots' }));
   on('join', () => join(!app.joining));
   const ask = (what) => {

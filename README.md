@@ -4,7 +4,7 @@ Open it: https://joshdataresources.github.io/merrick-lab/
 
 A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside the single-family neighborhood around it. One board, like a game board: the real streets, sidewalks and lots, tidied so the lines are straight and meet. Buildings and parking decks are placed on the lots and lock to the street edge. It looks like a small model town: painted fronts, shops, trees, cars, people and a train (the user, 2026-12-22: "make it more like a game", "like a mini-civilization").
 
-It opens with the user's own layout (2026-12-21): the board they sent with Copy board, and on top of it the school shrunk to its building, as they marked it, with the ball fields and the playground behind it as a protected lot (2026-12-22). A T5 building that stood on the fields in that layout is gone. That layout is the starting point, so Undo has nothing to take back when it opens. Under it is the plan: every lot whose zone has floors in the rules has a plain block in the lot's own shape, at the floors its zone starts with, and deck lots have a plain deck. https://joshdataresources.github.io/merrick-lab/?plain opens the plan alone. Nothing on the board comes from the Blender model.
+It opens with the user's own layout (2026-12-21): the board they sent with Copy board, and on top of it the school with its whole yard as one public lot, from Merrick Ave back to the ball fields and the playground, which are a protected lot (2026-12-22). The buildings that stood in the yard and on the fields in that layout are gone, as the user marked them. That layout is the starting point, so Undo has nothing to take back when it opens. Under it is the plan: every lot whose zone has floors in the rules has a plain block in the lot's own shape, at the floors its zone starts with, and deck lots have a plain deck. https://joshdataresources.github.io/merrick-lab/?plain opens the plan alone. Nothing on the board comes from the Blender model.
 
 There is one board and one camera. The tabs change what the panel is for, and never what is on the board:
 
@@ -48,6 +48,8 @@ The bar over the board has the same tools in every tab. It is on **Select** unle
 - **Shape the floors**, a button on its card, goes up close to one building. See below.
 - **How floors are added.** The floor copied or removed is the highest full floor, so a stepped top keeps its shape.
 
+- **Design the park** is the button on the card of a park. See below.
+
 ## Shape the floors
 
 **Shape the floors** on the card of a building goes up close to it (the user, 2026-12-22). The rest of the board fades and the building shows with its sizes, floor by floor.
@@ -58,6 +60,17 @@ The bar over the board has the same tools in every tab. It is on **Select** unle
 - **Windows and balconies** can be picked for those floors alone. They stay with a floor when others are added or taken away.
 - **Straight floors** makes every floor as big as the ground floor again. Undo works for every step.
 - Every floor stays in one piece, at least 400 sq ft, and on the floor under it. Setbacks here are shapes made by hand. The plan has none.
+- **See it from the street** goes down in front of the building while it is being shaped, in the Render look (the user, 2026-12-22). Every change shows there right away: floors, windows, balconies and the style. A tap on the building picks a floor. Walls are moved from above. **Go back up** returns to the close view, and **Done** stays on the street. The place to stand is picked for its view: across from a wall with a street in front of it, far enough back to see the top, with few trees in the way. On the street, **Shape the floors** on a card starts right where one stands.
+
+## Design a park
+
+**Design the park** on the card of any park goes up close to it, like the shaping of a building (the user, 2026-12-22).
+
+- **Trees** takes them away and brings them back. That goes for the trees in the drawing and for the ones the app puts on a park.
+- **Fountain** puts one in the open, near the middle. A tap on the park moves it. It keeps off stairs, slopes, walls, buildings that stay and the edge of the park, and says so where it does not fit. Trees that would hang over it go, and come back when it leaves.
+- It is the fountain the user drew in their Blender design, in the square west of the station, 35 ft across. A park with no room for it gets the same one at 0.7 or 0.45 of the size. The drawn one can be taken out and put back too.
+- **Stand in the park** goes down to eye height in front of the fountain. The main park is on raised ground, and one stands up there.
+- Both are saved with the board, and Undo takes them back. A park that is cut keeps its fountain on the biggest part.
 
 ## What stays
 
@@ -87,9 +100,10 @@ All of this is a look. It counts for nothing, is never in an export, and **Cars,
 - **110 cars and buses** keep to the right lanes, keep their distance, turn, and stop for red where bigger streets meet. They come in and leave at the edge of the board. The lanes come from the middle and the width of the design's own streets, measured to the tightest place between the curbs, so no wheel goes over a curb or a bump out. Sunrise Hwy has three lanes each way and every other street one. A car only drives into a crossing when its way through is free and there is room for it on the far side.
 - **Street lamps, traffic lights and signs.** A lamp about every 80 ft on the wider streets, a traffic light for each way in where the cars stop for red, in step with the cars, and a stop sign where a street meets one that runs on past it and there is no light. The cars stand still at it. Merrick Ave and Sunrise Hwy have their names on the lights and the signs. The other streets have none, because their names are not in the plan. Where all of them stand is a look, not a survey.
 - **The playground** behind the school is a drawing on the one patch today's map has there, 85 by 47 ft.
-- **420 people** walk on the real sidewalks, more of them near the station, and cross at the corners. On the wide streets they wait for the light. They show when one zooms in, and on the street. Some stand on the platform and in the parks.
+- **420 people** walk on the real sidewalks, more of them near the station, and cross at the corners. On the wide streets they wait for the light. They show when one zooms in, and on the street. Some stand on the platform, in the parks and around the fountains.
+- **Water** falls in the fountains, from 12 jets at the top and over the edge of the bowl.
 - **A train** stops at the station, from each side in turn, on the two tracks of the model.
-- **Parked cars** stand on the open levels of the parking, on about half of the places. The count of spaces does not come from them.
+- **Parked cars** stand on the open levels of the parking and on paved lots, with their wheels on the floor, on about half of the places. The count of spaces does not come from them.
 - **Balconies, shop signs, awnings and roofs.** The common style has balconies on some buildings, Apartments at every window, and Townhouses and Glass office none. Signs and awnings are on the street side of shops in T5, T5 and commercial, T4 and commercial lots. The names on the signs are plain made-up trades, no real shops. A balcony keeps clear of the building next door. They are left out of the lines and the depth of an export.
 - **Sound** is off until it is switched on: wind and birds from above, and the street, steps and the train when one stands on it. It is made in the browser from noise and tones.
 - In the Render look they are drawn over the finished still picture, hidden behind what stands in front of them, so the picture stays sharp while the town moves.
@@ -100,7 +114,7 @@ All of this is a look. It counts for nothing, is never in an export, and **Cars,
 
 ## The street and the Render look
 
-- **Street** in the bar on the left puts the camera on a sidewalk or a street that is tapped, at an eye height of 5.5 ft, the user's number for everyone. Until the tap, the streets and sidewalks are lit up and a target follows the mouse wherever one can stand. A height typed on the Display tab is kept in that browser, and an empty field goes back to 5.5. Drag to look around, tap the ground to walk there, or use the arrow keys. A tap on a building picks it, and its card works from here too.
+- **Street** in the bar on the left puts the camera on a sidewalk or a street that is tapped, at an eye height of 5.5 ft, the user's number for everyone. Until the tap, the streets and sidewalks are lit up and a target follows the mouse wherever one can stand. A height typed on the Display tab is kept in that browser, and an empty field goes back to 5.5. Drag to look around, tap the ground to walk there, or use the arrow keys. A tap on a building picks it, and its card works from here too. One can also walk into a park from the sidewalk.
 - **The Render look** comes on by itself on the street and can be switched on from above: asphalt, concrete, grass, brick and plaster, shops on the ground floor and concrete decks, in daylight. The sun stands where it does over Merrick at the day and the time that are set.
 - **Its blocks have faces.** A building has a row of windows on every floor above the ground, spaced evenly along each wall. They are painted on, with the glass set back, so no height or footprint moves. A parking deck has a low concrete wall around each level above the ground, and is dark inside. The ground level stays open, because the plan does not say where cars drive in, and nothing goes above the height of the deck. The faces follow every change of a block. The usual view has painted fronts with the same windows, in brighter colors. The white look and the zone colors stay plain massing.
 - **The ground floor has shops.** Between the openings stands front wall, in the brick or plaster of the building, with a stone beam over each opening. Under a shop window the wall goes up to the height of a bench, with a stone ledge to sit on. There is one wood door for about every three windows, and each opening is under a window of the floor above. The shops are cut into the block, so nothing goes past its outline. A building in a style with shops has them on all its sides, because the plan does not say what is on a ground floor. Near a corner a door moves to the next window of its shop. A wall with room for one window has no door, and a part thinner than a ledge stays closed.
@@ -140,6 +154,7 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 | Trees on a park | 42.7 ft apart, the sizes of its 21 trees in turn | the trees in the main park: the middle distance from each one to its nearest neighbor (36.7 ft as drawn, before the stretch) |
 | Boxes, lines and gaps of the town life | speeds, colors and counts | a look, set by eye. Only the walking speed is Hub Massing Lab's 3 mph, a little faster or slower for each person |
 | How far apart two buildings can be merged | 60 ft | a tool setting, picked on 2026-12-22 because 15 ft was too little for blocks that were made smaller |
+| Fountain | 35 ft across, or 0.7 or 0.45 of that, with 5 ft of paving around it | the size of the one drawn in the Blender design. The smaller sizes and the paving are a look |
 | Eye height on the street | 5.5 ft | the user, 2026-12-20, for everyone |
 | Ramp opening in a plain deck | 29 by 192 ft | the size of the opening in the Blender model's two-level deck (the user, 2026-12-20). Only where it fits. Smaller decks have none |
 | Setbacks | none | the plan and the rules have no number for them |
@@ -161,6 +176,7 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 - **Lots** are read from the lines in the user's regulating plan (`data/regulating-plan.svg`). They are a drawing, not a survey. The plan has the same straight streets as the design but slightly different widths, so each block is fitted on its own to the back of the design's sidewalks. Side and rear lines stay where the plan has them and move with the fit of their block. Jogs shorter than 16 ft are slips in the drawing and are drawn straight. All 91 are listed in [docs/straightened-lines.md](docs/straightened-lines.md). Leftovers under 350 sq ft go to the lot beside them when it has the same zone. Eleven outlines ran out along a line and straight back, which stood there as a paper-thin wall, so they are read without that. Four blocks on the edge of the plan have no ground in the model, and nine house lots along that edge have no street in front of them.
 - **The two parks along Sunrise** can be replaced with houses or parking (the user, 2026-12-16). They are the park east of the station and the festival area west of Merrick Ave, which the plan marks as public.
 - **Standing on a lot** means covering at least a fifth of it, or having at least a fifth of the building there.
+- **The bike path is level with the sidewalk** (the user, 2026-12-22). The drawing leaves a slit of up to half a foot between the two, which is closed with a strip of the path.
 - **A look, not a measurement:** curb heights, the posts, slabs and low walls of decks, the windows, shops and patterns of the faces, the styles and their colors, leaves, clouds, haze, the far trees and the strength of the light.
 - **No part under 400 sq ft** comes out of a cut or a push, and no floor is shaped smaller.
 - **A house stands on a lot** when at least a quarter of it does, so it goes when that lot is built on. Boxes fill the lot, with no yards. That was decided on 2026-12-15.
@@ -189,10 +205,10 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
 - `tools/check_fit.py` measures how well lots and blocks fit the street edge, and `tools/opening_board.mjs` gives it the board as the app opens it.
 - `src/rules/zones.js` holds the zones and the transect rules.
-- `src/layout/` is the board without any drawing: `board.js` has every change as one step, `edits.js` what can be done to one block, `form.js` its floors one by one, `shape.js` cuts, boxes and snapping, `fit.js` what is on the lots and how to get there, and `grove.js` the trees on a park. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser.
+- `src/layout/` is the board without any drawing: `board.js` has every change as one step, `edits.js` what can be done to one block, `form.js` its floors one by one, `shape.js` cuts, boxes and snapping, `fit.js` what is on the lots and how to get there, `grove.js` the trees on a park, `garden.js` where a fountain fits, and `seam.js` the strip beside the bike path. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser.
 - `src/scene/` draws it: `design.js` the board, `shops.js` the ground floors of the Render look, `context.js` and `downtown.js` today, `cameras.js` the view from above.
 - `src/look/` is the Render look: `palette.js` the colors, `facade.js` the windows, the shops and the edges of decks, `skins.js` the materials, `sky.js` and `sun.js` the light, `trees.js`, and `render.js` the pictures laid over each other. It runs on three.js 0.128, which already has what it needs.
-- `src/look/town.js` paints the fronts of the usual view, `src/scene/props.js` has the balconies, signs, awnings and roofs, and `src/scene/trees.js` the trees from above.
-- `src/life/` is the town life. `roads.js`, `traffic.js` and `crowd.js` work out who goes where, without any drawing. `models.js` has the shapes, `life.js` puts them on the board and `sound.js` makes the sound.
-- `src/view/` has the street camera (`street.js`), Export view (`export.js`), places on the real map (`place.js`) and the zip file (`zip.js`).
-- `src/ui/panel.js` is the panel with its tabs, `blocks.js` the bar with the tools, `pointer.js` what each does on the board, `info.js` the card, `detail.js` the shaping of floors, `handles.js` the handles of a block, `walls.js` the ones on lot lines and floors, and `tip.js` the explanations.
+- `src/look/town.js` paints the fronts of the usual view, `src/scene/props.js` has the balconies, signs, awnings and roofs, `src/scene/trees.js` the trees from above, and `src/scene/garden.js` the fountains.
+- `src/life/` is the town life. `roads.js`, `traffic.js`, `crowd.js`, `parked.js` and `water.js` work out what goes where, without any drawing. `models.js` has the shapes, `life.js` puts them on the board and `sound.js` makes the sound.
+- `src/view/` has the street camera (`street.js`), the best place to see a building from (`front.js`), Export view (`export.js`), places on the real map (`place.js`) and the zip file (`zip.js`).
+- `src/ui/panel.js` is the panel with its tabs, `blocks.js` the bar with the tools, `pointer.js` what each does on the board, `info.js` the card, `detail.js` the shaping of floors, `park.js` the design of a park, `handles.js` the handles of a block, `walls.js` the ones on lot lines and floors, and `tip.js` the explanations.

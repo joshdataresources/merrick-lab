@@ -3,7 +3,7 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { scaleNow } from '../life/life.js';
-import { mark, onMap, placed, ROAD_Y, tint, WALK_Y } from '../scene/design.js';
+import { LEVEL, mark, onMap, placed, tint } from '../scene/design.js';
 import { C } from '../scene/materials.js';
 import { footing } from './street.js';
 
@@ -12,12 +12,11 @@ const SIZE = 19; // px, from the middle of the target to its edge
 /** Everything one can stand on, filled in. Buildings and trees still stand in front of it. */
 function streets() {
   const g = new THREE.Group();
-  for (const [keys, y] of [[['road', 'bike'], ROAD_Y], [['walk', 'brick'], WALK_Y]])
-    for (const k of keys) {
-      const T = tint(app.design.land[k].map((p) => p.map(pairs)), C.meas, 0.42, y + 0.3);
-      T.traverse((o) => o.material && Object.assign(o.material, { depthTest: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-      g.add(T);
-    }
+  for (const k in LEVEL) {
+    const T = tint(app.design.land[k].map((p) => p.map(pairs)), C.meas, 0.42, LEVEL[k] + 0.3);
+    T.traverse((o) => o.material && Object.assign(o.material, { depthTest: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    g.add(T);
+  }
   return g;
 }
 

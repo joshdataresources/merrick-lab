@@ -239,16 +239,16 @@ test('Copy board puts the changes on the clipboard, as the text the browser keep
 test('opens with the layout the user laid out, the school with its fields, and ?plain opens the plan alone', async ({ page }) => {
   await page.goto('/merrick-lab.html');
   await ready(page);
-  await expect(page.locator('#sum')).toHaveText('145 buildings, 5 parking decks and 1 parking lot. The tallest is 72 ft, 6 floors. 8 open lots with a rule to fill.');
+  await expect(page.locator('#sum')).toHaveText('139 buildings, 5 parking decks and 1 parking lot. The tallest is 72 ft, 6 floors. 8 open lots with a rule to fill.');
   // the layout is where the board starts, so there is nothing to undo or copy
   await expect(button(page, 'Undo')).toBeDisabled();
   await expect(button(page, 'Copy board')).toBeDisabled();
-  // the name of the school stands on what is left of its lot
+  // the name of the school stands in the middle of its yard
   await page.locator('#look').click();
   await tab(page, 'Zones');
   await page.getByLabel('Zone colors').check();
   const name = page.locator('#names .name', { hasText: /^School$/ }),
-    at = await page.evaluate(() => window.__merrick.at([165, 1018]));
+    at = await page.evaluate(() => window.__merrick.at([140, 1059]));
   await expect(name).toBeVisible();
   const box = await name.boundingBox();
   expect(Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y)).toBeLessThan(30);
@@ -268,7 +268,7 @@ test('opens with the layout the user laid out, the school with its fields, and ?
   await page.mouse.click(field.x, field.y);
   await expect(page.locator('#hint')).toContainText('The ball fields and the playground of the school are protected.');
   await tab(page, 'Build');
-  await expect(page.locator('#sum')).toContainText('145 buildings');
+  await expect(page.locator('#sum')).toContainText('139 buildings');
   await page.goto('/merrick-lab.html?plain');
   await ready(page);
   await expect(page.locator('#sum')).toHaveText('146 buildings and 3 parking decks. The tallest is 72 ft, 6 floors.');

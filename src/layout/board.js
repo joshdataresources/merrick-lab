@@ -17,6 +17,7 @@ import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js'
 import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
 import { fits, nudge } from './fit.js';
 import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
+import { isPark } from './garden.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
 
 const SLIVER = 25; // sq ft
@@ -367,7 +368,8 @@ function cut(S, id, parts) {
   if (b.cell) {
     if (kept(S, b)) return S;
     const filled = !!blockOn(S, id);
-    return follow(next(S, parts.map((foot, i) => ({ ...b, id: ids[i], ids: [ids[i]], foot, cut: true })), { lines: {} }), S, () => filled);
+    // the fountain stays with the biggest part
+    return follow(next(S, parts.map((foot, i) => ({ ...b, id: ids[i], ids: [ids[i]], foot, cut: true, ...(i && b.fountain && { fountain: undefined }) })), { lines: {} }), S, () => filled);
   }
   const w = settled(b),
     all = sum(parts.map(area)),
@@ -720,6 +722,7 @@ export function step(S, o) {
     if (o.by === 'lots') return b.cell ? S : cut(S, o.id, byLot(S, find(S, o.id)));
     return n > 1 ? cut(S, o.id, evenly(b.cell ? b.foot : groundOf(find(S, o.id)), n, o.turn)) : S;
   }
+  if (o.do === 'garden') return garden(S, b, o);
   if (o.do === 'line') return b.cell && isLine(o.wall) && Number.isFinite(o.by) ? line(S, b, o) : S;
   if (b.cell) return S;
   const byHand = b.made && { auto: false },
@@ -754,6 +757,23 @@ export function step(S, o) {
   if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
   if (o.do === 'plain') return keep(plain(S, b));
   return S;
+}
+
+/**
+ * What a park has. trees: false takes them all out. fountain: true puts one where it fits best, a point inside the park puts
+ * it there, and false takes it away. The main park and the drawn square can have both too, as nothing is built.
+ */
+function garden(S, b, { trees, fountain }) {
+  if (!isPark(b, S.parkGone)) return S;
+  const { trees: grown, fountain: was, ...c } = b,
+    spot = Array.isArray(fountain) && fountain.length === 2 && fountain.every(Number.isFinite) && b.foot.some((p) => inside(p, fountain)),
+    now = {
+      trees: trees === true ? undefined : trees === false ? false : grown,
+      fountain: fountain === false ? undefined : fountain === true ? true : spot ? fountain.map((v) => Math.round(v * 10) / 10) : was,
+    };
+  if (now.trees === grown && String(now.fountain) === String(was)) return S;
+  for (const k in now) if (now[k] !== undefined) c[k] = now[k];
+  return next(S, [c]);
 }
 
 /** The building with full floors on the ground it covers, and no floor with a look of its own. */
@@ -804,7 +824,9 @@ function parkBack(S) {
     return false;
   };
   if (here(was)) things.forEach((c, i) => c.cell && i !== S.main && c.into === S.main && inIt(i) && overlap(c.foot, park.foot) < SLIVER && (things[i] = { ...c, into: undefined }));
-  things[S.main] = park;
+  // what the user planted there, or took out, stays that way
+  const { trees, fountain } = was;
+  things[S.main] = trees === undefined && fountain === undefined ? park : { ...park, ...(trees === false && { trees }), ...(fountain && { fountain }) };
   return { ...S, things };
 }
 /** The main park and the school fields with nothing over them. What stands partly on them is cut back. */
