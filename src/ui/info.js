@@ -61,6 +61,9 @@ const today = (list) => {
 const joining = (b, label, more = '') =>
   app.joining ? `<p class="note">Tap a neighbor outlined in violet.</p>${button('join', 'Done')}` : `<div class="btns">${neighbors(app.state, b.id).some((i) => !!app.P[i].cell === !!b.cell) ? button('join', label) : ''}${more}</div>`;
 
+/** The school fields: nothing is built there, so there is nothing to change on the card. */
+const fieldsInfo = (b) => `<dl>${row('Size', `${fmt(area(b.foot))} sq ft`)}${row('Zone', ZONES[b.zone].name)}</dl>
+    <p class="note">The ball fields and the playground are protected. Nothing is built on them, moved onto them or cut into them.</p>`;
 /** The main park: on the board until it is cleared on purpose, and back again. */
 function parkInfo(b) {
   if (app.asking === 'park')
@@ -74,7 +77,7 @@ const restore = (b) => (b.main || (app.parkGone && b.cells?.some((i) => app.P[i]
 
 /** A lot: its zone, its size and what can go on it. */
 function lotInfo(b) {
-  if (b.kept) return parkInfo(b);
+  if (b.kept) return b.main ? parkInfo(b) : fieldsInfo(b);
   const free = area(b.free),
     all = area(b.foot),
     on = standing(app.P, b.id),

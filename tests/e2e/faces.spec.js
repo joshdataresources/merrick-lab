@@ -152,4 +152,9 @@ test('an exported view has no cars, people or lamps in it', async ({ page }) => 
   await page.locator('[data-show=life]').uncheck();
   const empty = await save();
   for (const n of ['render', 'lines', 'depth']) expect(lively(n).equals(empty(n)), n).toBe(true);
+  // and no lit streets, when one was about to pick where to stand
+  await page.locator('#street').click();
+  const lit = await save();
+  expect(await page.evaluate(() => window.__merrick.tool)).toBe('select');
+  for (const n of ['render', 'lines', 'depth']) expect(lit(n).equals(empty(n)), n).toBe(true);
 });

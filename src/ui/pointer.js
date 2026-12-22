@@ -20,6 +20,7 @@ import { join, select } from './info.js';
 import { walked } from './panel.js';
 import { tag } from './tag.js';
 import * as street from '../view/street.js';
+import { aimAt } from '../view/aim.js';
 
 const SLOP = 6; // px. A press that moves less than this is a tap
 const ray = new THREE.Raycaster(),
@@ -35,6 +36,8 @@ const isMass = (id) => id != null && onBoard() && !app.P[id].cell;
 const onLots = () => app.S.layer === 'lot';
 /** What something is called on the label beside the pointer. */
 const kindOf = (b) => (b.cell ? (placeOf(b) ? `${placeOf(b)}, a lot` : `Lot, ${ZONES[b.zone].short}`) : b.deck || b.lot ? 'Parking' : 'Building');
+/** Why nothing can be done to a lot that is protected. */
+const safe = (b) => (b.main ? 'The main park is protected. It can be cleared on its card.' : 'The ball fields and the playground of the school are protected.');
 /** What stands on the ground there, or the open ground of a lot. */
 const shapeOf = (b) => (!b.cell ? groundOf(b) : onLots() || !b.free.length ? b.foot : b.free);
 const middle = (polys) => {
@@ -104,7 +107,7 @@ export function drop(ids, as, at) {
   if (change(block(ids, as, at), { pick: true })) return;
   select(b.cell ? standing(app.P, b.id) : b.id, b.cell ? b.id : null);
   // the same type is there already, or the lot's zone has no buildings
-  if (b.cell) say(b.kept ? 'The main park is protected. It can be cleared on its card.' : b.build ? 'There is no room on this lot. Erase something first.' : 'This zone has no buildings. Give the lot another zone on its card to build here.');
+  if (b.cell) say(b.kept ? safe(b) : b.build ? 'There is no room on this lot. Erase something first.' : 'This zone has no buildings. Give the lot another zone on its card to build here.');
 }
 
 // ---- Cutting
@@ -214,6 +217,7 @@ function down(e) {
     mode = idle ? null : MODE[app.tool];
   mark('hover', null);
   press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, id: h.id, lot: h.lot, grab: h.point, at: h.at, mode: mode || null, ids: [h.id] };
+  if (app.tool === 'stand') aimAt(isMass(h.id) ? null : h.at);
   // the view holds still while a mass is held, or lots are being covered
   app.ctl.enabled = !mode;
   if (mode) settle();
@@ -256,7 +260,7 @@ const WHY = {
   type: 'A building and parking do not merge. Switch one of them on its card first.',
   level: 'One of them stands on a deck.',
   between: 'Something else stands between them.',
-  park: 'The main park is protected.',
+  kept: 'That lot is protected.',
   zone: 'House lots only merge with house lots.',
 };
 const why = (i, j) => (app.P[i].cell !== app.P[j].cell ? (onLots() ? 'Pick a lot.' : 'There is no building there.') : WHY[whyNot(app.state, i, j)]);
@@ -327,7 +331,7 @@ function up(e) {
   if (p.mode === 'paint') {
     if (change({ do: 'zone', ids: p.ids, to: app.paint })) return;
     select(onLots() ? p.id : standing(app.P, p.id), p.id);
-    if (app.P[p.id].kept) say('The main park is protected. It can be cleared on its card.');
+    if (app.P[p.id].kept) say(safe(app.P[p.id]));
     return;
   }
   if (p.mode === 'gather') {
@@ -362,6 +366,7 @@ function up(e) {
 /** Goes down to the sidewalk or the street that was tapped. */
 function stand(e) {
   const { id, point, at } = hit(e);
+  aimAt(null);
   if (isMass(id) || !point || !street.stand(at)) return say('There is no sidewalk or street there. Tap one to stand on it.');
   select(null);
   setTool('select');
@@ -391,6 +396,8 @@ function look(e) {
   if (app.detail) return void (style.cursor = id === app.detail.id ? 'pointer' : '');
   if (app.street) return void (style.cursor = isMass(id) ? 'pointer' : 'grab');
   style.cursor = app.tool === 'stand' ? 'crosshair' : movable(id) ? 'grab' : b && app.tool !== 'select' && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
+  // the target goes where one would stand, and what is under it does not matter
+  if (app.tool === 'stand') return void aimAt(isMass(id) ? null : at);
   if (app.tool === 'building' || app.tool === 'deck') return preview(b && (!b.cell || b.build) ? [id] : null, app.tool, at);
   if (app.tool === 'cut') {
     if (b && !!b.cell === onLots()) return showCut(tapCut(id, at), tall(b));
@@ -434,6 +441,7 @@ export function turnCut() {
 /** Takes away what hovering shows, for when the board or the tool changes under the pointer. */
 export function clear() {
   hovered = null;
+  aimAt(null);
   if (!press) stop();
 }
 

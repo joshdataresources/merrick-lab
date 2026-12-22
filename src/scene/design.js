@@ -422,7 +422,7 @@ const drop = (g) => {
   clearGroup(g);
   if (g.parent) g.parent.remove(g);
 };
-/** Something drawn over the model for as long as it is needed: 'ghost', 'hover', 'cut', 'limit' or 'merge'. null takes it away. */
+/** Something drawn over the model for as long as it is needed: 'ghost', 'hover', 'cut', 'limit', 'merge', 'streets' or 'target'. null takes it away. */
 export function mark(name, g) {
   app.marks = app.marks || {};
   if (app.marks[name]) drop(app.marks[name]);

@@ -7,7 +7,7 @@ import { clock } from '../look/sun.js';
 import { show as showLife } from '../life/life.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
-import { say } from '../ui/blocks.js';
+import { say, setTool } from '../ui/blocks.js';
 import { clear } from '../ui/pointer.js';
 import { cameraText } from './place.js';
 import { eye } from './street.js';
@@ -197,6 +197,7 @@ export async function exportView() {
     had = { sel: app.sel, colors: app.S.colors, look: app.look };
   if (button) button.disabled = true;
   say('Making the pictures. This takes a few seconds.');
+  if (app.tool === 'stand') setTool('select'); // no lit streets in the pictures
   clear();
   app.exporting = true;
   try {

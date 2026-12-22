@@ -129,8 +129,8 @@ function place(S, b) {
 /** The name of the place a lot is, such as School: for as long as its zone is not one that is built on. Nothing for a plain lot. */
 export const placeOf = (c) => (c.name !== 'Lot' && !ZONES[c.zone]?.build ? c.name : undefined);
 
-/** The main park, for as long as it is not cleared. Nothing is put on it, and it is not cut, joined or given a zone. */
-const kept = (S, c) => !!c.main && !S.parkGone;
+/** The main park, for as long as it is not cleared, and the school fields always. Nothing is put on it, and it is not cut, joined or given a zone. */
+const kept = (S, c) => (c.main ? !S.parkGone : !!c.kept);
 /** A lot can be built on when its zone holds buildings or decks, or was given a height, and in the parks along Sunrise. */
 const buildable = (S, c) => !kept(S, c) && !!(ZONES[c.zone].build || ruleIn(S.rules, c.zone) || c.park || c.main);
 
@@ -448,7 +448,7 @@ function merge(S, ids) {
 const canMerge = (S, i, j) => whyNot(S, i, j) === null;
 
 /**
- * Why two can not become one, or null when they can: 'park' for the main park, 'zone' for a lot in a zone that stays or that
+ * Why two can not become one, or null when they can: 'kept' for the main park and the school fields, 'zone' for a lot in a zone that stays or that
  * is not built on, 'type' for a building and parking, 'level' for one that stands on a deck, 'apart' when they are not side
  * by side on one block, and 'between' when something else stands there.
  */
@@ -456,12 +456,12 @@ export function whyNot(S, i, j) {
   const [a, b] = [i, j].map((k) => (S.things[k].cell ? S.things[k] : find(S, k)));
   if (a.cell) {
     if (!b.cell) return 'type';
-    if (kept(S, a) || kept(S, b)) return 'park';
+    if (kept(S, a) || kept(S, b)) return 'kept';
     // a lot in a zone that stays only becomes one with a lot in the same zone
     if (a.zone !== b.zone && (ZONES[a.zone].fixed || ZONES[b.zone].fixed)) return 'zone';
     return between(a.foot, b.foot) ? null : 'apart';
   }
-  if (b.cell && kept(S, b)) return 'park';
+  if (b.cell && kept(S, b)) return 'kept';
   if (b.cell && !buildable(S, b)) return 'zone';
   if (b.cell ? a.up : a.under !== b.under) return 'level';
   const g = ownGround(S, b);
@@ -617,8 +617,8 @@ function wall(S, b, { from, to, wall: line, by }) {
 }
 
 /**
- * A lot line moved. Out, the lot takes the ground from the lots beside it, and in, they take it. The street edge, the main park
- * and the line between a zone that stays and another one do not move. What is left of a lot has to be worth building on, or it goes along.
+ * A lot line moved. Out, the lot takes the ground from the lots beside it, and in, they take it. The street edge, the main park,
+ * the school fields and the line between a zone that stays and another one do not move. What is left of a lot has to be worth building on, or it goes along.
  */
 function line(S, a, { wall: line, by }) {
   const w = !kept(S, a) && wallAt(a.foot, line);
@@ -668,12 +668,12 @@ export function step(S, o) {
     // it is there, and nothing was changed since
     if (S.loaded && S.asLoaded === S.things) return S;
     const things = S.things.map((x, i) => (x.cell ? x : S.first[i] && !S.first[i].cell ? S.first[i] : { ...x, into: null })),
-      T = offPark({ ...S, things, empty: false, filled: false, loaded: true, parts: undefined, made: [] });
+      T = offKept({ ...S, things, empty: false, filled: false, loaded: true, parts: undefined, made: [] });
     return { ...T, asLoaded: T.things };
   }
   if (o.do === 'park') {
     if (S.parkGone !== !!o.on) return S;
-    const T = o.on ? offPark(parkBack({ ...S, parkGone: false, lines: {} })) : { ...S, parkGone: true, lines: {} };
+    const T = o.on ? offKept(parkBack({ ...S, parkGone: false, lines: {} })) : { ...S, parkGone: true, lines: {} };
     return { ...follow(T, S), made: [S.main] };
   }
   // the plan
@@ -683,11 +683,18 @@ export function step(S, o) {
     const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c) && !ZONES[c.zone].fixed);
     return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...c, zone: o.to })), { lines: {} }), S) : S;
   }
+  if (o.do === 'keep') {
+    // the user's own layout protects a lot for good. What stands on it goes
+    const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && !kept(S, c));
+    return set.length ? { ...offKept(follow(next(S, set.map((c) => ({ ...c, zone: 'public', name: o.name || c.name, kept: true })), { lines: {} }), S)), made: set.map((c) => c.id) } : S;
+  }
   if (o.do === 'plan') {
-    const was = planRules();
-    if (S.hold && !S.parkGone && S.things.every((x, i) => !x.cell || x === S.first[i]) && Object.keys(was).every((z) => ['least', 'most', 'start'].every((k) => was[z][k] === S.rules[z][k]))) return S;
-    const things = S.things.map((x, i) => (x.cell ? (S.first[i] ? S.first[i] : { ...x, into: null }) : x));
-    return follow(offPark({ ...S, things, rules: planRules(), hold: true, parkGone: false, lines: {}, made: [] }), S, () => true);
+    const was = planRules(),
+      // a lot that is protected stays so, with all the ground it has in the plan
+      drawn = (x, i) => (x.kept && S.first[i] ? (x.foot === S.first[i].foot ? x : { ...S.first[i], kept: true }) : S.first[i]);
+    if (S.hold && !S.parkGone && S.things.every((x, i) => !x.cell || x === drawn(x, i)) && Object.keys(was).every((z) => ['least', 'most', 'start'].every((k) => was[z][k] === S.rules[z][k]))) return S;
+    const things = S.things.map((x, i) => (x.cell ? (drawn(x, i) ?? { ...x, into: null }) : x));
+    return follow(offKept({ ...S, things, rules: planRules(), hold: true, parkGone: false, lines: {}, made: [] }), S, () => true);
   }
   // lots and masses
   if (o.do === 'drop') return drop(S, o);
@@ -800,11 +807,11 @@ function parkBack(S) {
   things[S.main] = park;
   return { ...S, things };
 }
-/** The main park with nothing over it. What stands partly on it is cut back. */
-function offPark(S) {
-  if (S.parkGone || S.main === undefined) return S;
-  const park = S.first[S.main].foot,
+/** The main park and the school fields with nothing over them. What stands partly on them is cut back. */
+function offKept(S) {
+  const park = cells(S).filter((c) => kept(S, c)).flatMap((c) => c.foot),
     things = [...S.things];
+  if (!park.length) return S;
   for (const b of masses(S)) if (overlap(groundOf(b), park) > 1) things[b.id] = tidy(without(b, park) || { ...S.things[b.id], into: null });
   return { ...S, things };
 }

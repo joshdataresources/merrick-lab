@@ -69,7 +69,7 @@ describe('merging', () => {
     const t2 = lotAt(P, [-1150, 600]),
       t3 = lots(P).find((c) => c.zone === 'T3' && whyNot(S, t2.id, c.id) === 'zone') || lots(P).find((c) => c.zone !== 'T2' && lots(P).some((d) => d.zone === 'T2' && whyNot(S, d.id, c.id) === 'zone'));
     expect(t3).toBeTruthy();
-    expect(whyNot(S, S.main, a.cells[0])).toBe('park');
+    expect(whyNot(S, S.main, a.cells[0])).toBe('kept');
   });
 });
 

@@ -111,6 +111,22 @@ test('stands on a tapped sidewalk, looks around, walks, and goes back up to the 
   await expect(page.locator('#blocks')).toBeVisible();
 });
 
+test('the street button lights the streets and shows a target where one would stand', async ({ page }) => {
+  const mark = (name) => page.evaluate((n) => window.__merrick.mark(n), name);
+  await page.locator('#look').click();
+  expect(await mark('streets')).toBe(false);
+  await page.locator('#street').click();
+  expect(await mark('streets')).toBe(true);
+  const walk = await spot(page, -22, 700),
+    yard = await spot(page, 415, -90);
+  await page.mouse.move(walk.x, walk.y);
+  await expect.poll(() => mark('target')).toBe(true);
+  await page.mouse.move(yard.x, yard.y); // in the park there is nowhere to stand
+  await expect.poll(() => mark('target')).toBe(false);
+  await page.keyboard.press('Escape');
+  expect(await mark('streets')).toBe(false);
+});
+
 test('does not stand on a roof or on a lot', async ({ page }) => {
   await tab(page, 'Display');
   await page.locator('#eye').fill('5');

@@ -1,8 +1,9 @@
-// What makes the board a town: cars on the streets, people on the sidewalks, a train at the station, birds, clouds and street
-// lamps. It is only for looks. It is never in an export, never counts as anything, and can be switched off on the Display tab.
-// Where the device asks for less motion, it holds still.
+// What makes the board a town: cars on the streets, people on the sidewalks, a train at the station, birds, street lamps, traffic
+// lights and signs, and the playground behind the school. It is only for looks. It is never in an export, never counts as
+// anything, and can be switched off on the Display tab. Where the device asks for less motion, it holds still.
 import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
+import { pairs } from '../layout/clip.js';
 import { groundOf, inside } from '../layout/edits.js';
 import { bounds } from '../layout/shape.js';
 import { placed, ROAD_Y, WALK_Y } from '../scene/design.js';
@@ -11,8 +12,10 @@ import { dice } from '../scene/props.js';
 import { isNight } from '../look/town.js';
 import { footing } from '../view/street.js';
 import { crowd, sidewalks } from './crowd.js';
+import { lampMesh, playground, signMesh } from './furniture.js';
 import { CARS, many, moving, shade } from './models.js';
-import { along, roadsFrom } from './roads.js';
+import { lamps, signs } from './posts.js';
+import { along, ground, roadsFrom } from './roads.js';
 import { hear } from './sound.js';
 import { traffic } from './traffic.js';
 
@@ -27,11 +30,14 @@ const COUNT = { cars: 110, people: 420, birds: 16, parked: 1400 },
   TRACKS = [{ y: -349.6, way: -1 }, { y: -310, way: 1 }], // the two that run through the station. The first is on the near side of its roof
   RAIL_Y = 19.5,
   TRAIN = { cars: 5, long: 85, stop: 518, wait: 13, fast: 62, slow: 7, every: 46 }; // stop: the middle of the platform. ft and s
+/** The streets whose names are known, each with a place on it. The same two as on the board. */
+const NAMED = [['Merrick Ave', [-23, 560]], ['Sunrise Hwy', [-450, -490]]];
 const PLATFORM = { x: [175, 860], y: [-339, -318], h: 20 };
 
 let G = null, // everything, in the design's axes
   parts = null,
   roads,
+  posts, // where the lamps, the lights and the signs stand
   paths,
   cars,
   people,
@@ -82,57 +88,6 @@ function park(P) {
     }
   }
   return spots;
-}
-
-/** Lamps along the wider streets, a step in from the curb. */
-function lamps() {
-  const out = [];
-  for (const s of roads.streets) {
-    if (s.w < 30) continue;
-    for (const p of paths.filter((q) => q.street === s))
-      for (let d = 30; d < p.len - 20; d += 95) {
-        const [x, y, dx, dy] = along(p, d),
-          // the last bit of sidewalk before the cars, seen from the middle of it
-          k = [1, -1].map((e) => {
-            for (let o = 2; o < 32; o++) {
-              const q = [x + dy * e * o, y - dx * e * o],
-                on = footing(q);
-              if (on === null) return null;
-              if (on === ROAD_Y && footing([q[0] + dy * e * 8, q[1] - dx * e * 8]) === ROAD_Y) return [x + dy * e * (o - 1.6), y - dx * e * (o - 1.6)];
-            }
-            return null;
-          }).find((q) => q && footing(q) === WALK_Y);
-        if (!k || out.some((o) => Math.hypot(o[0] - k[0], o[1] - k[1]) < 50)) continue;
-        const l = Math.hypot(k[0] - x, k[1] - y) || 1;
-        out.push([...k, (k[0] - x) / l, (k[1] - y) / l]);
-      }
-  }
-  return out;
-}
-function lampMesh(list) {
-  const real = app.look,
-    c = (h) => (real ? new THREE.Color(h).convertSRGBToLinear() : new THREE.Color(h)),
-    M = real ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial,
-    pole = new THREE.CylinderGeometry(0.16, 0.26, 15, 6).translate(0, 7.5, 0),
-    arm = new THREE.BoxGeometry(4.4, 0.18, 0.18).translate(2.1, 15, 0),
-    head = new THREE.BoxGeometry(1.8, 0.28, 0.75).translate(4.1, 14.9, 0),
-    dark = new M({ color: c('#3c444b') }),
-    light = new M({ color: c('#fff1cf'), emissive: c('#ffd98a'), emissiveIntensity: isNight() && !real ? 1 : 0.25 }),
-    g = new THREE.Group(),
-    o = new THREE.Object3D();
-  for (const [s, m] of [[pole, dark], [arm, dark], [head, light]]) {
-    const i = new THREE.InstancedMesh(s, m, list.length);
-    list.forEach(([x, y, dx, dy], k) => {
-      o.position.set(x, WALK_Y, -y);
-      o.rotation.set(0, Math.atan2(dy, dx), 0);
-      o.updateMatrix();
-      i.setMatrixAt(k, o.matrix);
-    });
-    i.castShadow = !!app.look;
-    i.frustumCulled = false;
-    g.add(i);
-  }
-  return g;
 }
 
 /** People who are not on their way: on the platform and in the parks. */
@@ -214,7 +169,8 @@ export function rebuild() {
     train = many('train', TRAIN.cars * 2, moving({ ends: [app.design.base[0] / 10 - 25, app.design.base[2] / 10 + 25] })),
     spots = park(app.P),
     parked = ['still', 'stillTall'].map((name, k) => { const l = spots.filter((s) => s.kind === k); return [l, many(name, Math.max(1, l.length), mat)]; }),
-    posts = lampMesh(lamps());
+    lit = signMesh(posts.signs, mat),
+    field = app.P.some((c) => c.kept && !c.main && c.into === undefined) ? [playground()] : [];
   people.people.forEach((p, i) => folk.paint(i, any(SHIRT, p.aside + 0.5), any(PANTS, (p.tall * 37) % 1), any(SKIN, (p.pace * 7) % 1)));
   rest.forEach(({ at, h }, i) => {
     idle.paint(i, any(SHIRT, (i * 0.618) % 1), any(PANTS, (i * 0.37) % 1), any(SKIN, (i * 0.77) % 1));
@@ -227,11 +183,11 @@ export function rebuild() {
     m.mesh.count = l.length;
     l.forEach((s, i) => (m.set(i, s.at, s.h), m.paint(i, any(PAINT, s.c))));
   }
-  const movers = [...kinds.map((k) => k.mesh), under.mesh, folk.mesh, idle.mesh, dots.mesh, birds.mesh, train.mesh];
+  const movers = [...kinds.map((k) => k.mesh), under.mesh, folk.mesh, idle.mesh, dots.mesh, birds.mesh, train.mesh, lit.lit];
   for (const m of movers) m.layers.set(LAYER);
-  G.add(...movers, posts, ...parked.map(([, m]) => m.mesh));
+  G.add(...movers, lampMesh(posts.lamps), lit.mesh, ...field, ...parked.map(([, m]) => m.mesh));
   scene.add(G);
-  parts = { kinds, under, folk, idle, dots, birds, train, parked, posts };
+  parts = { kinds, under, folk, idle, dots, birds, train, parked, lit };
   colors = new Map();
   place();
   show();
@@ -280,6 +236,7 @@ function place() {
     birds.swing(i, time * 9 + i * 1.3, 0.8 + 0.5 * Math.sin(time * 0.7 + i));
   }
   birds.moved();
+  parts.lit.show(cars.time);
   const round = TRAIN.every * 2;
   TRACKS.forEach(({ y, way }, t) => {
     const s = (time + 34 + t * TRAIN.every) % round,
@@ -330,8 +287,11 @@ export function tick() {
 
 export function init() {
   still = matchMedia('(prefers-reduced-motion: reduce)');
-  roads = roadsFrom(app.design.ways, app.design.base.map((v) => v / 10));
-  paths = sidewalks(roads, (p) => footing(p) === WALK_Y);
+  const land = (...keys) => ground(keys.flatMap((k) => app.design.land[k].map((p) => p.map(pairs)))),
+    at = { walk: land('walk', 'brick'), drive: land('road', 'bike') };
+  roads = roadsFrom(app.design.ways, app.design.base.map((v) => v / 10), land('road'));
+  paths = sidewalks(roads, at.walk);
+  posts = { lamps: lamps(roads.streets, paths, at, Array.from({ length: app.design.trees.length / 5 }, (_, i) => app.design.trees.slice(i * 5, i * 5 + 2))), signs: signs(roads, at, NAMED) };
   cars = traffic(roads, COUNT.cars, rnd, CARS);
   // more people on the wider streets and near the station
   const [sx, sy] = [518, -330];
@@ -348,4 +308,4 @@ export function init() {
   last = performance.now() / 1000;
 }
 /** For the tests. */
-export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, close: !!parts?.folk.mesh.visible, time, first: cars && cars.at(cars.cars[0]) });
+export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, close: !!parts?.folk.mesh.visible, time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });

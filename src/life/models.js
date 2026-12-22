@@ -49,7 +49,8 @@ const GLASS = 3,
   FRONT = 5,
   BACK = 6,
   TRIM = 7,
-  DARK = 8;
+  DARK = 8,
+  GLOW = 9; // its own color, that shines
 
 /** long: ft, for the traffic. share: how many of a hundred. All of them point to x. */
 export const CARS = [
@@ -158,6 +159,12 @@ const SHAPE = {
     m.box(26, 38, 0.1, 1.3, -4, 4, DARK);
     return m.done();
   },
+  /** One light of a traffic light. */
+  lens() {
+    const m = maker();
+    m.ball(0, 0, -1.2, 0.44, GLOW);
+    return m.done();
+  },
   bird() {
     // a body and two wings. limb: how much a wing moves
     const g = new THREE.BufferGeometry(),
@@ -210,7 +217,7 @@ export function moving({ wing = false, ends = null, night = isNight() } = {}) {
             : 'if (limb.x != 0.0 && swing.y != 0.0) { float a = limb.x * sin(swing.x) * swing.y, h = transformed.y - limb.y; transformed.x = transformed.x * cos(a) - h * sin(a); transformed.y = limb.y + h * cos(a) + position.x * sin(a); }'
         }
         vTone = tone;
-        vTint = tone < 0.5 ? colorA : tone < 1.5 ? colorB : tone < 2.5 ? colorC : uFixed[int(tone - 2.5)];`,
+        vTint = tone < 0.5 ? colorA : tone < 1.5 ? colorB : tone < 2.5 ? colorC : tone > 8.5 ? colorA : uFixed[int(tone - 2.5)];`,
       )
       .replace('#include <project_vertex>', '#include <project_vertex>\nvAlong = (instanceMatrix * vec4(transformed, 1.0)).x;');
     s.fragmentShader = `
@@ -230,6 +237,7 @@ export function moving({ wing = false, ends = null, night = isNight() } = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = vTint * uDim;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vTone > 8.5) totalEmissiveRadiance += vTint;
         if (vTone > 4.5 && vTone < 6.5) totalEmissiveRadiance += vTint * (uGlow > 0.5 ? 0.9 : 0.25);
         if (uGlow > 0.5 && vTone > 2.5 && vTone < 3.5) totalEmissiveRadiance += vec3(0.5, 0.38, 0.2) * ${ends ? '1.0' : '0.0'};`);
   };

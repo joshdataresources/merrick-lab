@@ -236,10 +236,10 @@ test('Copy board puts the changes on the clipboard, as the text the browser keep
   expect(text).toBe(await page.evaluate(() => localStorage.getItem('merrick-lab-one-board-3')));
 });
 
-test('opens with the layout the user laid out, the school around its building, and ?plain opens the plan alone', async ({ page }) => {
+test('opens with the layout the user laid out, the school with its fields, and ?plain opens the plan alone', async ({ page }) => {
   await page.goto('/merrick-lab.html');
   await ready(page);
-  await expect(page.locator('#sum')).toHaveText('146 buildings, 5 parking decks and 1 parking lot. The tallest is 72 ft, 6 floors. 8 open lots with a rule to fill.');
+  await expect(page.locator('#sum')).toHaveText('145 buildings, 5 parking decks and 1 parking lot. The tallest is 72 ft, 6 floors. 8 open lots with a rule to fill.');
   // the layout is where the board starts, so there is nothing to undo or copy
   await expect(button(page, 'Undo')).toBeDisabled();
   await expect(button(page, 'Copy board')).toBeDisabled();
@@ -253,8 +253,16 @@ test('opens with the layout the user laid out, the school around its building, a
   const box = await name.boundingBox();
   expect(Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y)).toBeLessThan(30);
   await page.locator('#zout').click(); // clear of the bar with the tools
+  // nothing stands on the ball fields and the playground, and nothing can
   await tap(page, [450, 1000]);
-  await expect(page.locator('#info .ihead h2')).toHaveText('Building, T5');
+  await expect(page.locator('#info .ihead h2')).toHaveText('School fields');
+  await expect(button(page, 'Add a building')).toHaveCount(0);
+  await tool(page, 'Building').click();
+  const field = await spot(page, 450, 1000);
+  await page.mouse.click(field.x, field.y);
+  await expect(page.locator('#hint')).toContainText('The ball fields and the playground of the school are protected.');
+  await tab(page, 'Build');
+  await expect(page.locator('#sum')).toContainText('145 buildings');
   await page.goto('/merrick-lab.html?plain');
   await ready(page);
   await expect(page.locator('#sum')).toHaveText('146 buildings and 3 parking decks. The tallest is 72 ft, 6 floors.');

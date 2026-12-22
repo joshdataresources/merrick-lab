@@ -8,6 +8,7 @@ import { renderer } from '../scene/renderer.js';
 import { info } from './info.js';
 import { set } from './panel.js';
 import { clear, drop, preview, target, turnCut } from './pointer.js';
+import { lightStreets } from '../view/aim.js';
 import { help } from './tip.js';
 
 const SLOP = 6; // px. Same as on the model
@@ -110,6 +111,7 @@ export function setLayer(layer) {
 export function setTool(tool) {
   app.tool = tool;
   clear();
+  lightStreets(tool === 'stand');
   if (app.joining) {
     app.joining = false;
     info();

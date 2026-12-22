@@ -38,6 +38,8 @@ export function init() {
     get sel() {
       return app.sel;
     },
+    /** Whether something is drawn over the model now, such as 'target' or 'streets'. */
+    mark: (name) => !!app.marks?.[name],
     /** The cars and the people. */
     life: stats,
     get detail() {
