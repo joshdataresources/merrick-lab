@@ -83,6 +83,39 @@ describe('the school fields', () => {
   });
 });
 
+describe('the second ball field, north of the school', () => {
+  const PLACES = [[600, 1330], [530, 1330], [505, 1300], [560, 1240]], // home plate, the infield on both sides of a lot line, and its south end
+    ids = PLACES.map((at) => lotAt(P, at).id),
+    clear = (S) => show(S).P.filter((b) => !b.cell && b.into === undefined).every((b) => ids.every((i) => overlap(groundOf(b), P[i].foot) < 1));
+
+  it('is protected on all four of its lots, which stay T2 as every house lot does', () => {
+    expect(new Set(ids).size).toBe(4);
+    for (const i of ids) expect(P[i]).toMatchObject({ zone: 'T2', name: 'School fields', kept: true, build: false });
+    // the house lots beside it are as they were
+    for (const at of [[400, 1330], [300, 1330]]) expect(lotAt(P, at)).toMatchObject({ zone: 'T2', name: 'Lot', kept: undefined });
+  });
+
+  it('stays clear when T2 is given a height, and is not cut, joined or built on', () => {
+    const tall = { do: 'rule', zone: 'T2', set: { least: 1, most: 3, start: 2 } },
+      S = step(opened, tall),
+      beside = lotAt(P, [400, 1330]).id;
+    for (const list of [[{ do: 'fill' }], [{ do: 'plan' }, tall, { do: 'fill' }], [{ do: 'blender' }]]) {
+      const T = list.reduce(step, S);
+      expect(clear(T), JSON.stringify(list)).toBe(true);
+      for (const i of ids) expect(show(T).P[i]).toMatchObject({ kept: true, foot: P[i].foot });
+    }
+    // the lot beside it can be built on then, so the height does work
+    expect(step(S, { do: 'drop', as: 'building', ids: [beside], fit: 'lot' })).not.toBe(S);
+    for (const id of ids)
+      for (const c of [
+        { do: 'drop', as: 'building', ids: [id], fit: 'lot' },
+        { do: 'zone', ids: [id], to: 'T5' },
+        { do: 'split', id, n: 2 },
+        { do: 'merge', ids: [beside, id] },
+      ]) expect(step(S, c), JSON.stringify(c)).toBe(S);
+  });
+});
+
 describe('the outlines of the lots and the blocks', () => {
   it('have no spikes that run out along a line and straight back', () => {
     const spikes = (polys) => polys.flatMap((p) => p.flatMap((r) => r.filter((b, i) => {

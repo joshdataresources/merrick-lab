@@ -684,9 +684,9 @@ export function step(S, o) {
     return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...c, zone: o.to })), { lines: {} }), S) : S;
   }
   if (o.do === 'keep') {
-    // the user's own layout protects a lot for good. What stands on it goes
+    // the user's own layout protects a lot for good. What stands on it goes. A house lot stays T2 here too
     const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && !kept(S, c));
-    return set.length ? { ...offKept(follow(next(S, set.map((c) => ({ ...c, zone: 'public', name: o.name || c.name, kept: true })), { lines: {} }), S)), made: set.map((c) => c.id) } : S;
+    return set.length ? { ...offKept(follow(next(S, set.map((c) => ({ ...c, zone: ZONES[c.zone].fixed ? c.zone : 'public', name: o.name || c.name, kept: true })), { lines: {} }), S)), made: set.map((c) => c.id) } : S;
   }
   if (o.do === 'plan') {
     const was = planRules(),

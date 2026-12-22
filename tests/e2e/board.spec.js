@@ -257,6 +257,12 @@ test('opens with the layout the user laid out, the school with its fields, and ?
   await tap(page, [450, 1000]);
   await expect(page.locator('#info .ihead h2')).toHaveText('School fields');
   await expect(button(page, 'Add a building')).toHaveCount(0);
+  // the second ball field, on house lots, further up and so behind the tools until one zooms out
+  await page.locator('#zout').click();
+  await page.locator('#zout').click();
+  await tap(page, [600, 1330]);
+  await expect(page.locator('#info .ihead h2')).toHaveText('School fields');
+  await expect(page.locator('#info')).toContainText('The ball fields and the playground are protected.');
   await tool(page, 'Building').click();
   const field = await spot(page, 450, 1000);
   await page.mouse.click(field.x, field.y);
