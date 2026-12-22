@@ -42,7 +42,7 @@ test('the tabs change the panel and nothing on the board', async ({ page }) => {
 test('one card for the lot, its zone and the block on it, also from a tap on its ground', async ({ page }) => {
   const info = page.locator('#info'),
     id = await tap(page, HOUSE);
-  await expect(info.locator('h2')).toHaveText('Building, T3');
+  await expect(info.locator('.ihead h2')).toHaveText('Building, T3');
   await is(page, 'Building', 3);
   for (const t of ['The plan asks for2 to 3 floors', 'Height37 ft, 3 floors', 'There today', 'Walk to the station']) await expect(info).toContainText(t);
   await expect(page.locator('#zone')).toHaveValue('T3');
@@ -65,8 +65,9 @@ test('one card for the lot, its zone and the block on it, also from a tap on its
   await page.keyboard.press('Escape');
   await expect(info).toBeHidden();
   await tap(page, SINGLE);
-  await expect(info.locator('h2')).toHaveText('Open lot, T2');
-  await expect(info).toContainText('This lot stays T2, with its houses. Give T2 floors on the Zones tab to build here.');
+  await expect(info.locator('.ihead h2')).toHaveText('Lot, T2');
+  await expect(info).toContainText('This lot stays T2, with its houses.');
+  await expect(info.locator('.note .help')).toHaveAttribute('data-tip', 'Give T2 floors on the Zones tab to build here.');
   await expect(button(page, 'Add a building')).toHaveCount(0);
   expect((await block(page, id)).into).toBe(undefined);
 });
@@ -128,7 +129,7 @@ test('sets the floors on the model: typed, stepped, or by pulling the roof', asy
   await is(page, 'Building', 6);
   // without the rules it can have any number, in one step back
   await tab(page, 'Zones');
-  await page.getByLabel('Hold buildings to the rules').uncheck();
+  await page.getByLabel('Hold buildings to the rules', { exact: true }).uncheck();
   await tab(page, 'Build');
   await box.getByRole('spinbutton').fill('12');
   await page.keyboard.press('Enter');
@@ -166,7 +167,7 @@ test('sets the floors on the model: typed, stepped, or by pulling the roof', asy
 
 test('the floor buttons work from the keyboard and stop at one floor', async ({ page }) => {
   await tab(page, 'Zones');
-  await page.getByLabel('Hold buildings to the rules').uncheck();
+  await page.getByLabel('Hold buildings to the rules', { exact: true }).uncheck();
   await tap(page, HOUSE);
   const less = button(page, 'Remove a floor');
   await less.focus();
@@ -183,7 +184,7 @@ test('parking has levels, down to a surface lot, and switches to a building and 
     less = button(page, 'Remove a level'),
     was = await covers(page, id);
   await is(page, 'Parking', 2);
-  await expect(page.locator('#info h2')).toHaveText('Parking deck');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Parking deck');
   await less.click();
   await less.click();
   await is(page, 'Parking', 0);
@@ -209,7 +210,6 @@ test('a building keeps the style picked on its card, undo takes it back, and par
   await tapId(page, id);
   await expect(style).toHaveValue('common');
   await expect(style.locator('option')).toHaveText(['Common', 'Townhouses', 'Glass office', 'Apartments']);
-  await expect(page.locator('#info')).toContainText('Shows in the Render look.');
   await style.selectOption('townhouses');
   await expect(style).toHaveValue('townhouses');
   await reload(page);
@@ -252,8 +252,9 @@ test('opens with the layout the user laid out, the school around its building, a
   await expect(name).toBeVisible();
   const box = await name.boundingBox();
   expect(Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y)).toBeLessThan(30);
+  await page.locator('#zout').click(); // clear of the bar with the tools
   await tap(page, [450, 1000]);
-  await expect(page.locator('#info h2')).toHaveText('Building, T5');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Building, T5');
   await page.goto('/merrick-lab.html?plain');
   await ready(page);
   await expect(page.locator('#sum')).toHaveText('146 buildings and 3 parking decks. The tallest is 72 ft, 6 floors.');
@@ -327,7 +328,7 @@ test('a building dragged onto a deck stands on its roof', async ({ page }) => {
   await drag(page, a, b, 12);
   await expect(page.locator('#tag')).toContainText('On the roof of the parking');
   await page.mouse.up();
-  await expect(page.locator('#info h2')).toHaveText('Building on a parking deck');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Building on a parking deck');
   await expect(page.locator('#info')).toContainText('Its roof is at');
   // the deck takes it along, and can't be switched from under it
   await tapId(page, deck);
@@ -352,7 +353,7 @@ test('dragging a building over the one beside it merges the two', async ({ page 
   await expect(tag).toHaveText('Let go to merge with this building');
   await page.mouse.up();
   expect(await masses(page)).toBe(n - 1);
-  await expect(page.locator('#info h2')).toHaveText('Building on 2 lots');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Building on 2 lots');
   expect(Math.abs((await covers(page, b)) - size)).toBeLessThan(5);
   await expect(tag).toBeHidden();
   await button(page, 'Undo').click();
@@ -360,7 +361,7 @@ test('dragging a building over the one beside it merges the two', async ({ page 
   // from the card: a button, then a tap on the neighbor. A tap somewhere else changes nothing
   await tapId(page, a);
   await button(page, 'Merge with a neighbor').click();
-  await expect(page.locator('#info')).toContainText('outlined in orange');
+  await expect(page.locator('#info')).toContainText('outlined in violet');
   await page.mouse.click(q.x, q.y);
   expect(await masses(page)).toBe(n - 1);
   // its lots are still there, and it can be cut back at their lines
@@ -422,8 +423,8 @@ test('cuts with taps, with a line that is drawn, or into equal parts, and merges
   // from the card
   await tapId(page, id);
   const all = await covers(page, id);
-  await page.getByLabel('Equal parts').fill('3');
-  await info.getByRole('button', { name: 'Cut', exact: true }).click();
+  await page.getByLabel('Equal parts', { exact: true }).fill('3');
+  await info.getByRole('button', { name: 'Cut across the longer way' }).click();
   await expect.poll(() => masses(page)).toBe(n + 2);
   expect(await covers(page, id)).toBeLessThan(all * 0.6);
   // a press on one and a drag over the next makes them one again
@@ -471,7 +472,7 @@ test('drags the parking block onto a lot, pulls it smaller, and puts a building 
   await expect(page.locator('#tag')).toContainText('2 levels');
   await page.mouse.up();
   await expect(page.locator('#chip')).toBeHidden();
-  await expect(info.locator('h2')).toHaveText('Parking deck, T5 and commercial');
+  await expect(info.locator('.ihead h2')).toHaveText('Parking deck, T5 and commercial');
   await is(page, 'Parking', 2);
   const id = await blockAt(page, BIG),
     full = await covers(page, id);
@@ -487,7 +488,7 @@ test('drags the parking block onto a lot, pulls it smaller, and puts a building 
   await tool(page, 'Building').click();
   const rest = await page.evaluate((i) => { const m = window.__merrick, r = m.P[i].free[0][0], xs = r.map((p) => p[0]), ys = r.map((p) => p[1]); return m.at([Math.max(...xs) - 20, (Math.min(...ys) + Math.max(...ys)) / 2]); }, await lotAt(page, BIG));
   await page.mouse.click(rest.x, rest.y);
-  await expect(info.locator('h2')).toHaveText('Building, T5 and commercial');
+  await expect(info.locator('.ihead h2')).toHaveText('Building, T5 and commercial');
   await expect(page.locator('#sum')).toContainText('1 building and 1 parking deck.');
   await reload(page);
   await expect(page.locator('#sum')).toContainText('1 building and 1 parking deck.');
@@ -618,11 +619,11 @@ test('the main park turns off and on from the Build tab', async ({ page }) => {
   await expect.poll(trees).toBe(0);
   // like any other lot now
   await tap(page, PARK);
-  await expect(page.locator('#info h2')).toHaveText('Main park, cleared');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Main park, cleared');
   await tab(page, 'Build');
   await sw.check();
   await expect.poll(trees).toBe(was);
-  await expect(page.locator('#info h2')).toHaveText('Main park');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Main park');
   await button(page, 'Undo').click();
   await expect(sw).not.toBeChecked();
   expect(await gone()).toBe('Park');
@@ -638,7 +639,7 @@ test('the main park is protected until it is cleared on purpose, and comes back 
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('#hint')).toContainText('The main park is protected.');
   expect(await places(page)).toEqual(was);
-  await expect(info.locator('h2')).toHaveText('Main park');
+  await expect(info.locator('.ihead h2')).toHaveText('Main park');
   await expect(page.locator('#zone')).toHaveCount(0);
   // it asks first
   await button(page, 'Clear main park').click();
@@ -648,13 +649,13 @@ test('the main park is protected until it is cleared on purpose, and comes back 
   await expect(button(page, 'Undo')).toBeDisabled();
   await button(page, 'Clear main park').click();
   await button(page, 'Clear it').click();
-  await expect(info.locator('h2')).toHaveText('Main park, cleared');
+  await expect(info.locator('.ihead h2')).toHaveText('Main park, cleared');
   // now it is like any other lot
   await page.locator('#zone').selectOption('T3');
   await is(page, 'Building', 3);
   expect(await overEdge(page, await blockAt(page, at))).toBeLessThan(5);
   await button(page, 'Restore main park').click();
-  await expect(info.locator('h2')).toHaveText('Main park');
+  await expect(info.locator('.ihead h2')).toHaveText('Main park');
   expect(await blockAt(page, at)).toBe(null);
   expect((await places(page)).slice(0, was.length)).toEqual(was);
   expect(PARK.length).toBe(2);
@@ -663,7 +664,7 @@ test('the main park is protected until it is cleared on purpose, and comes back 
 test('today is the same place to look at, and nothing in it can be changed', async ({ page }) => {
   const cam = () => page.evaluate(() => window.__merrick.cam()),
     was = [await places(page), await cam()],
-    today = page.getByLabel('Today, as it is now');
+    today = page.getByLabel('Today, as it is now', { exact: true });
   await tap(page, HOUSE);
   await tab(page, 'Display');
   await today.check();
@@ -684,7 +685,7 @@ test('shows everything in white, without trees, lot lines or street names', asyn
     n = () => page.evaluate(() => window.__merrick.info().triangles),
     was = await n();
   await tab(page, 'Display');
-  await page.getByLabel('White buildings').check();
+  await page.getByLabel('White buildings', { exact: true }).check();
   expect(await fills()).toEqual(['#ffffff']);
   await expect(page.locator('#legend')).toContainText('Buildings and parking decks');
   await page.getByLabel('Trees').uncheck();
@@ -696,7 +697,7 @@ test('shows everything in white, without trees, lot lines or street names', asyn
   await expect(page.getByLabel('Lot lines')).not.toBeChecked();
 });
 
-test('the parking lot west of Merrick Ave can be cut on the Zones tab and built as homes, parking and homes', async ({ page }) => {
+test('the parking lot west of Merrick Ave can be cut as a lot and built as homes, parking and homes', async ({ page }) => {
   const id = await lotAt(page, PINK),
     r = await page.evaluate((i) => window.__merrick.P[i].foot[0][0], id),
     ys = r.map((p) => p[1]),
@@ -705,6 +706,7 @@ test('the parking lot west of Merrick Ave can be cut on the Zones tab and built 
   await tab(page, 'Zones');
   await page.locator('#look').click();
   await page.locator('#zout').click(); // clear of the bar with the tools
+  await button(page, 'Lots').click();
   await tool(page, 'Cut').click();
   for (const k of [0.3, 0.75]) {
     const [p, q] = [await spot(page, x, y0 + (y1 - y0) * k), await spot(page, x + 400, y0 + (y1 - y0) * k)];

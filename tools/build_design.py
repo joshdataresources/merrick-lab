@@ -24,6 +24,9 @@ from walking import FT, ROOT, raw as rhino, walk
 FIT_START = (math.radians(17), (-23, -328), (-54, 177))  # a first guess, then fitted: turn, design point, map point
 REAL_FLOOR = 7        # ft. A layer lower than this is a roof step or an attic, not a floor to count
 SLIVER = 25           # sq ft. Smaller leftovers between two floor outlines are dropped
+# the design's own roads, from end to end, for centerlines(). Their middle and width are measured
+ROADS = [((-1852, -493), (2210, -493)), ((-1852, 770), (2210, 770)), ((-545, 340), (-22, 340)), ((-388, -12), (-22, -12)), ((-1852, -152), (-22, -152)), ((-1852, -303), (1900, -303)), ((-22, 117), (696, 117)), ((50, -834), (650, -834)), ((-615, 142), (-388, 142)), ((-22, -1742), (-22, 1386)), ((-388, -152), (-388, 340)), ((696, -1742), (696, 1386)), ((-720, -303), (-720, -152)), ((-720, -152), (-400, 770))]
+SCHOOL_GAP = 4        # ft. Between the school and its lot line where the lot was grown to hold all of it
 STACK_GAP = 3.5       # ft. A building this close above another stands on it
 MIN_HOUSE = 120       # sq ft. Smaller boxes are porches and sheds
 # The Blender model has only the main roads. The house blocks get the real neighborhood streets from the Rhino
@@ -468,6 +471,44 @@ for l, block, g in fitted:
     name = park or (l["name"][:1] + l["name"][1:].lower() if l["name"] else None)
     lots.append({**rec, **({"h": there} if there else {}), **({"s": here} if here else {}), **({"n": name} if name else {}), **({"park": 1} if park else {}), **({"main": 1} if g is MAIN else {})})
     tiles.append(g)
+
+
+def whole_school():
+    """The School lot, grown to all the ground of its school (the user, 2026-12-22). In the plan four T3 lots on Merrick Ave
+    and the corner of a T2 lot run under the north wing. The T3 lots keep their front on the avenue, up to the school, in
+    four equal parts. No lot is added or taken out, so every lot keeps its number."""
+    at = next(k for k, l in enumerate(lots) if l.get("n") == "School")
+    wing = stays[lots[at]["s"][0]]["ground"]
+    # the wing past the lot, and the lots under it
+    past = wing.difference(box(*tiles[at].bounds)).bounds
+    under = [k for k, g in enumerate(tiles) if k != at and g.intersection(wing).area > 1]
+    front = sorted((k for k in under if lots[k]["z"] == "T3"), key=lambda k: tiles[k].centroid.y)
+    west, top, east = wing.bounds[0] - SCHOOL_GAP, past[3] + SCHOOL_GAP, past[2] + SCHOOL_GAP
+    t3 = unary_union([tiles[k] for k in front])
+    x0, y0, x1, y1 = t3.bounds
+    ground = box(west, y0, east, top)
+    back = t3.difference(box(x0 - 1, y0 - 1, west, y1 + 1))
+    strip = t3.difference(back)
+    # a band behind the school goes to the T3 lot north of it
+    band = back.difference(box(x0 - 1, y0 - 1, x1 + 1, top))
+    north = max((k for k, l in enumerate(lots) if l["z"] == "T3" and k not in front), key=lambda k: tiles[k].buffer(1).intersection(band).area)
+    new = {at: unary_union([tiles[at], back.difference(band), ground]), north: unary_union([tiles[north], band])}
+    for k in under:
+        if k not in front:
+            new[k] = tiles[k].difference(ground)
+    n = len(front)
+    for i, k in enumerate(front):
+        new[k] = strip.intersection(box(x0 - 1, y0 + (y1 - y0) * i / n, west + 1, y0 + (y1 - y0) * (i + 1) / n))
+    for k, g in new.items():
+        g = set_precision(g.buffer(0.05, join_style=2).buffer(-0.05, join_style=2), 0.1)
+        g = max(polys(g), key=lambda q: q.area)
+        print("  lot", k, lots[k]["z"], round(tiles[k].area), "to", round(g.area), "sq ft")
+        tiles[k] = Polygon(g.exterior)
+        lots[k]["p"] = [t(v) for q in list(tiles[k].exterior.coords)[:-1] for v in q]
+
+
+print("the whole school on its lot:")
+whole_school()
 tree = STRtree(tiles)
 for rec, f in zip(out, feet):
     # a building stands on a lot when it covers a fair part of it, or when a fair part of the building is there
@@ -514,6 +555,71 @@ inside = {k: g.intersection(build_on) for k, g in {"road": raw["road"], "paving"
 paint = {k: g.difference(build_on) for k, g in paint.items()}
 
 
+def centerlines():
+    """The middle of every street, for the cars and the people that only make the board look alive. The design's own roads are
+    followed from a point on each of them, and the neighborhood streets are the lines they were made from. Returns
+    [(line, width)], cut where they meet."""
+    paved = unary_union([land["road"], land["bike"]]).buffer(0.5, join_style=2)
+    found = []
+    for p, q in ROADS:
+        p, q = np.array(p, float), np.array(q, float)
+        run = float(np.hypot(*(q - p)))
+        u = (q - p) / run
+        n = np.array([-u[1], u[0]])
+        off, wide = [], []
+        for k in range(5, int(run), 10):
+            at = p + u * k
+            across = LineString([at - n * 70, at + n * 70]).intersection(paved)
+            here = next((g for g in getattr(across, "geoms", [across]) if g.length > 0 and g.distance(Point(at)) < 8), None)
+            if here is not None and here.length < 130:  # wider than that is a crossing
+                off.append(float((np.array(here.centroid.coords[0]) - at) @ n))
+                wide.append(here.length)
+        d = n * float(np.median(off))
+        found.append((LineString([p + d, q + d]).intersection(frame), float(np.median(wide))))
+    main = unary_union([l.buffer(6) for l, _ in found])
+    small = [(l, STREET_FT) for l in lines_of(linemerge(unary_union(streets + joins))) if l.length > 60 and l.intersection(main).length < 0.6 * l.length]
+    every = found + small
+    # an end that stops short of another street runs on into its middle
+    out = []
+    for i, (l, w) in enumerate(every):
+        pts = list(l.coords)
+        for k in (0, -1):
+            e = Point(pts[k])
+            near = min((o for j, (o, _) in enumerate(every) if j != i), key=lambda o: o.distance(e))
+            if 0.01 < near.distance(e) < 60:
+                pts[k if k == 0 else len(pts) - 1] = nearest_points(near, e)[0].coords[0]
+        out.append((LineString(pts).simplify(1), w))
+    parts = []
+    whole = unary_union([l for l, _ in out])
+    for l in lines_of(whole):
+        if l.length > 25:
+            m = l.interpolate(0.5, normalized=True)
+            parts.append((l, max((w for o, w in out if o.distance(m) < 1), default=STREET_FT)))
+    return parts
+
+
+def beside(line, width):
+    """The widest sidewalk on each side of a piece of street, as [from, to] in ft from its middle: [right, left], or None."""
+    ends = min(40, line.length / 4)
+    part = LineString([line.interpolate(ends + (line.length - 2 * ends) * k / 20) for k in range(21)])
+    walks = land["walk"].union(land["brick"])
+    out = []
+    for side in (-1, 1):
+        best = run = None
+        for d in range(math.ceil(width / 2) + 1, math.ceil(width / 2) + 35):
+            at = part.offset_curve(side * d)
+            on = not at.is_empty and at.intersection(walks).length > 0.8 * at.length
+            run = None if not on else [run[0], d] if run else [d, d]
+            if run and (best is None or run[1] - run[0] > best[1] - best[0]):
+                best = run
+        out.append(best if best and best[1] - best[0] >= 2 else None)
+    return out
+
+
+ways = [(l, w, beside(l, w)) for l, w in centerlines()]
+print("centerlines:", len(ways), "pieces,", round(sum(l.length for l, _, _ in ways)), "ft,", sum(1 for _, _, s in ways for q in s if q), "sidewalks")
+
+
 def trim(faces, lot):
     """Faces of a park, cut off where its lot ends."""
     out = []
@@ -548,55 +654,7 @@ def stretch(s, lot):
     print("main park stretched to its lot:", round(m[0], 3), "wide and", round(m[3], 3), "deep")
 
 
-def cut(faces, lot):
-    """Faces of a building, cut off where its lot ends, and closed there with a wall up to each roof."""
-    out, base = [], min(min(f[2::3]) for _, f in faces)
-    edge = lot.exterior
-    for m, f in faces:
-        pts = list(zip(f[::3], f[1::3], f[2::3]))
-        flat = Polygon([p[:2] for p in pts]).buffer(0)
-        if flat.area >= 0.5:  # a roof, a floor or a slope
-            a0 = np.array(pts)
-            k, *_ = np.linalg.lstsq(np.c_[a0[:, :2], np.ones(len(a0))], a0[:, 2], rcond=None)
-            z = lambda x, y: float(k @ (x, y, 1))
-            for q in polys(flat.intersection(lot)) if not lot.contains(flat) else [flat]:
-                if q.area <= 0.5:
-                    continue
-                ring = list(q.exterior.coords)[:-1]
-                out.append([m, [c for x, y in ring for c in (x, y, z(x, y))]])
-                # a new side along the lot line gets a wall down to the ground
-                for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
-                    mid = Point((x0 + x1) / 2, (y0 + y1) / 2)
-                    if edge.distance(mid) < 0.01 and flat.exterior.distance(mid) > 0.01 and min(z(x0, y0), z(x1, y1)) - base > 0.5:
-                        out.append([m, [x0, y0, base, x1, y1, base, x1, y1, z(x1, y1), x0, y0, z(x0, y0)]])
-            continue
-        # a wall: kept where it stands on the lot, in its own plane
-        xy = [p[:2] for p in pts]
-        (ax, ay), (bx, by) = max(((p, q) for p in xy for q in xy), key=lambda pq: math.dist(*pq))
-        run = math.dist((ax, ay), (bx, by))
-        if run < 0.01:
-            continue
-        ux, uy = (bx - ax) / run, (by - ay) / run
-        wall = Polygon([((x - ax) * ux + (y - ay) * uy, z) for x, y, z in pts]).buffer(0)
-        on = LineString([(ax, ay), (bx, by)]).intersection(lot)
-        for piece in getattr(on, "geoms", [on]):
-            if piece.is_empty or piece.length < 0.01:
-                continue
-            s0, s1 = sorted((x - ax) * ux + (y - ay) * uy for x, y in piece.coords[:: len(piece.coords) - 1])
-            for q in polys(wall.intersection(box(s0, -1e6, s1, 1e6))):
-                if q.area > 0.05:
-                    out.append([m, [c for sv, zv in list(q.exterior.coords)[:-1] for c in (ax + sv * ux, ay + sv * uy, zv)]])
-    return out
-
-
-SCHOOL = next(i for l in lots if l.get("n") == "School" for i in l.get("s", []))
-for i, s in enumerate(stays):
-    if i == SCHOOL:
-        # the plan has house lots over the north wing of the school. Where the plan and the model disagree, the plan decides
-        lot = next(g for l, g in zip(lots, tiles) if l.get("n") == "School")
-        was, s["faces"] = s["ground"], cut(s["faces"], lot)
-        s["ground"] = s["ground"].intersection(lot)
-        print("school cut at its lot:", round(was.area), "sq ft drawn,", round(was.area - s["ground"].area), "of it on other lots")
+for s in stays:
     if s["key"] == "park":
         lot = next(g for l, g in zip(lots, tiles) if l["z"] == "park" and g.contains(s["ground"].centroid))
         if lot is MAIN:
@@ -606,10 +664,10 @@ for i, s in enumerate(stays):
         if lot is MAIN:
             # what the stretched drawing leaves open along its edge is lawn, at the height of its lowest lawn
             low = min(min(f[2::3]) for m, f in s["faces"] if m == "grass")
-            gaps = [q for q in polys(lot.difference(s["ground"])) if q.area > 1]
-            s["faces"] += [["grass", [c for x, y in list(q.exterior.coords)[:-1] for c in (x, y, low)]] for q in gaps]
-            s["ground"] = unary_union([s["ground"], *gaps])
-            print("lawn laid where the stretched park left its lot open:", round(sum(q.area for q in gaps)), "sq ft")
+            bare = [q for q in polys(lot.difference(s["ground"])) if q.area > 1]
+            s["faces"] += [["grass", [c for x, y in list(q.exterior.coords)[:-1] for c in (x, y, low)]] for q in bare]
+            s["ground"] = unary_union([s["ground"], *bare])
+            print("lawn laid where the stretched park left its lot open:", round(sum(q.area for q in bare)), "sq ft")
         s["main"] = lot is MAIN
         print("park", round(lot.area), "sq ft. Drawn in the model:", round(was.area), "and cut off outside the lot:", round(was.area - s["ground"].area))
 
@@ -625,6 +683,7 @@ data = {
     "paint": {k: rings(g, 1, 0.25) for k, g in paint.items()},
     "inside": {k: rings(g, 1 if k in paint else 40, 0.25 if k in paint else 0.5) for k, g in inside.items()},
     "blocks": [[[c for q in list(r.coords)[:-1] for c in (t(q[0]), t(q[1]))] for r in (g.exterior, *g.interiors)] for g in grounds],
+    "ways": [[round(w), [t(c) for q in l.coords for c in q], side] for l, w, side in ways],
     "rail": [[m, flat3(f)] for m, f in D["solids"]["rail"]],
     "stays": [{"p": rings(s["ground"], 1, 0.5), "f": [[m, flat3(f)] for m, f in s["faces"]], **({"park": 1} if s["key"] == "park" else {}), **({"main": 1} if s.get("main") else {})} for s in stays],
     "trees": [c for x, y, z, s, h in trees for c in (round(x), round(y), round(z), t(s), t(h))],

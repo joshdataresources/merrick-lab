@@ -27,5 +27,7 @@ export function init() {
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: R * 4 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(soft, sun, sun.target);
+  // what moves is on a layer of its own, and is lit by the same lights
+  for (const l of [soft, sun]) l.layers.enable(1);
   app.plainScene = [soft, sun]; // what the Render look has its own of
 }

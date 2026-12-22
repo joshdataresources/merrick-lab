@@ -5,6 +5,14 @@ import { join } from 'node:path';
 import { blockAt, button, expect, tab, tapId, test } from './helpers.js';
 
 const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave, near the middle of the view. Only the street is in front of it
+/** One in that row without balconies, which would hang over the windows, and clear of the panel. Not every building in the common style has them. */
+const bare = async (page) => {
+  for (const y of [70, 30, -10, -60, -110]) {
+    const id = await blockAt(page, [60, y]);
+    if (id !== null && [1, 4].includes(id % 5)) return id;
+  }
+  throw new Error('no building without balconies there');
+};
 
 /**
  * For each upper floor of a block: how much the light changes along its west wall, through the windows and just above them.
@@ -48,17 +56,25 @@ const rows = async (page, id, shops = false) => {
 };
 const settled = (page) => page.waitForFunction(() => window.__merrick.still() > 0.01);
 
-test('in the Render look every upper floor has its row of windows, also a new one, and the plain looks have none', async ({ page }) => {
+test('every upper floor has its row of windows, also a new one, and the plain looks have none', async ({ page }) => {
   test.slow(); // several pictures in the Render look, without a graphics card
   await page.setViewportSize({ width: 1000, height: 560 });
   await tab(page, 'Display');
   await page.locator('[data-show=trees]').uncheck();
   await page.locator('[data-show=names]').uncheck();
-  const id = await blockAt(page, AVE),
-    windows = (r) => r.filter(([through, above]) => through > 12 && through > 3 * above).length;
+  await page.locator('[data-show=life]').uncheck(); // no street lamp in front of the wall
   for (let i = 0; i < 5; i++) await page.locator('#zin').click();
+  const id = await bare(page),
+    windows = (r) => r.filter(([through, above]) => through > 12 && through > 3 * above).length;
   await page.mouse.move(500, 550);
+  // the usual view has painted fronts, and the white one is plain
+  const skins = () => page.evaluate((i) => window.__merrick.skins(i), id);
+  expect((await skins()).sort()).toEqual([expect.stringMatching(/^front common \d$/), expect.stringMatching(/^shops common \d$/)]);
+  await page.locator('[data-show=white]').check();
+  await page.mouse.move(500, 550);
+  expect(await skins()).toEqual(['white']);
   expect(windows(await rows(page, id))).toBe(0);
+  await page.locator('[data-show=white]').uncheck();
   await page.locator('#render').check();
   await settled(page);
   expect(windows(await rows(page, id))).toBe(5);
@@ -89,7 +105,6 @@ test('each style paints a building its own way in the Render look', async ({ pag
   await tapId(page, id);
   await tab(page, 'Display');
   await page.locator('#render').check();
-  await expect(page.locator('#info')).not.toContainText('Shows in the Render look.');
   expect(face(await skins())).toMatch(/^face common \d$/);
   for (const [to, shops] of [['townhouses', true], ['office', true], ['apartments', false]]) {
     await page.locator('#style').selectOption(to);
@@ -118,4 +133,23 @@ test('an exported view has the low walls of the decks in its lines, and plain ma
   expect(real('depth').equals(plain('depth'))).toBe(true);
   expect(real('lines').equals(plain('lines'))).toBe(false);
   expect(real('render').equals(plain('render'))).toBe(false);
+});
+
+test('an exported view has no cars, people or lamps in it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 560 });
+  const save = async () => {
+    const [d] = await Promise.all([page.waitForEvent('download'), button(page, 'Export view').click()]),
+      dir = mkdtempSync(join(tmpdir(), 'merrick-'));
+    await d.saveAs(join(dir, 'v.zip'));
+    execFileSync('unzip', ['-qq', join(dir, 'v.zip'), '-d', dir]);
+    return (n) => readFileSync(join(dir, `${n}.png`));
+  };
+  await tab(page, 'Display');
+  for (let i = 0; i < 6; i++) await page.locator('#zin').click();
+  expect(await page.evaluate(() => window.__merrick.life().shown)).toBe(true);
+  const lively = await save();
+  expect(await page.evaluate(() => window.__merrick.life().shown)).toBe(true); // it is back on the board
+  await page.locator('[data-show=life]').uncheck();
+  const empty = await save();
+  for (const n of ['render', 'lines', 'depth']) expect(lively(n).equals(empty(n)), n).toBe(true);
 });

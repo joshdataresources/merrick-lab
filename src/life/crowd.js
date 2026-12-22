@@ -1,0 +1,99 @@
+/* Pure: people who walk along the sidewalks and cross at the corners. Moved a little at a time with step(dt). */
+import { along, beside, green, greenLeft, track, trimmed } from './roads.js';
+
+/** The user's walking speed for the times on the cards is 3 mph, 4.4 ft in a second. People go a little faster or slower. */
+const PACE = 4.4;
+
+/**
+ * The sidewalks: a path along each side of each street that has one, the widest where there are two. walk(p): true where a point
+ * is on a sidewalk. Each path knows how wide it is, and the ends of other paths at the same corner.
+ */
+export function sidewalks({ streets }, walk) {
+  const paths = [];
+  for (const s of streets) {
+    const room = (n) => (n.streets.length < 2 ? 6 : Math.max(...n.streets.filter((o) => o !== s).map((o) => o.w / 2)) + 9);
+    for (const side of [1, -1]) {
+      const best = s.walks[side > 0 ? 0 : 1],
+        base = trimmed(s.pts, room(s.a), room(s.b));
+      if (!best || track(base).len < 30) continue;
+      const mid = (best[0] + best[1]) / 2;
+      paths.push({ ...track(beside(base, side * mid)), street: s, wide: Math.min(11, best[1] - best[0] - 1), a: s.a, b: s.b, links: [[], []] });
+    }
+  }
+  const ends = paths.flatMap((p) => [[p, 0, p.a], [p, 1, p.b]]),
+    point = ([p, e]) => along(p, e ? p.len : 0).slice(0, 2);
+  for (const e of ends)
+    for (const f of ends) {
+      if (e[0] === f[0] || e[2] !== f[2]) continue;
+      const [p, q] = [point(e), point(f)],
+        l = track([p, q]),
+        // whether it goes over a street on the way
+        over = [0.25, 0.5, 0.75].some((k) => !walk(along(l, k * l.len))),
+        [, , dx, dy] = along(l, 0);
+      if (l.len > 170 || l.len < 0.5) continue;
+      // a wide street is only crossed at a light
+      if (over && Math.max(...e[2].streets.map((s) => s.w)) > 60 && !e[2].light) continue;
+      e[0].links[e[1]].push({ ...l, to: f[0], end: f[1], over, node: e[2], group: Math.abs(dx) > Math.abs(dy) ? 0 : 1 });
+    }
+  return paths;
+}
+
+/** draw(path): how many people a sidewalk draws, against the others. */
+export function crowd(paths, n, rnd, draw) {
+  const pick = (list, share) => {
+      let k = rnd() * list.reduce((a, x) => a + share(x), 0);
+      return list.find((x) => (k -= share(x)) <= 0) || list[list.length - 1];
+    },
+    people = [];
+  let time = 0;
+  for (let i = 0; i < n && paths.length; i++) {
+    const on = pick(paths, (p) => p.len * draw(p));
+    people.push({ id: i, on, s: rnd() * on.len, way: rnd() < 0.5 ? 1 : -1, pace: PACE * (0.75 + 0.45 * rnd()), aside: rnd() - 0.5, gone: rnd() * 9, wait: 0, tall: 0.9 + 0.2 * rnd() });
+  }
+  function step(dt) {
+    time += dt;
+    for (const p of people) {
+      if (p.wait > 0) {
+        p.wait -= dt;
+        continue;
+      }
+      if (p.next) {
+        // at the curb, until it is green for long enough to get across
+        const { next } = p;
+        if (next.over && next.node.light && !(green(next.node, next.group, time) && greenLeft(next.node, next.group, time) > next.len / (p.pace * 1.6))) {
+          p.wait = 0.4 + rnd() * 0.5;
+          continue;
+        }
+        p.link = next;
+        p.next = null;
+        p.on = next;
+        p.s = 0;
+        p.way = 1;
+      }
+      const d = p.pace * (p.link?.over ? 1.35 : 1) * dt;
+      p.s += d * p.way;
+      p.gone += d;
+      if (p.link && p.s >= p.link.len) {
+        const { to, end } = p.link;
+        p.link = null;
+        p.on = to;
+        p.s = end ? to.len : 0;
+        p.way = end ? -1 : 1;
+      } else if (!p.link && (p.s <= 0 || p.s >= p.on.len)) {
+        const end = p.s <= 0 ? 0 : 1,
+          links = p.on.links[end];
+        p.s = end ? p.on.len : 0;
+        if (links.length && rnd() < 0.85) p.next = pick(links, (l) => draw(l.to) * (l.over ? 0.6 : 1));
+        else p.way = end ? -1 : 1;
+      }
+    }
+  }
+  /** Where someone is, and the way they face. */
+  function at(p) {
+    const [x, y, dx, dy] = along(p.on, p.s),
+      k = p.link || p.next ? 0.25 : 1,
+      off = p.aside * (p.on.wide || 4) * k;
+    return [x + dy * off, y - dx * off, dx * p.way, dy * p.way];
+  }
+  return { people, step, at };
+}

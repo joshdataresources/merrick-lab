@@ -28,7 +28,7 @@ const v = new THREE.Vector3();
 let pull = null; // { id, side, from, by, shape } while one is held. On the roof, by is in floors
 
 const now = () => {
-  const b = app.sel == null || !onBoard() || app.street || app.joining || app.tool !== 'select' ? null : pull && pull.shape ? pull.shape : app.P[app.sel];
+  const b = app.sel == null || !onBoard() || app.street || app.detail || app.joining || app.tool !== 'select' ? null : pull && pull.shape ? pull.shape : app.P[app.sel];
   return b && !b.cell && b.into === undefined && (app.held == null || pull) ? b : null;
 };
 

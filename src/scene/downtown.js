@@ -6,14 +6,16 @@ import { neighbors } from '../layout/board.js';
 import { acc, clearGroup, ground, lines, mesh, pushPrism } from './geometry.js';
 import { C, surface } from './materials.js';
 import { buildContext } from './context.js';
-import { buildDesignContext, buildDesignScene, designOutline } from './design.js';
+import { buildDesignContext, buildDesignScene, designOutline, tint } from './design.js';
 import { renderer, scene } from './renderer.js';
+import * as life from '../life/life.js';
 
 /** Draws all of it again: what stays and what changes, with the materials of the look that is on. */
 export function redraw() {
   buildContext();
   buildDesignContext();
   buildDowntownScene();
+  life.rebuild();
 }
 
 export function buildDowntownScene() {
@@ -46,8 +48,11 @@ export function drawSelection() {
     scene.remove(app.selG);
     app.selG = null;
   }
-  if (app.sel == null || !onBoard()) return;
+  // a building that is shaped has its floors marked instead
+  if (app.sel == null || !onBoard() || app.detail) return;
   app.selG = designOutline(app.P[app.sel], { under: !app.joining && app.held == null });
-  if (app.joining) for (const i of neighbors(app.state, app.sel)) app.selG.add(...designOutline(app.P[i], { color: C.com, px: 3 }).children);
+  if (app.P[app.sel].cell && !app.joining) app.selG.add(...tint(app.P[app.sel].foot, C.lots3d, 0.16).children);
+  // buildings merge with buildings, and lots with lots
+  if (app.joining) for (const i of neighbors(app.state, app.sel)) if (!!app.P[i].cell === !!app.P[app.sel].cell) app.selG.add(...designOutline(app.P[i], { color: C.join, px: 4 }).children);
   scene.add(app.selG);
 }

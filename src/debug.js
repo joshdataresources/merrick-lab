@@ -7,6 +7,7 @@ import { groundOf, inside } from './layout/edits.js';
 import { renderer } from './scene/renderer.js';
 import { progress } from './look/render.js';
 import { footing } from './view/street.js';
+import { stats } from './life/life.js';
 
 function onScreen(x, y, z) {
   app.cam.updateMatrixWorld(); // the camera may have moved since the last picture
@@ -36,6 +37,11 @@ export function init() {
     },
     get sel() {
       return app.sel;
+    },
+    /** The cars and the people. */
+    life: stats,
+    get detail() {
+      return app.detail;
     },
     /** How far the still picture of the Render look is, 0 to 1. */
     still: progress,

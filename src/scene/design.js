@@ -7,9 +7,13 @@ import { housesGone, inside, onGround, staysGone, treesLeft } from '../layout/ed
 import { grove, parkTrees } from '../layout/grove.js';
 import { rimOf, STYLES, styleOf } from '../look/facade.js';
 import { faceOf, glassOf } from '../look/skins.js';
+import { frontOf, town } from '../look/town.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { C, floorTex, surface } from './materials.js';
+import { props } from './props.js';
 import { scene } from './renderer.js';
+import * as life from '../life/life.js';
+import { knock } from '../life/sound.js';
 import { pushShops } from './shops.js';
 
 // Heights of the ground, in ft. They keep the layers apart and make a curb. A look, not a measurement.
@@ -23,10 +27,15 @@ const BELOW = -2; // a tap on this means the lot under it
 const STRIPE = 22; // ft. How wide the stripes of a zone drawn in two colors are
 /** The zones drawn in two colors: the color under, and the one of the stripes. T2 is between T1 and T3. */
 const TWO = { mix: ['zT5', 'zcommercial'], T2: ['zT1', 'zT3'] };
+const POP = 420; // ms that a new block takes to come up
+const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
+let popping = null;
+const HOUSES = ['house', 'house-b', 'house-c', 'house-d'], // houses take turns with a few colors. A look
+  ROOFS = ['roof', 'roof-b'];
 const inScene = (poly) => poly.map((r) => r.map(ground));
 
 /** A group in the design's axes, placed on the real map. */
-function placed() {
+export function placed() {
   const g = new THREE.Group(),
     { a, x, y } = app.design.turn;
   g.rotation.y = a;
@@ -106,11 +115,13 @@ function settle() {
   const gone = housesGone(app.P, boxes),
     key = [...gone].sort().join();
   if (stays(app.designHouses, key)) return;
-  const walls = acc(),
-    roofs = acc();
+  const kinds = HOUSES.map(() => acc()),
+    tops = ROOFS.map(() => acc());
   for (let h = 0; h < boxes.length; h++) {
     if (gone.has(h)) continue;
     const id = BELOW,
+      walls = kinds[(h * 7) % HOUSES.length],
+      roofs = tops[(h * 5) % ROOFS.length],
       [a0, b0, a1, b1, eave, e0, f0, e1, f1, low, , , , , top] = D.houses.slice(h * 15, h * 15 + 15).map((v) => v / 10);
     pushPrism(walls, inScene([[[a0, b0], [a1, b0], [a1, b1], [a0, b1]]]), 0, eave, { id });
     // the ridge runs from end to end at the height in the model, and the walls go up to it at both ends
@@ -123,7 +134,8 @@ function settle() {
     for (const f of along ? [[c[3], c[0], p], [c[1], c[2], q]] : [[c[0], c[1], p], [c[2], c[3], q]]) pushFace(walls, f, false, id);
   }
   const G = new THREE.Group();
-  G.add(mesh(walls, surface('house'), { cast: true }), mesh(roofs, surface('roof', { side: THREE.DoubleSide }), { cast: true }));
+  HOUSES.forEach((c, i) => G.add(mesh(kinds[i], surface(c), { cast: true })));
+  ROOFS.forEach((c, i) => G.add(mesh(tops[i], surface(c, { side: THREE.DoubleSide }), { cast: true })));
   app.designHouses = swap(app.designHouses, G);
   G.userData.key = key;
 }
@@ -212,6 +224,7 @@ function stripes(poly) {
   return striped.get(poly);
 }
 
+const wholeLines = (c) => c.foot.flatMap((p) => p.flatMap((r) => r.map((a, i) => [a, r[(i + 1) % r.length]])));
 const loops = (polys, y, E = []) => {
   for (const p of polys)
     for (const r of inScene(p)) r.forEach((a, i) => E.push(a[0], y, a[1], r[(i + 1) % r.length][0], y, r[(i + 1) % r.length][1]));
@@ -228,19 +241,21 @@ function lots(list) {
     far = [],
     T = placed(),
     to = (c) => (by[c] = by[c] || acc()),
-    colors = app.S.colors;
+    colors = app.S.colors,
+    // while the lots are worked on, each one shows whole, also under the block on it
+    bare = app.S.layer === 'lot' && !app.clean && !app.drawing;
   for (const c of list) {
     // the parks along Sunrise stay green until something is built there
     const color = colors ? (TWO[c.zone]?.[0] ?? `z${c.zone}`) : !c.build ? null : c.park ? 'grass' : 'open';
     // the main park's own drawing covers its whole lot, a little lower in places than a zone's color
     if (color && !(c.main && !app.parkGone))
-      for (const p of c.build ? c.free : c.foot) {
+      for (const p of c.build && !bare ? c.free : c.foot) {
         const y = colors && !c.build ? COVER_Y : TILE_Y;
         pushFlat(to(color), inScene(p), y, c.id);
         if (colors && TWO[c.zone]) for (const q of stripes(p)) pushFlat(to(TWO[c.zone][1]), inScene(q), y + 0.05, c.id);
       }
-    if (app.S.lots && !app.look && !app.drawing && !app.clean)
-      for (const [p, q] of c.lines) {
+    if ((app.S.lots || bare) && (!app.look || bare) && !app.drawing && !app.clean)
+      for (const [p, q] of bare ? wholeLines(c) : c.lines) {
         const [a, b] = [ground(p), ground(q)];
         (c.build ? near : far).push(a[0], TILE_Y + 0.1, a[1], b[0], TILE_Y + 0.1, b[1]);
       }
@@ -251,7 +266,10 @@ function lots(list) {
     T.add(m);
   }
   if (app.loaded) T.add(...drawnGround());
-  T.add(lines(far, C.lot, 0.22), lines(near, C.lot, 0.45));
+  const drawn = [lines(far, C.lot, bare ? 0.4 : 0.22), lines(near, C.lot, bare ? 0.75 : 0.45)];
+  // they show through the blocks that stepped back
+  if (bare) ((drawn[1].material.depthTest = false), (drawn[1].renderOrder = 4));
+  T.add(...drawn);
   if (colors) {
     const E = [];
     for (const p of app.design.edge) loops([p.map(pairs)], TILE_Y + 0.5, E);
@@ -303,6 +321,9 @@ function postsOf(poly) {
   return out;
 }
 
+/** Whether a floor hangs over the one under it, so its underside shows. */
+const overhangs = (b, l) => l.y0 > 0 && !b.layers.some((m) => m.polys === l.polys && Math.abs(m.y1 - l.y0) < 0.01);
+
 const opened = new WeakMap();
 /** The slab of one level, with the opening for the ramp. */
 function slab(b, p, top) {
@@ -317,8 +338,16 @@ function slab(b, p, top) {
   return opened.get(p).polys;
 }
 
-/** Some of the masses, floor by floor, as one group. ghost: see-through, and not there to be tapped. */
-function masses(list, ghost = false) {
+/** How much of a building shows while the lots are worked on, and of the others while one is shaped. */
+const FAINT = { lots: 0.34, others: 0.3 };
+/** Whether the blocks have fronts: real ones in the Render look, painted ones in the usual view. The white look, the zone colors and line drawings show plain massing. */
+export const fronted = () => !app.S.colors && !app.S.white && !app.drawing;
+
+/**
+ * Some of the masses, floor by floor, as one group. ghost: see-through, and not there to be tapped. faint: how much of them
+ * shows, when something else is worked on.
+ */
+function masses(list, ghost = false, faint = 1) {
   const by = {},
     solid = acc(),
     rims = acc(),
@@ -326,20 +355,22 @@ function masses(list, ghost = false) {
     to = (c) => (by[c] = by[c] || acc()),
     T = placed();
   // real materials, unless the colors are there to say something
-  const real = app.look && !app.S.colors && !app.S.white,
+  const real = app.look && fronted() && faint === 1,
+    painted = !app.look && fronted() && !ghost && faint === 1,
     // the line drawing of an exported view shows the same low walls as its render
-    walled = real || (app.drawing === 'slim' && !app.S.white);
+    walled = real || painted || (app.drawing === 'slim' && !app.S.white);
   for (const b of list) {
     const up = b.up || 0,
-      A = to(!real ? colorOf(b) : b.lot ? 'road' : b.deck ? 'concrete' : faceOf(b));
+      // what steps back is a plain white block
+      A = !real && painted && !b.deck && !b.lot ? null : to(faint < 1 && !app.S.colors ? 'white' : !real ? colorOf(b) : b.lot ? 'road' : b.deck ? 'concrete' : faceOf(b));
     if (b.lot) for (const p of b.foot) pushFlat(A, inScene(p), FLAT_Y, b.id);
     for (const l of b.layers)
       for (const p of l.polys) {
         if (!b.deck) {
-          const style = STYLES[styleOf(b)];
+          const style = STYLES[styleOf(b, l)];
           // a style without shops has windows on its ground floor, like on the floors above
-          if (real && l.y0 === 0 && !up && style.shop) pushShops(to, p, l.y0, l.y1, { id: b.id, style, wall: faceOf(b), glass: glassOf(b), walk: TILE_Y, roof: l.roof });
-          else pushPrism(A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real ? style : undefined });
+          if (real && l.y0 === 0 && !up && style.shop) pushShops(to, p, l.y0, l.y1, { id: b.id, style, wall: faceOf(b, l), glass: glassOf(b, l), walk: TILE_Y, roof: l.roof });
+          else pushPrism(real ? to(faceOf(b, l)) : painted ? to(frontOf(b, l)) : A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real || painted ? style : undefined, under: overhangs(b, l) });
           continue;
         }
         // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
@@ -360,13 +391,16 @@ function masses(list, ghost = false) {
   }
   for (const k in by) {
     if (!by[k].ix.length) continue;
-    const m = mesh(by[k], surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...(ghost && { transparent: true, opacity: 0.8 }) }), { cast: !ghost });
+    const thin = ghost ? 0.8 : faint,
+      clear = thin < 1 && { transparent: true, opacity: thin };
+    const m = mesh(by[k], painted && /^(front|shops) /.test(k) ? town(k) : surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...clear }), { cast: thin === 1 });
     m.name = k; // which surface it is
     if (!ghost) app.pick.push(m);
     T.add(m);
   }
   if (rims.ix.length) {
-    const m = mesh(rims, surface(real ? 'concrete' : 'deck', ghost && { transparent: true, opacity: 0.8 }), { cast: !ghost });
+    const thin = ghost ? 0.8 : faint;
+    const m = mesh(rims, surface(real ? 'concrete' : 'deck', thin < 1 && { transparent: true, opacity: thin }), { cast: thin === 1 });
     m.userData.rim = true;
     T.add(m);
   }
@@ -377,7 +411,8 @@ function masses(list, ghost = false) {
   }
   // a line drawing shows every floor
   if (app.drawing) for (const b of list) if (!b.deck) for (const l of b.layers) loops(l.polys, (b.up || 0) + l.y0 + (l.y0 ? 0 : TILE_Y), edges);
-  if (!app.look) T.add(lines(edges, C.edge, 0.45));
+  if (!app.look) T.add(lines(edges, C.edge, faint < 1 ? 0.16 : painted ? 0.2 : 0.45));
+  if ((real || painted) && !ghost && faint === 1) T.add(props(list, app.P.filter((b) => b.into === undefined && !b.cell)));
   // put them in place now, so a tap before the next frame finds them
   T.updateMatrixWorld(true);
   return T;
@@ -393,6 +428,16 @@ export function mark(name, g) {
   if (app.marks[name]) drop(app.marks[name]);
   app.marks[name] = g;
   if (g) scene.add(g);
+}
+/** Some ground filled with a color that lets it show through. */
+export function tint(polys, color, opacity = 0.28, y = TILE_Y + 0.55) {
+  const T = placed(),
+    A = acc();
+  for (const p of polys) pushFlat(A, inScene(p), y, -1);
+  const m = mesh(A, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false }));
+  m.renderOrder = 6;
+  T.add(m);
+  return T;
 }
 /** Lines on the ground around some polygons, seen through anything that stands there. */
 export function around(polys, color, { px = 3, y = TILE_Y + 0.6 } = {}) {
@@ -424,8 +469,42 @@ export function reshape(b, riders = []) {
   for (const g of [app.heldG, app.selG]) if (g) drop(g);
   app.heldG = masses([b, ...riders]);
   app.town.add(app.heldG);
-  app.selG = designOutline(b);
-  scene.add(app.selG);
+  app.selG = app.detail ? null : designOutline(b);
+  if (app.selG) scene.add(app.selG);
+}
+
+/** The floors that are picked, outlined, with their walls filled in a little. */
+export function floorsMark(floors, up = 0) {
+  const E = [],
+    A = acc(),
+    T = placed();
+  for (const l of floors) for (const p of l.polys) (pushPrism(acc(), inScene(p), up + l.y0, up + l.y1, { E, roof: true }), pushPrism(A, inScene(p), up + l.y0, up + l.y1));
+  const m = mesh(A, new THREE.MeshBasicMaterial({ color: C.meas, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  T.add(m, fatLines(E, C.meas, 2.5));
+  return T;
+}
+/** What a building can fill: its lots, up to the most floors of the zone, as a glass box. low: how high the least floors are. */
+export function envelopeMark({ foot, H, low }, up = 0) {
+  const T = placed(),
+    E = [],
+    A = acc();
+  for (const p of foot) {
+    if (H) pushPrism(A, inScene(p), up + TILE_Y, up + H, { E, under: false });
+    loops([p], up + TILE_Y + 0.3, E);
+  }
+  if (H) {
+    const m = mesh(A, new THREE.MeshBasicMaterial({ color: C.lots3d, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }));
+    m.renderOrder = 5;
+    T.add(m);
+  }
+  T.add(fatLines(E, C.lots3d, 1.6));
+  if (H && low && low < H - 1) {
+    const l = fatLines(foot.flatMap((p) => loops([p], up + low)), C.lots3d, 1);
+    l.material.transparent = true;
+    l.material.opacity = 0.55;
+    T.add(l);
+  }
+  return T;
 }
 
 /** Everything on the board. What is being dragged or stretched is a group of its own, so it can change alone. */
@@ -436,10 +515,34 @@ export function buildDesignScene(G) {
   app.pick.push(...app.designHouses.children, ...app.designStays.children);
   const here = app.P.filter((b) => b.into === undefined),
     all = here.filter((b) => !b.cell),
-    held = (b) => b.id === app.held || app.riders.includes(b.id) || (app.lifting && b.under === app.held);
-  G.add(masses(all.filter((b) => !held(b))), lots(here.filter((b) => b.cell)));
-  app.heldG = app.held == null ? null : masses(all.filter(held));
+    held = (b) => b.id === app.held || b.id === app.detail?.id || app.riders.includes(b.id) || (app.lifting && b.under === app.held);
+  // what is not worked on steps back: the blocks while the lots are, and the others while one building is shaped
+  const faint = app.clean ? 1 : app.detail ? FAINT.others : app.S.layer === 'lot' ? FAINT.lots : 1;
+  const pop = !app.detail && !app.exporting && !calm.matches && faint === 1 ? app.pop : null,
+    up = (b) => !!pop && pop.ids.includes(b.id) && !held(b) && !b.up;
+  app.pop = popping = null;
+  G.add(masses(all.filter((b) => !held(b) && !up(b)), false, faint), lots(here.filter((b) => b.cell)));
+  if (all.some(up)) {
+    popping = { g: masses(all.filter(up)), from: pop.from, t0: performance.now() };
+    popping.g.scale.y = pop.from;
+    popping.g.updateMatrixWorld(true);
+    G.add(popping.g);
+    knock();
+  }
+  app.heldG = app.held == null && !app.detail ? null : masses(all.filter(held));
   if (app.heldG) G.add(app.heldG);
+  if (!app.exporting) life.board();
+}
+
+/** Lets a new block come up from the ground, past its height a little and back. Called for each picture. */
+export function pops() {
+  if (!popping) return;
+  const { g, from, t0 } = popping,
+    k = Math.min(1, (performance.now() - t0) / POP),
+    e = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // out, with a small bounce
+  g.scale.y = from + (1 - from) * e;
+  app.shadows();
+  if (k === 1) popping = null;
 }
 
 /** Shows what is being dragged by ft away from where it was, standing up ft above the ground. The board itself changes when it is let go. */
@@ -449,8 +552,8 @@ export function carry(by, up) {
   for (const g of [app.heldG, app.selG]) g.position.set(X, up - (b.up || 0), Z);
 }
 
-/** The outline of a building, a parking lot or a lot, and of the original lots that a mass stands on. */
-export function designOutline(b, { color = C.meas, px = 2, under = false } = {}) {
+/** The outline of a building, a parking lot or a lot, and of the original lots that a mass stands on. A lot is orange, so it is never taken for a building. */
+export function designOutline(b, { color = b.cell ? C.lots3d : C.meas, px = 2, under = false } = {}) {
   if (b.cell) return around(b.foot, color, { px: px + 1 });
   const E = [],
     T = placed(),

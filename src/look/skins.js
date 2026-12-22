@@ -5,7 +5,7 @@ import { C } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', roof: 'shingle', rail3d: 'deck', stone: 'stone' };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
@@ -220,7 +220,7 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, seed = 
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
     ...(side && { side }),
-    ...(ghost && { transparent: true, opacity: 0.8 }),
+    ...(ghost && { transparent: true, opacity: ghost }),
   });
   const uJoint = { value: new THREE.Color(joint || color).convertSRGBToLinear() },
     w = windows,
@@ -305,35 +305,35 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, seed = 
 const made = new Map();
 let seen = null; // what glass mirrors
 /** The material of a surface by its name. Names without a color of their own here are plain, in the app's color for them. */
-export function skin(name, { side, transparent } = {}) {
-  const key = [name, side || 0, !!transparent].join();
+export function skin(name, { side, transparent, opacity = 0.8 } = {}) {
+  const key = [name, side || 0, transparent ? opacity : 0].join();
   if (!made.has(key)) {
     const f = /^face (\w+) (\d)$/.exec(name),
       style = f && STYLES[f[1]],
       walls = style && PALETTE[style.colors],
       shop = STYLES[/^glass (\w+)$/.exec(name)?.[1]]?.shop;
     let m;
-    if (style?.colors === 'fronts') m = build('fronts', '#ffffff', { side, ghost: transparent, windows: style.window, fronts: walls, seed: +f[2] });
-    else if (typeof walls === 'string') m = build('panel', walls, { side, ghost: transparent, windows: style.window });
-    else if (walls) m = build(walls[f[2]].kind, walls[f[2]].color, { joint: walls[f[2]].joint, side, ghost: transparent, windows: style.window });
-    else if (shop) m = build('glass', PALETTE.glass, { side, ghost: transparent, shop });
+    if (style?.colors === 'fronts') m = build('fronts', '#ffffff', { side, ghost: transparent && opacity, windows: style.window, fronts: walls, seed: +f[2] });
+    else if (typeof walls === 'string') m = build('panel', walls, { side, ghost: transparent && opacity, windows: style.window });
+    else if (walls) m = build(walls[f[2]].kind, walls[f[2]].color, { joint: walls[f[2]].joint, side, ghost: transparent && opacity, windows: style.window });
+    else if (shop) m = build('glass', PALETTE.glass, { side, ghost: transparent && opacity, shop });
     else if (name.startsWith('leaf')) m = build('leaf', PALETTE.leaf[name[4] || 0], { side });
     else if (name === 'trunk') m = build('bark', PALETTE.trunk);
-    else if (PALETTE[name]) m = build(KIND[name] || 'plain', PALETTE[name], { side, ghost: transparent });
-    else m = build('plain', `#${C[name].getHexString()}`, { side, ghost: transparent });
+    else if (PALETTE[name]) m = build(KIND[name] || 'plain', PALETTE[name], { side, ghost: transparent && opacity });
+    else m = build('plain', `#${C[name].getHexString()}`, { side, ghost: transparent && opacity });
     if (GLASS.test(key)) m.envMap = seen;
     made.set(key, m);
   }
   return made.get(key);
 }
 /** The face of a building: the windows and the colors of its style, taking turns so it is not the same as its neighbors. */
-export const faceOf = (b) => {
-  const s = styleOf(b),
+export const faceOf = (b, l) => {
+  const s = styleOf(b, l),
     walls = PALETTE[STYLES[s].colors];
   return `face ${s} ${Array.isArray(walls) ? b.id % walls.length : 0}`;
 };
 /** The glass of its shops, with their doors. */
-export const glassOf = (b) => `glass ${styleOf(b)}`;
+export const glassOf = (b, l) => `glass ${styleOf(b, l)}`;
 
 const GLASS = /^(glass|face)/;
 /** Every glass surface mirrors this. */

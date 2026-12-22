@@ -1,7 +1,8 @@
 // The Render look: daylight on real materials. While the view moves it is drawn once for each picture, with the sun's
 // shadows. When the view holds still, many pictures are laid over each other. Each has the sun from a slightly other point
 // and one more part of the sky, with its own shadows. Together they make soft shadows, corners that darken because less of
-// the sky reaches them, and smooth edges. Then it stops, so a view that holds still costs nothing.
+// the sky reaches them, and smooth edges. Then it stops. Cars and people are drawn over that picture, hidden where something in
+// it stands in front of them, so the town moves and the picture stays sharp.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
@@ -9,6 +10,8 @@ import { PALETTE } from './palette.js';
 import { mirror, restyle, shared, skin } from './skins.js';
 import { bright, H, light, read, spread, W } from './sky.js';
 import { DAYS, sunAt, towardSun } from './sun.js';
+import { alive, LAYER } from '../life/life.js';
+import { over } from '../life/models.js';
 
 // How it looks. None of these is a measurement.
 const STILL = 144, // pictures laid over each other
@@ -87,10 +90,10 @@ const add = pass(
 
 /** From light to the colors of a screen: the ACES film curve, then sRGB. */
 const show = pass(
-  { tView: { value: null }, tSum: { value: null }, part: { value: 0 }, exposure: { value: 1 } },
+  { tView: { value: null }, tSum: { value: null }, tLife: { value: null }, part: { value: 0 }, lively: { value: 0 }, exposure: { value: 1 } },
   `
-  uniform sampler2D tView, tSum;
-  uniform float part, exposure;
+  uniform sampler2D tView, tSum, tLife;
+  uniform float part, lively, exposure;
   varying vec2 vUv;
   vec3 film(vec3 c) {
     const mat3 A = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -100,7 +103,10 @@ const show = pass(
     return clamp(B * c, 0.0, 1.0);
   }
   void main() {
-    vec3 c = film(mix(texture2D(tView, vUv).rgb, texture2D(tSum, vUv).rgb, part));
+    vec3 seen = mix(texture2D(tView, vUv).rgb, texture2D(tSum, vUv).rgb, part);
+    // what moves lies over it
+    vec4 l = lively > 0.5 ? texture2D(tLife, vUv) : vec4(0.0);
+    vec3 c = film(seen * (1.0 - l.a) + l.rgb);
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
     c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);
@@ -175,6 +181,7 @@ function build() {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   g.setIndex(I);
   beyond.add(land, new THREE.Mesh(g, skin('far', { side: THREE.DoubleSide })));
+  for (const l of [sun, dome, fill]) l.layers.enable(LAYER);
   for (const [l, size] of [[sun, 4096], [dome, 2048]]) {
     l.castShadow = true;
     l.shadow.mapSize.set(size, size);
@@ -249,13 +256,13 @@ function targets() {
   const k = Math.min(1, Math.sqrt(MOST / (size.x * size.y))),
     [w, h] = [Math.round(size.x * k), Math.round(size.y * k)];
   if (bits && bits.w === w && bits.h === h) return;
-  if (bits) for (const t of [bits.view, bits.now, ...bits.sum]) t.dispose();
+  if (bits) for (const t of [bits.view, bits.now, bits.life, ...bits.sum]) t.dispose();
   const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType, format: THREE.RGBAFormat },
     fine = renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('OES_texture_float_linear') ? THREE.FloatType : THREE.HalfFloatType,
     view = new THREE.WebGLMultisampleRenderTarget(w, h, o),
     now = new THREE.WebGLRenderTarget(w, h, o);
   now.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-  bits = { w, h, view, now, sum: [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, { ...o, type: fine, depthBuffer: false })) };
+  bits = { w, h, view, now, life: new THREE.WebGLMultisampleRenderTarget(w, h, o), sum: [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, { ...o, type: fine, depthBuffer: false })) };
 }
 
 /** Points a lamp at a place from a direction, with its shadows worked out for so many ft around there. */
@@ -313,11 +320,14 @@ function moving() {
     whole = `${version} false`;
   }
   prepare();
+  app.cam.layers.enable(LAYER);
+  over.uMask.value = 0;
   renderer.setRenderTarget(bits.view);
   renderer.render(scene, app.cam);
   show.u.tView.value = bits.view.texture;
   show.u.tSum.value = bits.sum[0].texture;
   show.u.part.value = 0;
+  show.u.lively.value = 0;
   show.u.exposure.value = exposure;
   show.draw(null);
   count = 0;
@@ -349,6 +359,10 @@ function still(n) {
   v.offsetY = oy + (((n * 0.5698402909) % 1) - 0.5) * k;
   cam.updateProjectionMatrix();
   prepare();
+  // what moves is laid over the picture later. What holds still belongs in it
+  if (alive()) cam.layers.disable(LAYER);
+  else cam.layers.enable(LAYER);
+  over.uMask.value = 0;
   renderer.setRenderTarget(bits.now);
   renderer.render(scene, cam);
   const u = add.u;
@@ -368,8 +382,30 @@ function still(n) {
   cam.updateProjectionMatrix();
   count = n + 1;
 }
+/** Draws what moves on its own, where nothing in the still picture stands in front of it. */
+function lively() {
+  const cam = app.cam;
+  dome.color.setRGB(0, 0, 0);
+  fill.color.setRGB(...calm(sky.up));
+  fill.groundColor.setRGB(...sky.ground.map((v) => v * 0.9));
+  over.uMask.value = 1;
+  over.tStill.value = bits.now.depthTexture;
+  over.uOne.value.set(1 / bits.w, 1 / bits.h);
+  cam.layers.set(LAYER);
+  renderer.shadowMap.needsUpdate = false;
+  renderer.setRenderTarget(bits.life);
+  renderer.render(scene, cam);
+  cam.layers.set(0);
+  over.uMask.value = 0;
+}
 /** Puts the pictures laid over each other on the screen. part: how much of them, against the one from when it moved. */
 function result(part = 1) {
+  show.u.lively.value = 0;
+  if (alive()) {
+    lively();
+    show.u.tLife.value = bits.life.texture;
+    show.u.lively.value = 1;
+  }
   show.u.tView.value = bits.view.texture;
   show.u.tSum.value = bits.sum[1].texture;
   show.u.part.value = part;
@@ -377,11 +413,19 @@ function result(part = 1) {
   show.draw(null);
 }
 
+/** The picture of a moving view again, without starting over. */
+function ahead() {
+  const n = count,
+    was = renderer.shadowMap.needsUpdate;
+  moving();
+  count = n;
+  renderer.shadowMap.needsUpdate = was;
+}
 /** What the picture depends on. While this is the same, nothing moved. */
 function sign() {
   const c = app.cam;
   let s = `${version} ${app.VW} ${app.VH} ${c.matrixWorld.elements.map((v) => v.toFixed(4)).join()} ${c.zoom} ${c.view?.offsetX}`;
-  for (const o of scene.children) if (o !== group) s += ` ${o.id}${o.visible ? '' : 'h'}${o.position.x},${o.position.y},${o.position.z}`;
+  for (const o of scene.children) if (o !== group && o.name !== 'life') s += ` ${o.id}${o.visible ? '' : 'h'}${o.position.x},${o.position.y},${o.position.z}`;
   return s;
 }
 
@@ -397,9 +441,12 @@ export function draw() {
     moving();
     return;
   }
-  if (count >= STILL) return;
+  const full = () => Math.min(1, (count - SHOWN[0]) / (SHOWN[1] - SHOWN[0]));
+  if (count >= STILL) return alive() ? result() : undefined;
   still(count);
-  if (count >= SHOWN[0]) result(Math.min(1, (count - SHOWN[0]) / (SHOWN[1] - SHOWN[0])));
+  if (count >= SHOWN[0]) result(full());
+  // the first few pictures are not shown yet, so the town goes on in the one from when the view moved
+  else if (alive()) ahead();
 }
 
 /** The finished picture, for an export. It is on the screen's canvas when this is done. */

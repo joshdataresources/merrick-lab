@@ -13,6 +13,8 @@ const hash = (list) => {
   for (const c of JSON.stringify(list)) h = (h * 31 + c.charCodeAt(0)) | 0;
   return h;
 };
+/** Designs from before this one whose lots have the same numbers, so boards made on them still fit. Until 2026-12-22 the School lot ended under the school. */
+const FITS = [1867040183];
 /** Changes point at buildings and lots by their place in the list, so they only fit the design they were made on. */
 const mark = (data) => hash([data.buildings.map((b) => [b.n, b.h]), data.lots.map((l) => [l.z, l.p])]);
 
@@ -26,7 +28,7 @@ const read = (key) => {
 
 export function load(data) {
   const s = read(KEY);
-  return s && s.mark === mark(data) && Array.isArray(s.changes) ? s.changes.filter((c) => c && typeof c.do === 'string') : [];
+  return s && (s.mark === mark(data) || FITS.includes(s.mark)) && Array.isArray(s.changes) ? s.changes.filter((c) => c && typeof c.do === 'string') : [];
 }
 
 /** The address of the version that holds the latest layout from before this one, or nothing. */

@@ -20,6 +20,12 @@ import * as pointer from './ui/pointer.js';
 import * as blocks from './ui/blocks.js';
 import * as handles from './ui/handles.js';
 import * as tag from './ui/tag.js';
+import * as tip from './ui/tip.js';
+import * as walls from './ui/walls.js';
+import * as detail from './ui/detail.js';
+import * as life from './life/life.js';
+import { setNight } from './look/town.js';
+import { forget as freshProps } from './scene/props.js';
 import * as rail from './ui/rail.js';
 import * as changes from './changes.js';
 import * as debug from './debug.js';
@@ -31,6 +37,8 @@ app.sel = null; // the mass that is picked
 app.lot = null; // the lot that was tapped to pick it
 app.held = null; // the one being dragged or stretched
 app.riders = []; // what is dragged along with it
+app.detail = null; // the building that is shaped floor by floor: { id, floor, scope, part, view }
+app.turned = false; // cuts go square to the way they would go by themselves
 app.asking = null; // the question on the card: 'park', whether to clear the main park
 app.tool = 'select'; // what a tap or a drag on the model does: 'select', 'building', 'deck', 'cut', 'merge', 'erase' or 'paint'
 app.paint = 'T5'; // the zone to paint with
@@ -48,6 +56,9 @@ app.onMerrick = at(data.names.merrick);
 app.designNames = { sunrise: onMap([-450, -490]), merrick: onMap([-23, 560]) };
 app.shadows = () => (renderer.renderer.shadowMap.needsUpdate = true);
 
+const dark = matchMedia('(prefers-color-scheme: dark)');
+setNight(dark.matches);
+
 changes.init();
 renderer.init();
 materials.init();
@@ -62,13 +73,19 @@ rail.init();
 cameras.fit('downtown'); // again, now that the bar with the tools is there
 pointer.init();
 handles.init();
+walls.init();
+detail.init();
 tag.init();
+tip.init();
+life.init();
 document.getElementById('load').hidden = true;
 loop.init();
 debug.init();
 
 // light and dark follow the device
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+dark.addEventListener('change', () => {
+  setNight(dark.matches);
+  freshProps();
   materials.readColors();
   look.recolor();
   redraw();

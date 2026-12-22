@@ -5,6 +5,7 @@ import { baysOf } from '../look/facade.js';
 import { leafyTrees } from '../look/trees.js';
 import { facing } from './facing.js';
 import { C } from './materials.js';
+import { mapTrees } from './trees.js';
 
 /** Triangles being collected for one mesh. own: which lot each triangle belongs to, for tapping. */
 export const acc = () => ({ p: [], n: [], uv: [], bay: [], ix: [], own: [] });
@@ -137,6 +138,8 @@ export function fatLines(arr, color, px) {
 /** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
 export function treeGroup(list) {
   if (app.look) return leafyTrees(list);
+  // a line drawing has the plain ones: one shape each, so only their outline shows
+  if (!app.drawing) return mapTrees(list);
   const n = list.length,
     lambert = (color) => new THREE.MeshLambertMaterial({ color }),
     crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), lambert(C.crown), n),

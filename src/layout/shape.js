@@ -160,11 +160,11 @@ export const isBox = (polys) => {
   return polys.length === 1 && polys[0].length === 1 && Math.abs(polyArea(polys[0]) - (x1 - x0) * (y1 - y0)) < 0.01 * polyArea(polys[0]) + 1;
 };
 
-export const GAP = 15; // ft. An alley. Two neighbors this close can become one, and the gap between them is filled
+const ALLEY = 15; // ft. Two neighbors this close can become one, and the gap between them is filled
 const FACE = 10; // ft. They have to face each other for at least this long
 
-/** The ground between two neighbors, running a little into both, or null when they are not side by side. */
-export function between(A, B) {
+/** The ground between two neighbors, running a little into both, or null when they are not side by side. gap: how far apart they can be. */
+export function between(A, B, GAP = ALLEY) {
   const [a, b] = [bounds(A), bounds(B)],
     out = [];
   if (a[0] - b[2] > GAP || b[0] - a[2] > GAP || a[1] - b[3] > GAP || b[1] - a[3] > GAP) return null;
@@ -211,9 +211,9 @@ const CLOSE = 8; // ft. A cut or a move this close to a corner or an edge goes t
 const ODD = 0.4; // how much longer a cut along a way with little wall counts
 /**
  * The line that cuts straight across a shape at a point, the shortest way that its walls run, going a little past both. Close to a
- * corner, such as the notch of an L, it goes through the corner.
+ * corner, such as the notch of an L, it goes through the corner. turned: square to that way.
  */
-export function crossLine(polys, p) {
+export function crossLine(polys, p, turned = false) {
   if (!within(polys, p)) return null;
   // the ways its walls run, each with the walls square to it, and how much wall there is of each
   const ways = [];
@@ -238,9 +238,11 @@ export function crossLine(polys, p) {
     }
   if (!best) return null;
   // the closest corner beside the line, if the line can go through it
-  const { u } = best,
+  const u = turned ? [-best.u[1], best.u[0]] : best.u,
     n = [-u[1], u[0]],
-    [a, b] = chord(p, u);
+    c0 = chord(p, u);
+  if (!c0) return null;
+  const [a, b] = c0;
   const off = polys
     .flatMap((x) => x.flat())
     .map(([x, y]) => [(x - p[0]) * n[0] + (y - p[1]) * n[1], (x - p[0]) * u[0] + (y - p[1]) * u[1]])

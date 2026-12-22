@@ -1,5 +1,5 @@
 /* Pure: design.json in, building and lot records out. */
-import { pairs } from './clip.js';
+import { noSpikes, pairs } from './clip.js';
 import { usualFloors } from './edits.js';
 
 const shapes = (list) => list.map((p) => p.map(pairs));
@@ -47,7 +47,8 @@ export const readGrid = (data) =>
     houses: l.h || [],
     stays: l.s || [],
     on: [k],
-    foot: [[pairs(l.p)]],
+    // a few outlines in the plan run out along a line and back, which would stand there as a thin wall
+    foot: [[noSpikes(pairs(l.p))]],
     zone: l.z,
     layers: [],
   }));

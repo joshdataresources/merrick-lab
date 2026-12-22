@@ -1,11 +1,14 @@
-// The bar over the model with the tools, the same ones in every tab. Select is the one to come back to: it picks, moves and
-// stretches. A block can be dragged onto a lot, or picked with a tap and then put on one.
+// The bar over the model with the tools, the same ones in every tab. Its switch says what they work on: the buildings, or the
+// lots under them. Select is the one to come back to: it picks, moves and stretches. A block can be dragged onto a lot, or
+// picked with a tap and then put on one. What a tool does shows when one hovers over it.
 import { app, onBoard } from '../app.js';
-import { drawSelection } from '../scene/downtown.js';
+import { standing } from '../layout/board.js';
+import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
 import { renderer } from '../scene/renderer.js';
 import { info } from './info.js';
 import { set } from './panel.js';
-import { clear, drop, preview, target } from './pointer.js';
+import { clear, drop, preview, target, turnCut } from './pointer.js';
+import { help } from './tip.js';
 
 const SLOP = 6; // px. Same as on the model
 const SAID = 6000; // ms that a message stays
@@ -20,33 +23,46 @@ const ICON = {
 const svg = (k) => `<svg viewBox="0 0 34 36" aria-hidden="true">${ICON[k]}</svg>`;
 const NAME = { select: 'Select', building: 'Building', deck: 'Parking', cut: 'Cut', merge: 'Merge', erase: 'Erase' };
 const BAR = ['select', 'building', 'deck', null, 'cut', 'merge', 'erase'];
-const HINT = {
-  building: 'Tap a lot to put a building on it. Press and drag over lots to cover more than one.',
-  deck: 'Tap a lot to put parking on it. Press and drag over lots to cover more than one.',
-  cut: 'Tap a building or a lot to cut it straight across there, or draw a line through it.',
-  merge: 'Press on a block and drag over the ones beside it. The first one sets the floors.',
-  erase: 'Tap a building or parking to erase it.',
-  paint: 'Tap lots to give them this zone, or press and drag over them.',
-  stand: 'Tap a sidewalk or a street to stand there.',
+/** What each tool does, for the bubble over it: for buildings, and for lots where that is something else. */
+const TIP = {
+  select: ['Tap a building to pick it. Drag it to move it, and pull its handles to stretch it or add floors.', 'Tap a lot to pick it. Pull its orange handles to move its lot lines.'],
+  building: ['Tap a lot to put a building on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
+  deck: ['Tap a lot to put parking on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
+  cut: ['Tap a building to cut it straight across there, or draw a line through it. Press R to turn the cut.', 'Tap a lot to cut it straight across there, or draw a line through it. Press R to turn the cut. Its plain block is cut with it.'],
+  merge: ['Tap two buildings side by side, or press on one and drag over the others. The first one sets the floors. The lots under them stay as they are.', 'Tap two lots side by side, or press on one and drag over the others. The first one sets the zone. Their plain blocks become one too.'],
+  erase: ['Tap a building or parking to take it off the board. Its lot stays.', 'Lots can not be erased. Merge one with a lot beside it.'],
 };
-/** On the Zones tab these two are for the lots, and the blocks on them go along. */
-const ON_LOTS = { cut: 'Tap a lot to cut it straight across there, or draw a line through it.', merge: 'Press on a lot and drag over the ones beside it. The first one sets the zone.' };
+/** One line for what to do now, with the tool that is picked. */
+const HINT = {
+  building: ['Tap a lot for the building'],
+  deck: ['Tap a lot for the parking'],
+  cut: ['Tap a building to cut it', 'Tap a lot to cut it'],
+  merge: ['Tap the first building', 'Tap the first lot'],
+  erase: ['Tap a building to erase it'],
+  paint: ['Tap or drag over lots to paint them'],
+  stand: ['Tap a sidewalk or a street to stand there'],
+};
+const LAYERS = [['mass', 'Buildings', 'Select, cut and merge work on the buildings and parking. The lots under them stay as they are.'], ['lot', 'Lots', 'Select, cut and merge work on the lots. The buildings fade, and lots are orange.']];
+/** The text for what the tools work on now. */
+const say_ = (t) => t && (t[app.S.layer === 'lot' ? 1 : 0] || t[0]);
 
 const el = () => document.getElementById('blocks');
 const dropping = () => app.tool === 'building' || app.tool === 'deck';
 let quiet; // the timer of a message
 
-/** What the tool does, and what a block fills. */
+/** What to do now, with what belongs to the tool: what a block fills, or which way a cut goes. */
 export function hint() {
   const box = document.getElementById('hint'),
-    text = (app.S.tab === 'zones' && ON_LOTS[app.tool]) || HINT[app.tool];
+    text = app.tool === 'merge' && app.joining ? `Tap a ${app.S.layer === 'lot' ? 'lot' : 'neighbor'} outlined in violet to add it` : say_(HINT[app.tool]);
   clearTimeout(quiet);
   box.hidden = !text;
   box.innerHTML = text
-    ? `<span>${text}</span>${
+    ? `<span>${text}</span>${TIP[app.tool] ? help(say_(TIP[app.tool]), NAME[app.tool]) : ''}${
         dropping()
           ? `<span class="seg" role="group" aria-label="What a block fills">${[['lot', 'Whole lot'], ['box', 'Straight box']].map(([k, l]) => `<button data-fit="${k}" aria-pressed="${app.S.fit === k}">${l}</button>`).join('')}</span>`
-          : ''
+          : app.tool === 'cut'
+            ? `<button class="btn" id="turn" aria-pressed="${!!app.turned}" data-tip="Cuts go the shorter way by themselves. This turns them 90 degrees. The R key does the same."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.600-5.400M19 4v4h-4"/></svg>Turn 90°</button>`
+            : ''
       }`
     : '';
 }
@@ -65,7 +81,30 @@ export function say(text) {
 export const press = () => {
   for (const b of el().querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === app.tool);
   for (const b of document.querySelectorAll('#panel [data-zone]')) b.setAttribute('aria-pressed', app.tool === 'paint' && b.dataset.zone === app.paint);
+  for (const b of el().querySelectorAll('[data-layer]')) b.setAttribute('aria-pressed', b.dataset.layer === app.S.layer);
+  for (const k in TIP) el().querySelector(`[data-tool="${k}"]`)?.setAttribute('data-tip', say_(TIP[k]));
+  const x = el().querySelector('[data-tool="erase"]');
+  if (x) x.disabled = app.S.layer === 'lot';
 };
+
+/** What the tools work on: the buildings ('mass') or the lots ('lot'). The same place stays picked. */
+export function setLayer(layer) {
+  if (app.S.layer === layer) return;
+  app.S.layer = layer;
+  app.joining = false;
+  if (layer === 'lot' && app.tool === 'erase') app.tool = 'select';
+  clear();
+  const b = app.sel == null ? null : app.P[app.sel];
+  if (b) {
+    if (layer === 'lot') app.sel = b.cell ? b.id : (b.cells.includes(app.lot) ? app.lot : b.cells[0]) ?? null;
+    else if (b.cell) ((app.lot = b.id), (app.sel = standing(app.P, b.id)));
+  }
+  buildDowntownScene();
+  press();
+  hint();
+  info();
+  app.frames.forEach((f) => f());
+}
 
 /** Picks a tool. 'select' is the one that is there when no other is. */
 export function setTool(tool) {
@@ -92,16 +131,16 @@ export function paintWith(zone) {
   setTool(same ? 'select' : 'paint');
 }
 
-const tool = (k) => `<button data-tool="${k}" aria-pressed="false">${svg(k)}<span>${NAME[k]}</span></button>`;
+const tool = (k) => `<button data-tool="${k}" data-tip="" aria-pressed="false">${svg(k)}<span>${NAME[k]}</span></button>`;
 /** Today and the view from the street are for looking, so they have no tools. */
 export function show() {
-  const on = onBoard() && !app.street;
+  const on = onBoard() && !app.street && !app.detail;
   if (!on && app.tool !== 'select') setTool('select');
   el().hidden = !on;
 }
 
 export function init() {
-  el().innerHTML = BAR.map((k) => (k ? tool(k) : '<span class="bdiv"></span>')).join('');
+  el().innerHTML = `<div class="seg layer" role="group" aria-label="What the tools work on">${LAYERS.map(([k, l, t]) => `<button data-layer="${k}" data-tip="${t}" aria-pressed="false">${l}</button>`).join('')}</div><span class="bdiv"></span>${BAR.map((k) => (k ? tool(k) : '<span class="bdiv"></span>')).join('')}`;
   press();
   const chip = document.getElementById('chip');
   let held = null, // the block being dragged off the bar
@@ -109,6 +148,10 @@ export function init() {
 
   document.getElementById('hint').addEventListener('click', (e) => {
     const { fit } = e.target.dataset;
+    if (e.target.closest('#turn')) {
+      turnCut();
+      return document.getElementById('turn').focus();
+    }
     if (!fit) return;
     app.S.fit = fit;
     hint();
@@ -155,7 +198,8 @@ export function init() {
     const b = e.target.closest('button');
     // the click that ends a drag is not a tap
     if (!b || dragged) return (dragged = false);
-    const { tool: t } = b.dataset;
+    const { tool: t, layer } = b.dataset;
+    if (layer) return setLayer(layer);
     setTool(app.tool === t ? 'select' : t);
   });
 }

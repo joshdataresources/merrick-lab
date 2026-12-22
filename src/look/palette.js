@@ -1,5 +1,20 @@
 // Every color of the Render look, in one place. Change one here and it changes everywhere in that look.
 // The white look and the zone colors keep their own colors, which are in src/styles/merrick.css.
+
+/** The usual view: a model town. Brighter than the Render look, which stays muted. */
+export const TOWN = {
+  // buildings take turns with these
+  facades: ['#f0dcbc', '#d98a66', '#b9c6a4', '#efe7da', '#c66d52', '#a9c2cf', '#e7bd6a', '#dcb6a0'],
+  // every house front of a row has the next one
+  fronts: ['#c9705a', '#f0e4cc', '#8fb0bd', '#e2b464', '#a8b991'],
+  curtain: ['#d7e3e6', '#cfd9d2', '#e6ded0'],
+  roofs: ['#cfc8bd', '#c2c3c0', '#d8cfc2'],
+  trim: '#fbf8f2',
+  pane: '#5f8596',
+  awnings: ['#c8452f', '#2f7a5c', '#e0a12c', '#2f5f9a', '#7d3f6d', '#d9733a'],
+  signs: ['#22384f', '#7a2e26', '#2c5a45', '#b7791f', '#4b3a63', '#1f5f6b', '#8a4a1f', '#3b3b3b'],
+};
+
 export const PALETTE = {
   // the ground
   road: '#77777a', // asphalt
@@ -48,6 +63,13 @@ export const PALETTE = {
   land: '#7d8a62',
   lots: '#7b7b7e',
   water: '#4f6f7d',
+  'house-b': '#cdb9a2',
+  'house-c': '#b9c2c4',
+  'house-d': '#c9c7b0',
+  'roof-b': '#7c6b60',
+  awning: '#8f3c30',
+  rail: '#3a3c3e', // the railing of a balcony
+  unit: '#a5a6a4', // machines on the roofs
   leaf: ['#5f7a35', '#6e8a3c', '#55702f'],
   trunk: '#5b4a3c',
 };

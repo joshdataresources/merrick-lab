@@ -4,6 +4,7 @@ import { opening, show, standing, step } from './layout/board.js';
 import { forget, load, save } from './saved.js';
 import START from './data/start.json';
 
+const POPS = ['drop', 'put', 'merge', 'cut', 'split', 'shape', 'floors', 'more', 'less', 'match'];
 let after = () => {},
   states = []; // the board as it opens, and after each change
 export const onChange = (fn) => (after = fn);
@@ -57,8 +58,8 @@ function update() {
   const b = app.P[app.sel];
   if (!b) app.sel = null;
   else if (b.into !== undefined) app.sel = b.into ?? (app.lot != null && app.P[app.lot]?.into === undefined ? app.lot : null);
-  // a lot and the block on it are one thing, so a lot that just got a block shows that
-  if (app.sel != null && app.P[app.sel].cell) app.sel = standing(app.P, app.sel);
+  // a lot that just got a block shows the block, unless the lots are what is worked on
+  if (app.sel != null && app.P[app.sel].cell && app.S.layer !== 'lot') app.sel = standing(app.P, app.sel);
   if (app.changes.length) save(app.design, app.changes);
   else forget();
   after();
@@ -71,6 +72,8 @@ export function change(c, { pick = false } = {}) {
   states.push(S);
   app.changes.push(c);
   if (pick) app.sel = S.made.length ? S.made[0] : null;
+  // what was made pops up, and what was changed gives a little
+  app.pop = POPS.includes(c.do) && S.made.length ? { ids: S.made, from: c.do === 'drop' || c.do === 'put' ? 0.02 : 0.9 } : null;
   update();
   return true;
 }

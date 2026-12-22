@@ -1,19 +1,25 @@
 /* Merrick Lab on top of the Hub Massing Lab tokens: quiet context colors, the panel, legend and names. */
 :root {
-  --land: light-dark(#e9ede6, #1d201d);
+  --land: light-dark(#dfead0, #1d201d);
   --side: light-dark(#8b95a3, #232323);
-  --road: light-dark(#99a2af, #3d4146);
-  --paving: light-dark(#d3d8de, #2a2c2e);
+  --road: light-dark(#7f8894, #3d4146);
+  --paving: light-dark(#e2ddd3, #2a2c2e);
   --lots: light-dark(#c6ccd4, #2d3033);
-  --grass: light-dark(#cfe3c6, #22351f);
-  --house: light-dark(#f3f0ea, #3b3936);
-  --roof: light-dark(#cdb7a8, #54473f);
-  --crown: light-dark(#a9c5a2, #2c4a31);
-  --trunk: light-dark(#b09c8a, #3d332b);
+  --grass: light-dark(#bcdca4, #22351f);
+  --house: light-dark(#f6efe3, #3b3936);
+  --house-b: light-dark(#ecd9bd, #3d362d);
+  --house-c: light-dark(#cfdde2, #2f373b);
+  --house-d: light-dark(#dfe3cb, #353a2e);
+  --roof: light-dark(#b98d75, #54473f);
+  --roof-b: light-dark(#8f8f98, #44464c);
+  --crown: light-dark(#6faa5c, #2c4a31);
+  --crown-b: light-dark(#8bbd62, #35552f);
+  --crown-c: light-dark(#569a63, #25452f);
+  --trunk: light-dark(#8f7259, #3d332b);
   --now: light-dark(#7c8798, #5a6270);
   --rail3d: light-dark(#9aa3af, #62676e);
   --deck: light-dark(#e3c48b, #8a7347);
-  --open: light-dark(#f2efe8, #34332f);
+  --open: light-dark(#e8dfcb, #34332f);
   --white: #fff;
   /* zones, in the regulating plan's own colors */
   --zT5: light-dark(#a87847, #7d5934);
@@ -34,6 +40,9 @@
   --paint-white: light-dark(#ffffff, #a8adb3);
   --paint-yellow: light-dark(#f5c542, #a8842a);
   --lot: light-dark(#1e293b, #e2e8f0);
+  /* what is worked on: a building is outlined in blue, a lot in orange, and what can be merged with it in violet */
+  --lots3d: #ea580c;
+  --join: #8b5cf6;
 }
 .glass {
   background: var(--surface);
@@ -814,5 +823,285 @@ input[aria-invalid='true'] {
   }
   #info {
     order: -1;
+  }
+}
+
+/* ---- What the tools work on, in the bar */
+.blocks .layer {
+  align-self: center;
+  margin: 0 2px;
+  grid-auto-flow: row;
+}
+.blocks .layer button {
+  display: block;
+  min-width: 78px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 6px;
+}
+.blocks .layer [data-layer='lot'][aria-pressed='true'] {
+  background: var(--lots3d);
+}
+.blocks button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.hint .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin: 0;
+  padding: 0 10px;
+  pointer-events: auto;
+}
+.hint .btn[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.hint .btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hint .help {
+  pointer-events: auto;
+}
+
+/* ---- Explanations on hover */
+.help {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 0 0 6px;
+  padding: 0;
+  border: 1px solid var(--hair2);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--mute);
+  font:
+    600 10px/1 Inter,
+    sans-serif;
+  vertical-align: 1px;
+  cursor: help;
+  position: relative;
+}
+/* a bigger target than it looks */
+.help::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.help:hover {
+  color: var(--ink);
+  border-color: var(--mute);
+}
+#tip {
+  position: fixed;
+  z-index: 20;
+  max-width: 260px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: light-dark(#0f172a, #f5f5f5);
+  color: light-dark(#f8fafc, #141414);
+  font-size: 12px;
+  line-height: 17px;
+  pointer-events: none;
+}
+.step svg {
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+/* ---- Handles on lot lines and on the walls of floors */
+#walls button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 7px;
+  background: var(--lots3d);
+  color: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+#walls button.floor {
+  border-radius: 50%;
+  background: var(--brand);
+}
+#walls button::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+/* ---- Shaping one building */
+.shaping #info {
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#info {
+  max-height: 62%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.shaping #names {
+  display: none;
+}
+.btn.main {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.ihead .btn.main {
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 14px;
+  color: #fff;
+  background: var(--brand);
+  font:
+    600 13px Inter,
+    sans-serif;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+}
+.stack button,
+.stack .ghost {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  font:
+    500 12px Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+.stack .ghost {
+  border: 1px dashed var(--lots3d);
+  color: var(--tert);
+  opacity: 0.7;
+  height: 18px;
+  cursor: default;
+}
+.stack b {
+  font-weight: 600;
+  text-align: right;
+}
+.stack i {
+  height: 14px;
+  border-radius: 3px;
+  background: light-dark(#cbd5e1, #4b5563);
+  justify-self: center;
+}
+.stack span {
+  color: var(--mute);
+}
+.stack button:hover {
+  background: var(--soft);
+}
+.stack button[aria-selected='true'] {
+  border-color: var(--brand);
+  background: var(--brand-m);
+}
+.stack button[aria-selected='true'] i {
+  background: var(--brand);
+}
+.stack button[aria-selected='true'] span {
+  color: var(--ink);
+}
+.btns.tight {
+  margin-top: 6px;
+}
+.pick {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.pick .seg {
+  margin-top: 4px;
+}
+.pick .seg button {
+  min-height: 30px;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.meter {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: var(--hair2);
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--lots3d);
+}
+#dims {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.dim {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--meas);
+  color: #fff;
+  font:
+    600 11px/17px Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dim.env {
+  background: var(--lots3d);
+}
+.dim.high {
+  transform: translate(8px, -50%);
+}
+@media (max-width: 760px) {
+  .blocks .layer {
+    flex-basis: 100%;
+    grid-auto-flow: column;
+    margin: 0 0 3px;
+  }
+  .blocks .layer + .bdiv {
+    display: none;
+  }
+  #info,
+  .shaping #info {
+    max-height: none;
   }
 }

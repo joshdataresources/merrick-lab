@@ -4,6 +4,7 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { finish, lightNow, pass, setLook } from '../look/render.js';
 import { clock } from '../look/sun.js';
+import { show as showLife } from '../life/life.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
 import { say } from '../ui/blocks.js';
@@ -204,6 +205,7 @@ export async function exportView() {
     app.sel = null;
     app.S.colors = false;
     app.clean = true;
+    showLife(); // no cars and no people either
     buildDowntownScene();
     const [w, h] = [renderer.domElement.width, renderer.domElement.height],
       cam = camera(),

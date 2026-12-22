@@ -13,9 +13,10 @@
  */
 import { STYLES } from '../look/facade.js';
 import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
-import { common, join, meets, minus, overlap, polyArea } from './clip.js';
-import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
+import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
+import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
 import { fits, nudge } from './fit.js';
+import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
 
 const SLIVER = 25; // sq ft
@@ -23,6 +24,7 @@ const HALF = 0.5; // share of a lot under a building that is too much for a new 
 const FREE = 0.75; // share of a lot that has to be free to count as an open lot
 const ON_LOT = 0.2; // share of a lot, or of a mass, that counts as standing on it. Same as tools/build_design.py
 const MOST_PARTS = 20;
+const WIDE = 60; // ft. Two buildings on one block this far apart can still become one, with the ground between them
 const ONTO = 0.25; // share of a mass that has to lie over another one for the two to become one
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -270,7 +272,7 @@ const holds = (polys, at) => !!at && polys.find((p) => overlap([p], [[[[at[0] - 
 const biggest = (polys) => polys.reduce((m, p) => (!m || polyArea(p) > polyArea(m) ? p : m), null);
 
 /** The gaps between lots or masses, as far as they can be built on. */
-const gaps = (S, list) => common(list.flatMap((a, i) => list.slice(i + 1).flatMap((b) => between(a, b) || [])), landOf(S));
+const gaps = (S, list, wide) => common(list.flatMap((a, i) => list.slice(i + 1).flatMap((b) => between(a, b, wide) || [])), landOf(S));
 
 /**
  * The ground that a new mass gets on some lots, and what has to go for it. One small building on a lot makes room. Where
@@ -390,8 +392,8 @@ function cut(S, id, parts) {
   return next(S, made, { parts: count });
 }
 
-/** Parts of the same length, across the longer way. */
-function evenly(polys, n) {
+/** Parts of the same length, across the longer way, or along it with turn. */
+function evenly(polys, n, turn) {
   const a = turned(biggest(polys)),
     u = [Math.cos(a), Math.sin(a)],
     v = [-u[1], u[0]],
@@ -400,7 +402,7 @@ function evenly(polys, n) {
       return [Math.min(...at), Math.max(...at)];
     },
     [U, V] = [reach(u), reach(v)],
-    [d, e, D, E] = U[1] - U[0] >= V[1] - V[0] ? [u, v, U, V] : [v, u, V, U];
+    [d, e, D, E] = U[1] - U[0] >= V[1] - V[0] !== !!turn ? [u, v, U, V] : [v, u, V, U];
   let parts = [polys];
   for (let i = 1; i < n; i++) {
     const at = D[0] + ((D[1] - D[0]) * i) / n,
@@ -442,19 +444,41 @@ function merge(S, ids) {
   }
 }
 
-/** True when two can become one: they are side by side, on the same level, and not a lot with a mass to take into it. */
-function canMerge(S, i, j) {
+/** Whether two can become one: they are side by side, on the same level, and not a lot with a mass to take into it. */
+const canMerge = (S, i, j) => whyNot(S, i, j) === null;
+
+/**
+ * Why two can not become one, or null when they can: 'park' for the main park, 'zone' for a lot in a zone that stays or that
+ * is not built on, 'type' for a building and parking, 'level' for one that stands on a deck, 'apart' when they are not side
+ * by side on one block, and 'between' when something else stands there.
+ */
+export function whyNot(S, i, j) {
   const [a, b] = [i, j].map((k) => (S.things[k].cell ? S.things[k] : find(S, k)));
-  // a lot in a zone that stays only becomes one with a lot in the same zone
-  if (a.cell) return !!b.cell && !kept(S, a) && !kept(S, b) && (a.zone === b.zone || !(ZONES[a.zone].fixed || ZONES[b.zone].fixed)) && !!between(a.foot, b.foot);
-  if (b.cell && (a.up || !buildable(S, b))) return false;
-  // a building and parking stay apart. One of them can be switched first
-  if (!b.cell && isParking(a) !== isParking(b)) return false;
+  if (a.cell) {
+    if (!b.cell) return 'type';
+    if (kept(S, a) || kept(S, b)) return 'park';
+    // a lot in a zone that stays only becomes one with a lot in the same zone
+    if (a.zone !== b.zone && (ZONES[a.zone].fixed || ZONES[b.zone].fixed)) return 'zone';
+    return between(a.foot, b.foot) ? null : 'apart';
+  }
+  if (b.cell && kept(S, b)) return 'park';
+  if (b.cell && !buildable(S, b)) return 'zone';
+  if (b.cell ? a.up : a.under !== b.under) return 'level';
   const g = ownGround(S, b);
-  if ((a.under !== b.under && !b.cell) || !g.length) return false;
-  const gap = between(groundOf(a), g);
+  if (!g.length) return 'between';
+  const alley = between(groundOf(a), g),
+    wide = !alley && !a.up && !b.cell && bridge(S, a, b);
+  if (!alley && !wide) return 'apart';
+  // a building and parking stay apart. One of them can be switched first
+  if (!b.cell && isParking(a) !== isParking(b)) return 'type';
   // nothing else stands in the alley between them
-  return !!gap && minus(gap, a.up ? [] : grounds(S, [a.id, b.id]), true).some((s) => meets(s, groundOf(a)) && meets(s, g));
+  return links(wide || minus(alley, a.up ? [] : grounds(S, [a.id, b.id]), true), groundOf(a), g) ? null : 'between';
+}
+const links = (strips, a, b) => strips.some((s) => meets(s, a) && meets(s, b));
+/** The ground between two masses on one block that are further apart than an alley, or nothing when a street runs there. */
+function bridge(S, a, b) {
+  const land = gaps(S, [groundOf(a), groundOf(b)], WIDE);
+  return links(land, groundOf(a), groundOf(b)) && minus(land, grounds(S, [a.id, b.id]), true);
 }
 
 function joinTwo(S, a, b) {
@@ -466,7 +490,8 @@ function joinTwo(S, a, b) {
   const A = settled(a),
     B = b.cell ? { ...b, foot: ownGround(S, b), open: true } : settled(b),
     others = grounds(S, [a.id, b.id]),
-    strips = minus(a.up ? between(groundOf(A), groundOf(B)) : gaps(S, [groundOf(A), groundOf(B)]), others, true),
+    near = a.up || b.cell || between(groundOf(A), groundOf(B)),
+    strips = near ? minus(a.up ? between(groundOf(A), groundOf(B)) : gaps(S, [groundOf(A), groundOf(B)]), others, true) : bridge(S, A, B),
     c = { ...combine(A, B, strips, S.board.usual), id: a.id, part: undefined, box: undefined, min: undefined };
   return next(S, b.cell ? [c] : [c, { ...b, into: a.id }]);
 }
@@ -564,6 +589,71 @@ function reshape(S, id, fit) {
   return next(S, [c]);
 }
 
+/** What a building can fill: { foot, least, most, H }. foot: its lots without what else stands there. most: the floors of its zone, and H how high those are. Without a rule there is no height. */
+export function envelopeOf(S, id) {
+  const b = find(S, id),
+    own = groundOf(b),
+    deck = b.under !== undefined && find(S, b.under),
+    list = under(S, b).filter(([c, a]) => buildable(S, c) && a > ON_LOT * Math.min(area(own), areaOf(c.foot))).map(([c]) => c),
+    land = deck ? deck.foot : list.length ? common(join([...list.flatMap((c) => c.foot), ...gaps(S, list.map((c) => c.foot)), ...own]), landOf(S)) : own,
+    others = deck ? masses(S).flatMap((m) => (m.under === b.under && m.id !== id ? groundOf(m) : [])) : grounds(S, [id]),
+    // what stands over a line already is part of it, so it never has to go back
+    foot = join([...minus(land, others, true), ...b.layers.flatMap((l) => l.polys)]).filter((p) => overlap([p], own) > 1),
+    rule = ruleOn(S, { ...b, ...place(S, b) }),
+    tops = floorsOf(b).map((f) => f.y1);
+  if (!rule) return { foot, least: undefined, most: undefined, H: undefined };
+  const { ground, upper } = S.board.usual,
+    // the floors it has, and the usual height for the rest
+    H = (n) => tops[n - 1] ?? (tops.length ? tops[tops.length - 1] + (n - tops.length) * upper : ground + (n - 1) * upper);
+  return { foot, least: rule.least, most: rule.most > MOST_FLOORS - 1 ? undefined : rule.most, H: rule.most > MOST_FLOORS - 1 ? undefined : H(rule.most), low: H(rule.least) };
+}
+
+/** A wall of a building moved on some of its floors, inside the envelope. */
+function wall(S, b, { from, to, wall: line, by }) {
+  const away = (b.at || [0, 0]).map((v) => -v),
+    own = shift([[line]], away)[0][0],
+    room = shift(envelopeOf(S, b.id).foot, away);
+  return moveWall(b, from, to, own, by, room);
+}
+
+/**
+ * A lot line moved. Out, the lot takes the ground from the lots beside it, and in, they take it. The street edge, the main park
+ * and the line between a zone that stays and another one do not move. What is left of a lot has to be worth building on, or it goes along.
+ */
+function line(S, a, { wall: line, by }) {
+  const w = !kept(S, a) && wallAt(a.foot, line);
+  if (!w || !by) return S;
+  const near = cells(S).filter((c) => c !== a && !kept(S, c) && (c.zone === a.zone || !(ZONES[c.zone].fixed || ZONES[a.zone].fixed))),
+    s = strip(line, w.n, by),
+    set = [];
+  let own;
+  if (by > 0) {
+    const from = near.filter((c) => overlap([s], c.foot) > 1),
+      won = join([...a.foot, ...common([s], from.flatMap((c) => c.foot))]).filter((p) => overlap([p], a.foot) > 1);
+    own = won;
+    for (const c of from) {
+      const rest = minus(c.foot, won, true).filter((p) => polyArea(p) > SLIVER);
+      if (area(rest) < LEAST) {
+        own = join([...own, ...c.foot]);
+        set.push({ ...c, into: a.id });
+      } else if (area(rest) < area(c.foot) - 1) set.push({ ...c, foot: rest, cut: true });
+    }
+  } else {
+    // each of the lots beside it takes what is in front of it
+    let left = common([s], a.foot);
+    for (const c of near) {
+      const got = left.length && c.foot.some((p) => overlap([strip(line, w.n, 2)], [p]) > 1) ? common(left, c.foot.flatMap((p) => sweep(p, w.n.map((v) => v * by)))) : [];
+      if (area(got) < 1) continue;
+      left = minus(left, got, true);
+      set.push({ ...c, foot: join([...c.foot, ...got]), cut: true });
+    }
+    own = minus(a.foot, set.flatMap((c) => c.foot), true).filter((p) => polyArea(p) > SLIVER);
+    if (area(own) < LEAST || own.length > a.foot.length) return S;
+  }
+  if (!set.length) return S;
+  return { ...follow(next(S, [{ ...a, foot: own, cut: true }, ...set], { lines: {} }), S, () => false), made: [a.id] };
+}
+
 const ids = (S, list) => (Array.isArray(list) ? list.filter((i) => here(S.things[i])) : []);
 const isLine = (l) => Array.isArray(l) && l.length === 2 && l.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
 
@@ -621,8 +711,9 @@ export function step(S, o) {
   if (o.do === 'split') {
     const n = Math.min(MOST_PARTS, Math.round(o.n));
     if (o.by === 'lots') return b.cell ? S : cut(S, o.id, byLot(S, find(S, o.id)));
-    return n > 1 ? cut(S, o.id, evenly(b.cell ? b.foot : groundOf(find(S, o.id)), n)) : S;
+    return n > 1 ? cut(S, o.id, evenly(b.cell ? b.foot : groundOf(find(S, o.id)), n, o.turn)) : S;
   }
+  if (o.do === 'line') return b.cell && isLine(o.wall) && Number.isFinite(o.by) ? line(S, b, o) : S;
   if (b.cell) return S;
   const byHand = b.made && { auto: false },
     keep = (c, more) => (c === b ? S : next(S, [more ? { ...c, ...more } : c])),
@@ -648,7 +739,22 @@ export function step(S, o) {
   if (o.do === 'back') return b.at ? back(S, b) : S;
   if (o.do === 'pull') return Number.isFinite(o.by) && o.by ? stretch(S, o.id, o.side, o.by) : S;
   if (o.do === 'shape') return reshape(S, o.id, o.fit);
+  if (isParking(b)) return S;
+  // floor by floor. from and to are counted from the ground, which is 0
+  const floors = Number.isInteger(o.from) && Number.isInteger(o.to) && o.from >= 0 && o.to >= o.from;
+  if (o.do === 'wall') return floors && isLine(o.wall) && Number.isFinite(o.by) && o.by ? keep(wall(S, b, o)) : S;
+  if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(dress(b, o.from, o.to, { face: o.style ?? undefined })) : S;
+  if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
+  if (o.do === 'plain') return keep(plain(S, b));
   return S;
+}
+
+/** The building with full floors on the ground it covers, and no floor with a look of its own. */
+function plain(S, b) {
+  const list = floorsOf(b),
+    foot = list[0].polys;
+  if (list.every((l) => l.face === undefined && l.balcony === undefined && Math.abs(overlap(l.polys, foot) - area(foot)) < 2 && Math.abs(area(l.polys) - area(foot)) < 2)) return b;
+  return restacked(b, foot, S.board.usual);
 }
 
 /** Back where it was before it was moved, when nothing else stands there by now. */

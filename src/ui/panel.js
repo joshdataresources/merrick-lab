@@ -15,6 +15,9 @@ import * as blocks from './blocks.js';
 import { info, select } from './info.js';
 import { clear } from './pointer.js';
 import { againstToday, spacesText } from './spaces.js';
+import { help, row } from './tip.js';
+import { setSound } from '../life/sound.js';
+import { TOWN } from '../look/palette.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,8 +42,8 @@ async function copyBoard() {
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const total = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const listed = (n) => `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
-const btn = (id, label) => `<button class="btn" id="${id}">${label}</button>`;
-const check = (key, label) => `<label class="row"><span>${label}</span><input type="checkbox" data-show="${key}" ${app.S[key] ? 'checked' : ''} /></label>`;
+const btn = (id, label, tip) => `<button class="btn" id="${id}"${tip ? ` data-tip="${tip}"` : ''}>${label}</button>`;
+const check = (key, label, tip) => row(`show-${key}`, label, tip, `<input type="checkbox" id="show-${key}" data-show="${key}" ${app.S[key] ? 'checked' : ''} />`);
 
 const TABS = [
   ['build', 'Build'],
@@ -54,31 +57,22 @@ const older = () => (earlier() && location.protocol === 'https:' ? `<p class="no
 const build = () => `
     <p class="note" id="sum"></p>
     <p class="note" id="park"></p>
-    <div class="btns">${btn('fill', 'Fill from rules')}${btn('empty', 'Clear board')}${btn('undo', 'Undo')}</div>
-    <p class="note">Fill from rules puts a plain block on every lot, in the lot's own shape and at the floors its zone starts with. Both keep your zones, rules and cut lots.</p>
-    <label class="row"><span>Main park</span><input type="checkbox" id="mainPark" /></label>
-    <p class="note" style="margin-top:0">Off clears it, so its lot can be built on. On brings it back as it is drawn.</p>
-    <h2>Go back</h2>
-    <div class="btns">${btn('replan', 'Back to the plan')}${btn('blender', 'Load Blender design')}</div>
-    <p class="note">Back to the plan brings back the zones, lots, rules and main park as they were drawn. Load Blender design puts your modeled buildings on the board in place of these.</p>${older()}
-    <h2>Your board</h2>
-    <div class="btns">${btn('copy', 'Copy board')}</div>
-    <p class="note">Copy board puts your changes on the clipboard as text, to paste in a message.</p>`;
+    <div class="btns">${btn('undo', 'Undo')}${btn('fill', 'Fill from rules', "Puts a plain block on every lot, in the lot's own shape and at the floors its zone starts with. It keeps your zones, rules and cut lots.")}${btn('empty', 'Clear board', 'Takes every building and parking off the board. It keeps your zones, rules and cut lots.')}</div>
+    ${row('mainPark', 'Main park', 'Off clears it, so its lot can be built on. On brings it back as it is drawn.', '<input type="checkbox" id="mainPark" />')}
+    <div class="btns">${btn('replan', 'Back to the plan', 'Brings back the zones, lots, rules and main park as they were drawn.')}${btn('blender', 'Load Blender design', 'Puts your modeled buildings on the board in place of these.')}${btn('copy', 'Copy board', 'Puts your changes on the clipboard as text, to paste in a message.')}</div>${older()}`;
 
 const cell = (z, k, label) => `<td><input type="number" inputmode="numeric" data-rule="${z}" data-n="${k}" min="1" max="${MOST_FLOORS}" step="1" value="${app.rules[z][k] ?? ''}" placeholder="–" aria-label="${label}" /></td>`;
 const swatch = (z) => `<i style="background:var(--z${z})"></i>`;
 /** Painting, and the massing rules of each zone. A blank one is not set in the plan. */
 const zones = () => `
     ${check('colors', 'Zone colors')}
-    <h2>Paint a zone</h2>
-    <p class="note" style="margin-top:0">Pick a zone, then tap lots or press and drag over them.</p>
+    <h2>Paint a zone${help('Pick a zone, then tap lots or press and drag over them.', 'painting')}</h2>
     <div class="paints">${Object.entries(ZONES).filter(([, z]) => !z.fixed).map(([k, z]) => `<button class="sw" data-zone="${k}" aria-pressed="false" title="${z.name}">${swatch(k)}<span>${z.short}</span></button>`).join('')}</div>
-    <h2>Rules</h2>
+    <h2>Rules${help('New is what a block starts with. Blank means the plan has no number, so those lots stay open. Plain blocks follow a change right away.', 'the rules')}</h2>
     <table class="rules"><thead><tr><th>Floors</th><th>Least</th><th>Most</th><th>New</th></tr></thead><tbody>
     ${BUILT.map((z) => `<tr><th>${swatch(z)}${ZONES[z].short}</th>${cell(z, 'least', `Least floors in ${ZONES[z].name}`)}${cell(z, 'most', `Most floors in ${ZONES[z].name}`)}${cell(z, 'start', `Floors of a new building in ${ZONES[z].name}`)}</tr>`).join('')}
     <tr><th colspan="3">${swatch('deck')}Parking decks, levels</th>${cell('deck', 'start', 'Levels of a new parking deck')}</tr></tbody></table>
-    <p class="note">New is what a block starts with. Blank means the plan has no number, so those lots stay open. Plain blocks follow a change right away.</p>
-    <label class="row"><span>Hold buildings to the rules</span><input type="checkbox" id="hold" ${app.hold ? 'checked' : ''} /></label>`;
+    ${row('hold', 'Hold buildings to the rules', 'Keeps floors within the numbers of the zone. Off, any number can be set.', `<input type="checkbox" id="hold" ${app.hold ? 'checked' : ''} />`)}`;
 
 const looking = () => (app.street ? app.street.render : app.S.render);
 const hours = () => {
@@ -86,23 +80,24 @@ const hours = () => {
   return [Math.ceil(rise * 4) / 4, Math.floor(set * 4) / 4];
 };
 const display = () => `
-    ${check('today', 'Today, as it is now')}
+    ${check('today', 'Today, as it is now', 'Downtown as it is now, from the same camera. Nothing there can be changed.')}
     <p class="note" id="now" style="margin-top:0"></p>
-    ${check('white', 'White buildings')}
+    ${check('white', 'White buildings', 'Plain white massing, without windows and shops.')}
     ${check('trees', 'Trees')}
     ${check('lots', 'Lot lines')}
     ${check('names', 'Street names')}
+    <h2>Town life</h2>
+    ${check('life', 'Cars, people and trains', 'Zoom in to see people on the sidewalks. They are only for looks, and are not in an export.')}
+    ${check('sound', 'Sound', 'Quiet wind and birds from above, and the street when you stand on it.')}
     <h2>Street level</h2>
     <label class="row"><span>Eye height, ft</span><span class="step"><input type="number" inputmode="decimal" id="eye" min="1" max="20" step="0.1" value="${eye()}" placeholder="${EYE}" /></span></label>
     <div class="btns">${btn('stand', '')}</div>
     <p class="note" id="stood"></p>
     <h2>Render look</h2>
-    <label class="row"><span>Daylight and real materials</span><input type="checkbox" id="render" /></label>
+    ${row('render', 'Daylight and real materials', 'The sun stands where it does over Merrick at that time. The view gets sharper and softer while it holds still.', '<input type="checkbox" id="render" />')}
     <label class="row"><span>Day</span><select id="day">${Object.entries(DAYS).map(([k, d]) => `<option value="${k}" ${k === app.S.day ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
     <label class="slide"><span>Time of day</span><output id="clock" for="hour"></output><input type="range" id="hour" min="${hours()[0]}" max="${hours()[1]}" step="0.25" value="${app.S.hour}" /></label>
-    <p class="note">The sun stands where it does over Merrick at that time. The view gets sharper and softer while it holds still.</p>
-    <h2>Export view</h2>
-    <p class="note" style="margin-top:0">Saves this view as a render, a line drawing and a depth picture of the same size, with the camera's place on the map.</p>
+    <h2>Export view${help("Saves this view as a render, a line drawing and a depth picture of the same size, with the camera's place on the map.", 'exporting')}</h2>
     <div class="btns">${btn('export', 'Export view')}</div>`;
 
 const TAB = { build, zones, display };
@@ -131,7 +126,8 @@ function legend() {
     keys.splice(used.filter((z) => TRANSECT.includes(z)).length, 0, key('zT1', T1.short));
     return keys.join('') + '<span><i class="line thick" style="background:var(--plan)"></i>Edge of the transect</span>';
   }
-  return (S.white ? key('white', 'Buildings and parking decks') : key('g0', 'Buildings') + key('deck', 'Parking decks')) + key('open', 'Open lots') + key('now', 'Stays as it is') + key('roof', 'Houses');
+  const mixed = `<span><i style="background:linear-gradient(90deg,${TOWN.facades[1]} 0 34%,${TOWN.facades[0]} 34% 67%,${TOWN.facades[5]} 67%)"></i>Buildings</span>`;
+  return (S.white ? key('white', 'Buildings and parking decks') : (app.look ? key('g0', 'Buildings') : mixed) + key('deck', 'Parking decks')) + key('open', 'Open lots') + key('now', 'Stays as it is') + key('roof', 'Houses');
 }
 
 /** Text that follows the board without redrawing the fields being typed in. */
@@ -177,9 +173,9 @@ function readouts() {
     $('stand').textContent = app.street ? 'Go back up' : 'Stand on the sidewalk';
     $('stand').disabled = S.today;
     $('stood').textContent = app.street ? 'Drag to look around. Tap the ground to walk there, or use the arrow keys.' : '';
+
   }
   // with real materials there is nothing to explain, unless the colors of the zones are on
-  $('legend').hidden = app.look && !S.colors;
   $('legend').innerHTML = legend();
 }
 
@@ -195,8 +191,10 @@ export function show() {
   const on = onBoard();
   app.context.visible = !on;
   app.designG.visible = on;
-  app.treeG.visible = app.designTrees.visible = app.S.trees;
+  app.treeG.visible = app.designTrees.visible = app.S.trees && !app.detail;
   blocks.show();
+  $('panel').hidden = !!app.detail;
+  $('legend').hidden = (app.look && !app.S.colors) || !!app.detail;
 }
 
 /** Switches to the materials and the light that belong to what is on. */
@@ -252,7 +250,8 @@ export function init() {
       if ((v !== null || z !== 'deck') && (v === null || Number.isFinite(v))) change({ do: 'rule', zone: z, set: { [n]: v } });
       e.target.value = app.rules[z][n] ?? '';
     }
-    if (s) set(s, e.target.checked);
+    if (s === 'sound') setSound((app.S.sound = e.target.checked));
+    else if (s) set(s, e.target.checked);
     if (e.target.id === 'eye') {
       const v = parseFloat(e.target.value);
       if (e.target.value.trim() === '' || (v >= 1 && v <= 20)) setEye(v || null);

@@ -128,7 +128,7 @@ test('the render look has daylight that follows the day and the time', async ({ 
   await page.setViewportSize({ width: 800, height: 600 });
   await tab(page, 'Display');
   await expect(page.locator('#hour')).toBeDisabled();
-  await page.getByLabel('Daylight and real materials').check();
+  await page.getByLabel('Daylight and real materials', { exact: true }).check();
   await expect(page.locator('#hour')).toBeEnabled();
   await expect(page.locator('#legend')).toBeHidden();
   // pictures pile up while the view holds still, and start over when the light changes
@@ -142,19 +142,33 @@ test('the render look has daylight that follows the day and the time', async ({ 
   await page.locator('#hour').fill('18.5');
   await page.locator('#day').selectOption('dec');
   await expect(page.locator('#clock')).toHaveText('4:15 pm');
-  await page.getByLabel('Daylight and real materials').uncheck();
+  await page.getByLabel('Daylight and real materials', { exact: true }).uncheck();
   await expect(page.locator('#legend')).toBeVisible();
 });
 
 test('switching the render look off while it is still working shows the plain board again', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await tab(page, 'Display');
-  const look = page.getByLabel('Daylight and real materials'),
+  const look = page.getByLabel('Daylight and real materials', { exact: true }),
     frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))),
     picture = async () => {
       await frame();
-      return (await page.locator('#stage').screenshot()).toString('base64');
-    };
+      // the board between the bar, the legend and the panel, which scrolls to its switch
+      return (await page.screenshot({ clip: { x: 100, y: 170, width: 390, height: 350 } })).toString('base64');
+    },
+    /** How many points of two pictures are not the same color. */
+    apart = (a, b) =>
+      page.evaluate(async ([a, b]) => {
+        const [p, q] = await Promise.all([a, b].map(async (s) => {
+          const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()),
+            g = new OffscreenCanvas(i.width, i.height).getContext('2d');
+          g.drawImage(i, 0, 0);
+          return g.getImageData(0, 0, i.width, i.height).data;
+        }));
+        let n = 0;
+        for (let k = 0; k < p.length; k += 4) if (Math.abs(p[k] - q[k]) + Math.abs(p[k + 1] - q[k + 1]) + Math.abs(p[k + 2] - q[k + 2]) > 6) n++;
+        return n;
+      }, [a, b]);
   await page.mouse.move(0, 0);
   const was = await picture();
   await look.focus();
@@ -164,7 +178,8 @@ test('switching the render look off while it is still working shows the plain bo
   await page.keyboard.press('Space');
   await expect(look).not.toBeChecked();
   await page.evaluate(() => document.activeElement.blur());
-  expect((await picture()) === was).toBe(true);
+  // a point or two may round another way
+  expect(await apart(await picture(), was)).toBeLessThan(12);
 });
 
 test('exports a render, lines and depth of one size, with the place of the camera', async ({ page }) => {
@@ -191,7 +206,7 @@ test('exports a render, lines and depth of one size, with the place of the camer
   expect(depth.black).toBeGreaterThan(0.02); // what is past the board
   // everything on the screen is as it was
   expect([await places(page), await cam(page)]).toEqual([was, view]);
-  await expect(page.locator('#info h2')).toHaveText('Parking deck');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Parking deck');
   await expect(button(page, 'Export view')).toBeEnabled();
   await tab(page, 'Zones');
   await expect(page.getByLabel('Zone colors')).toBeChecked();

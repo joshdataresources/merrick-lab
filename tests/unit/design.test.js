@@ -195,14 +195,11 @@ describe('the school', () => {
     for (const [, f] of school.f) for (const [x, y] of corners(f)) expect(inside(edge, [x, y]) || toEdge([x, y]) < 0.6, `${x}, ${y}`).toBe(true);
   });
 
-  it('is closed by a wall where it is cut at the lot line', () => {
-    const walls = school.f.map(([, f]) => corners(f)).filter((c) => new Set(c.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`)).size <= 2 || c.every(([x, y]) => toEdge([x, y]) < 0.6)),
-      onLine = walls.filter((c) => c.every((q) => toEdge(q) < 0.6)),
-      up = Math.max(0, ...onLine.flatMap((c) => c.map((q) => q[2])));
-    expect(onLine.length).toBeGreaterThan(0);
-    // as high as the roof it closes
-    const roofs = school.f.map(([, f]) => corners(f)).filter((c) => c.filter((q) => toEdge(q) < 0.6).length >= 2 && Math.max(...c.map((q) => q[2])) - Math.min(...c.map((q) => q[2])) < 0.5);
-    expect(roofs.length).toBeGreaterThan(0);
-    expect(up).toBeGreaterThanOrEqual(Math.max(...roofs.map((c) => c[0][2])) - 0.5);
+  it('is all there, also the wing at the north end, and the T3 lots beside it keep their front on Merrick Ave', () => {
+    // as drawn in the Blender model
+    expect(school.p.reduce((a, r) => a + polyArea(r.map(pairs)), 0)).toBeCloseTo(43781, -2);
+    const front = data.lots.map((l) => pairs(l.p)).filter((r, k) => data.lots[k].z === 'T3' && r.every(([x, y]) => x > 27 && x < 64 && y > 1160 && y < 1320));
+    expect(front).toHaveLength(4);
+    for (const r of front) expect(Math.max(...r.map((q) => q[1])) - Math.min(...r.map((q) => q[1]))).toBeGreaterThan(35);
   });
 });

@@ -3,10 +3,11 @@ import { app, onBoard } from '../app.js';
 import { pairs, polyArea } from '../layout/clip.js';
 import { placeOf } from '../layout/board.js';
 import { bounds } from '../layout/shape.js';
-import { onMap } from './design.js';
+import { onMap, pops } from './design.js';
 import * as look from '../look/render.js';
 import { tickBackground } from './background.js';
 import { renderer, scene } from './renderer.js';
+import * as life from '../life/life.js';
 
 const v = new THREE.Vector3();
 
@@ -51,8 +52,13 @@ export function frame() {
   if (app.exporting) return;
   if (!app.street) app.ctl.update();
   tickBackground();
+  life.tick();
+  pops();
   if (app.look) look.draw();
-  else renderer.render(scene, app.cam);
+  else {
+    app.cam.layers.enable(life.LAYER);
+    renderer.render(scene, app.cam);
+  }
   for (const n of app.names) {
     v.copy(onBoard() ? n.q : n.p).project(app.cam);
     // the names of lots go with the colors of the zones

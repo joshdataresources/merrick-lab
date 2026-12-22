@@ -113,6 +113,47 @@ export function fit(what) {
   app.ctl.update();
 }
 
+// ---- Closer to one building, and back
+
+let going = null; // a flight that is under way: { t0, ms, from, to }
+const now_ = () => ({ pos: app.cam.position.clone(), at: app.ctl.target.clone(), zoom: app.cam.zoom });
+/** Moves the view there, in a moment, or at once where the device asks for less motion. */
+function fly(to, ms = 650) {
+  settle();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+  going = { t0: performance.now(), ms, from: now_(), to };
+  if (!ms) flight();
+}
+function flight() {
+  if (!going) return;
+  const { t0, ms, from, to } = going,
+    k = ms ? Math.min(1, (performance.now() - t0) / ms) : 1,
+    e = k * k * (3 - 2 * k);
+  app.cam.position.lerpVectors(from.pos, to.pos, e);
+  app.ctl.target.lerpVectors(from.at, to.at, e);
+  app.cam.zoom = from.zoom * Math.pow(to.zoom / from.zoom, e);
+  app.cam.updateProjectionMatrix();
+  if (k === 1) going = null;
+}
+/** Stops a flight where it is, for a hand on the view. */
+export const land = () => (going = null);
+/** The view as it is, to come back to. */
+export const viewNow = now_;
+export const flyBack = (v) => fly(v);
+/** Shows one shape from the angle of the view, from the side a little when it looked straight down. High is its height in ft. */
+export function closeUp(polys, high) {
+  const pts = polys.flatMap((p) => p[0]).map(onMap),
+    [x0, x1, z0, z1] = [0, 1].flatMap((k) => [Math.min(...pts.map((p) => p[k])), Math.max(...pts.map((p) => p[k]))]),
+    at = new THREE.Vector3((x0 + x1) / 2, high * 0.42, (z0 + z1) / 2),
+    r = Math.hypot(x1 - x0, z1 - z0, high) / 2,
+    [l, rt] = covered(),
+    free = Math.max(200, app.VW - l - rt) / app.VH,
+    need = (r * 1.18) / Math.min(1, free),
+    way = isTop() ? FROM.clone() : app.cam.position.clone().sub(app.ctl.target).normalize();
+  if (app.cam === ocam) fly({ pos: at.clone().addScaledVector(way, 6000), at, zoom: clamp(app.f / need, 0.3, 40) });
+  else fly({ pos: at.clone().addScaledVector(way, Math.max(170, need / TAN)), at, zoom: 1 });
+}
+
 /** Switches between isometric and perspective and keeps what is on screen about the same size. */
 export function toggleCamera() {
   const t = app.ctl.target,
@@ -165,6 +206,9 @@ export function lookDown(on) {
 }
 
 export function init() {
+  app.frames.push(flight);
+  stage.addEventListener('pointerdown', land, true);
+  stage.addEventListener('wheel', land, { capture: true, passive: true });
   app.cam = ocam;
   ocam.position.copy(FROM); // not straight down, which framing would keep
   app.VW = stage.clientWidth;

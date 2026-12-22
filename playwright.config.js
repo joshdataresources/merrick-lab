@@ -11,7 +11,8 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4189',
     viewport: { width: 1440, height: 800 },
     reducedMotion: 'reduce',
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+    // the graphics card where there is one for sure, and the processor elsewhere, which is many times slower
+    launchOptions: { args: process.platform === 'darwin' && !process.env.SOFT ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
   },
   webServer: { command: 'npx vite preview --port 4189 --strictPort --host 127.0.0.1', url: 'http://127.0.0.1:4189/merrick-lab.html', reuseExistingServer: false },
 });

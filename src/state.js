@@ -7,9 +7,12 @@ export const DEFAULTS = {
   trees: true,
   lots: true, // the lot lines
   names: true,
+  life: true, // cars, people, the train and birds
+  sound: false,
   render: false, // the Render look from above. On the street it is on by itself
   day: 'sep', // the day and the hour of its light
   hour: 15,
+  layer: 'mass', // what the tools work on: the buildings and parking ('mass'), or the lots under them ('lot')
   fit: 'lot', // what a new block fills: the whole 'lot', or the biggest straight 'box' in it
 };
 

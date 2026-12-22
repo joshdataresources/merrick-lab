@@ -31,9 +31,37 @@ export const polyArea = (p) => p.reduce((a, r, i) => a + (i ? -1 : 1) * Math.abs
 
 // whole tenths of a foot, so edges that touch are exactly the same
 const tenths = (p) => p.map((r) => r.map(([x, y]) => [Math.round(x * 10), Math.round(y * 10)]));
+const THREAD = 0.35; // ft. A spike is no wider than this
+/** An outline without spikes: places where it runs out along a line and straight back, with no ground to speak of between. */
+export function noSpikes(r) {
+  const out = [...r],
+    at = (i) => out[(i + 2 * out.length) % out.length],
+    // whether the way from b to c runs straight back along the way from a to b
+    back = (a, b, b2, c) => {
+      const u = [b[0] - a[0], b[1] - a[1]],
+        v = [c[0] - b2[0], c[1] - b2[1]],
+        [l, m] = [Math.hypot(...u), Math.hypot(...v)];
+      return l > 0.01 && m > 0.01 && (u[0] * v[0] + u[1] * v[1]) / (l * m) < -0.99 && Math.abs(u[0] * v[1] - u[1] * v[0]) / Math.max(l, m) < THREAD;
+    };
+  for (let i = 0; i < out.length && out.length > 4; ) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    if (back(a, b, b, c)) out.splice(i, 1);
+    // the tip is an edge of its own when the spike has some width
+    else if (Math.hypot(c[0] - b[0], c[1] - b[1]) < THREAD && back(a, b, c, d) && Math.min(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(d[0] - c[0], d[1] - c[1])) > 2) {
+      const j = (i + 1) % out.length;
+      out.splice(Math.max(i, j), 1);
+      out.splice(Math.min(i, j), 1);
+    } else {
+      i++;
+      continue;
+    }
+    i = Math.max(0, i - 2);
+  }
+  return out;
+}
 /** Corners that turn. Points along a straight wall would draw as extra vertical lines. */
 const corners = (r) => {
-  const out = [...r];
+  const out = noSpikes(r);
   // one at a time, so a corner drawn as two points close together keeps one of them
   for (let i = 0; i < out.length && out.length > 3; ) {
     const [x, y] = out[i],

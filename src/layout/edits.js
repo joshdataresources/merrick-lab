@@ -16,7 +16,7 @@ const areaAt = (b, y) => sum(at(b, y).flatMap((l) => l.polys.map(polyArea)));
 const tall = (l) => l.y1 - l.y0 >= REAL_FLOOR;
 
 /** The floors stacked under the highest point, from the ground up: [[bottom, top], ...]. */
-function stack(b) {
+export function stack(b) {
   const out = [];
   for (let y = b.H; y > 0.5; y = out[0][0]) {
     const l = b.layers.filter((m) => near(m.y1, y) && m.y0 < y - 0.5).sort((m, n) => n.y0 - m.y0);

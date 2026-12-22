@@ -18,6 +18,7 @@ const common = {
     blinds: 0.3, // the share of windows with a blind partly down
     sills: 0.35, // how far the stone sill under a window reaches past it on each side. 0 for none
   },
+  balcony: { every: 3, deep: 4, floor: 1 }, // one at every third window from the second floor up. A look, as the plan does not say. every 0 for none
   shop: {
     every: 3, // windows of the floor above. One shop for each so many, with one door
     pier: 2.2, // the wall between two openings, at least
@@ -55,6 +56,7 @@ export const STYLES = {
     colors: 'fronts', // one for each house front, in turns
     bay: 9,
     window: { w: 3.4, sill: 2.4, h: 7, set: 0.7, frame: 0.3, panes: 1, blinds: 0.35, sills: 0.35, pair: 2 }, // pair: windows on one house front
+    balcony: { every: 0, deep: 3, floor: 1 },
     shop: { ...common.shop, every: 2, door: 4.5 }, // a narrower door, as house fronts are narrow
   },
   // after the curved office in the renders: a band of glass on every floor, between thin strips at the floor lines
@@ -63,13 +65,24 @@ export const STYLES = {
     colors: 'curtain',
     bay: 10, // between mullions that go from floor to ceiling
     window: { w: FULL, sill: 1.3, h: FULL, set: 0.3, frame: 0.2, panes: 2, blinds: 0.15, sills: 0 },
+    balcony: { every: 0, deep: 4, floor: 1 },
     shop: { every: 3, pier: 1.2, seat: 0, deep: 0.6, cap: 0, lip: 0, head: 1.6, lintel: 0, door: FULL, tall: 7.6, frame: 0.2, glassDoors: true }, // doors as wide as the glass beside them
   },
   // the windows and colors of the common style, on the ground floor too
-  apartments: { name: 'Apartments', colors: 'facades', bay: common.bay, window: common.window, shop: null },
+  apartments: { name: 'Apartments', colors: 'facades', bay: common.bay, window: common.window, balcony: { every: 1, deep: 4.5, floor: 1 }, shop: null },
 };
-/** The name of the style of a building. Parking, and a building without a style of its own, have the common one. */
-export const styleOf = (b) => (b.deck || b.lot || !Object.hasOwn(STYLES, b.style) ? 'common' : b.style);
+/** The name of the style of a building, or of one floor of it that has a face of its own. Parking, and a building without a style, have the common one. */
+export const styleOf = (b, l) => {
+  const s = l?.face ?? b.style;
+  return b.deck || b.lot || !Object.hasOwn(STYLES, s) ? 'common' : s;
+};
+/** One balcony for every so many windows of a floor, or 0 for none. A floor can have its own number: 0, 1 for some or 2 for every window. */
+export const balconiesOf = (b, l) => {
+  const { every, floor } = STYLES[styleOf(b, l)].balcony;
+  if (l.balcony !== undefined) return [0, 3, 1][l.balcony];
+  // the ground floor has none, and with the common style they are not the same on every building
+  return l.y0 > 0 && floor <= 1 ? (styleOf(b, l) === 'common' ? [every, 0, every, every - 1, 0][b.id % 5] : every) : 0;
+};
 
 const TURN = 0.04; // how much a wall can turn and still be one wall, in radians. Lots have points along straight sides
 
@@ -116,6 +129,17 @@ export function baysOf(ring, style) {
   return out;
 }
 
+/** Gives the point s ft along a wall and d ft into the building, or out of it below 0. */
+const along = (ring, { sides, long }) => (s, d) => {
+  let i = 0;
+  while (i < sides.length - 1 && s > long[i]) s -= long[i++];
+  const [x, y] = ring[sides[i]],
+    [u, v] = ring[(sides[i] + 1) % ring.length].map((c, j) => (c - ring[sides[i]][j]) / long[i]);
+  return [x + u * s - v * d, y + v * s + u * d];
+};
+/** The straight walls of an outline with room for windows: their length l, the count and the ft of the windows, and at(s, d). */
+export const wallsWith = (ring, style) => wallsOf(ring, style).filter((w) => w.count).map((w) => ({ ...w, at: along(ring, w) }));
+
 const LEAST = 3; // ft. Nothing narrower is worth a window
 /** Whether the way from p to q crosses a side of an outline. */
 const blocked = (ring, [px, py], [qx, qy]) =>
@@ -130,8 +154,7 @@ const blocked = (ring, [px, py], [qx, qy]) =>
  * too thin for a ledge, its wall stays closed.
  */
 export function shopsOf(ring, style) {
-  const n = ring.length,
-    { every, pier, deep, door } = style.shop,
+  const { every, pier, deep, door } = style.shop,
     walls = wallsOf(ring, style),
     // two openings at a corner would meet inside the building if they came closer to it than this
     keep = (turn) => Math.max(pier, turn > 0 ? deep * Math.tan(Math.min(turn, 3) / 2) + 0.4 : 0);
@@ -157,13 +180,7 @@ export function shopsOf(ring, style) {
       if (doors.has(i)) openings.push(door >= FULL ? { from: from(i), to: to(i), door: true } : { from: mid - door / 2, to: mid + door / 2, door: true });
       else if (to(i) - from(i) > LEAST) openings.push({ from: from(i), to: to(i), door: false });
     }
-    const at = (s, d) => {
-      let i = 0;
-      while (i < sides.length - 1 && s > long[i]) s -= long[i++];
-      const [x, y] = ring[sides[i]],
-        [u, v] = ring[(sides[i] + 1) % n].map((c, j) => (c - ring[sides[i]][j]) / long[i]);
-      return [x + u * s - v * d, y + v * s + u * d];
-    };
+    const at = along(ring, { sides, long });
     return { l, ft, at, openings: openings.filter(({ from, to }) => ![from, (from + to) / 2, to].some((s) => blocked(ring, at(s, 0.01), at(s, deep + 0.3)))) };
   });
 }
