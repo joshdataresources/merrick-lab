@@ -31,9 +31,12 @@ export function load(data) {
 /** The address of the version that holds the latest layout from before this one, or nothing. */
 export const earlier = () => BEFORE.find(([key]) => read(key)?.changes?.length)?.[1];
 
+/** The changes as they are kept, as text. Pasted into another browser under KEY, it opens the same board. */
+export const asText = (data, changes) => JSON.stringify({ mark: mark(data), changes });
+
 export function save(data, changes) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ mark: mark(data), changes }));
+    localStorage.setItem(KEY, asText(data, changes));
   } catch {
     // storage is off or full. The changes still work until the page closes
   }

@@ -4,7 +4,7 @@ import { change, onChange, undo, would } from '../changes.js';
 import { openLots } from '../layout/board.js';
 import { MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { BUILT, TODAY_SPACES, ZONES } from '../rules/zones.js';
-import { earlier } from '../saved.js';
+import { asText, earlier } from '../saved.js';
 import { setLight, setLook } from '../look/render.js';
 import { clock, DAYS, daylight } from '../look/sun.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
@@ -16,6 +16,25 @@ import { clear } from './pointer.js';
 import { againstToday, spacesText } from './spaces.js';
 
 const $ = (id) => document.getElementById(id);
+
+/** Puts the changes on the clipboard. Where the browser has no clipboard to write to, a field that is picked is copied. */
+async function copyBoard() {
+  const text = asText(app.design, app.changes);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const f = document.createElement('textarea');
+    f.value = text;
+    f.readOnly = true;
+    f.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(f);
+    f.select();
+    const done = document.execCommand('copy');
+    f.remove();
+    if (!done) return blocks.say('Your browser did not let the board be copied.');
+  }
+  blocks.say('Your board is copied. Paste it in a message.');
+}
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const total = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const listed = (n) => `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
@@ -40,7 +59,10 @@ const build = () => `
     <p class="note" style="margin-top:0">Off clears it, so its lot can be built on. On brings it back as it is drawn.</p>
     <h2>Go back</h2>
     <div class="btns">${btn('replan', 'Back to the plan')}${btn('blender', 'Load Blender design')}</div>
-    <p class="note">Back to the plan brings back the zones, lots, rules and main park as they were drawn. Load Blender design puts your modeled buildings on the board in place of these.</p>${older()}`;
+    <p class="note">Back to the plan brings back the zones, lots, rules and main park as they were drawn. Load Blender design puts your modeled buildings on the board in place of these.</p>${older()}
+    <h2>Your board</h2>
+    <div class="btns">${btn('copy', 'Copy board')}</div>
+    <p class="note">Copy board puts your changes on the clipboard as text, to paste in a message.</p>`;
 
 const cell = (z, k, label) => `<td><input type="number" inputmode="numeric" data-rule="${z}" data-n="${k}" min="1" max="${MOST_FLOORS}" step="1" value="${app.rules[z][k] ?? ''}" placeholder="–" aria-label="${label}" /></td>`;
 const swatch = (z) => `<i style="background:var(--z${z})"></i>`;
@@ -129,6 +151,7 @@ function readouts() {
     $('replan').disabled = !would({ do: 'plan' });
     $('mainPark').checked = !app.parkGone;
     $('blender').disabled = !would({ do: 'blender' });
+    $('copy').disabled = !app.changes.length;
   }
   if (S.tab === 'zones') {
     $('hold').checked = app.hold;
@@ -270,6 +293,7 @@ export function init() {
       if (b.id === 'blender' && !app.parkGone) blocks.say('Parts of the Blender design that stood on the main park are cut back. Clear the main park first to load them whole.');
     }
     if (b.id === 'undo') undo();
+    if (b.id === 'copy') copyBoard();
     if (b.id === 'stand') app.street ? goUp() : goDown();
     if (b.id === 'export') exportView();
   });

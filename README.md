@@ -8,7 +8,7 @@ It opens generic. Every lot whose zone has floors in the rules has a plain block
 
 There is one board and one camera. The tabs change what the panel is for, and never what is on the board:
 
-- **Build**: what is on the board, the parking count, Fill from rules, Clear board, Undo, Back to the plan and Load Blender design.
+- **Build**: what is on the board, the parking count, Fill from rules, Clear board, Undo, Back to the plan, Load Blender design and Copy board.
 - **Zones**: the zone colors, painting zones onto lots, and the table with the massing rules.
 - **Display**: downtown today, white buildings, trees, lot lines, street names, the street camera, the Render look and Export view.
 
@@ -82,7 +82,7 @@ The table on the Zones tab has the least floors, the most floors and what a new 
 - **All its colors are in one file**, `src/look/palette.js`, the house fronts of townhouses and the strips of the office too. They are muted until a color scheme is picked.
 - **Export view** saves one zip file with four files of the same size from the same camera: `render.png`, `lines.png` (edges only, on white), `depth.png` (near is white) and `camera.txt` with the latitude, longitude, height above the ground, direction and lens. What is picked, the labels, the lot lines and the zone colors stay out of it. From the Render look, the render has the windows, the shops and the low walls of the decks, the lines have the low walls, and the depth is of the plain massing.
 
-Undo steps back one change at a time. Changes are kept in this browser and never reach the Blender file. They are dropped if the design data changes. Layouts from earlier versions open in the version they were made in: https://joshdataresources.github.io/merrick-lab/one-board/ (the one board until the school kept to its lot, 2026-12-20, which numbered the blocks another way), https://joshdataresources.github.io/merrick-lab/two-views/ (until 2026-12-20) and https://joshdataresources.github.io/merrick-lab/before/ (before 2026-12-19).
+Undo steps back one change at a time. Changes are kept in this browser and never reach the Blender file. **Copy board** puts them on the clipboard as text, the same text the browser keeps, so a board can be sent in a message and opened in another browser. They are dropped if the design data changes. Layouts from earlier versions open in the version they were made in: https://joshdataresources.github.io/merrick-lab/one-board/ (the one board until the school kept to its lot, 2026-12-20, which numbered the blocks another way), https://joshdataresources.github.io/merrick-lab/two-views/ (until 2026-12-20) and https://joshdataresources.github.io/merrick-lab/before/ (before 2026-12-19).
 
 ## Run it
 

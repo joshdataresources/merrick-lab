@@ -221,6 +221,21 @@ test('a building keeps the style picked on its card, undo takes it back, and par
   await expect(style).toHaveCount(0);
 });
 
+test('Copy board puts the changes on the clipboard, as the text the browser keeps them in', async ({ page }) => {
+  await page.evaluate(() => (navigator.clipboard.writeText = async (t) => void (window.copied = t)));
+  const copy = button(page, 'Copy board');
+  await expect(copy).toBeDisabled();
+  const id = await blockAt(page, [60, -60]);
+  await tapId(page, id);
+  await page.locator('#style').selectOption('townhouses');
+  await copy.click();
+  await expect(page.locator('#hint')).toContainText('Your board is copied');
+  // the same text a reload opens the board from, so pasted under that key in another browser it opens the same board
+  const text = await page.evaluate(() => window.copied);
+  expect(JSON.parse(text).changes).toEqual([{ do: 'style', id, to: 'townhouses' }]);
+  expect(text).toBe(await page.evaluate(() => localStorage.getItem('merrick-lab-one-board-2')));
+});
+
 test('a dragged block keeps the view still, stays inside the street edge and moves alone', async ({ page }) => {
   const cam = () => page.evaluate(() => window.__merrick.cam()),
     view = await cam(),
