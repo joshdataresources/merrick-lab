@@ -1,3 +1,4 @@
+// The view, at the bottom left: closer and further, how it looks at the board, and where from.
 import { app } from '../app.js';
 import { goDown, goUp } from './panel.js';
 import { fit, isIso, isTop, lookDown, toggleCamera, zoomBy } from '../scene/cameras.js';
@@ -15,43 +16,49 @@ const ICON = {
 };
 const btn = (id, icon, label, title) =>
   `<button class="ri" id="${id}" title="${title}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg><span>${label}</span></button>`;
+const pair = (...b) => `<div class="rcol">${b.join('')}</div>`;
 
 export function init() {
   const el = document.getElementById('rail');
+  let whole = false; // the whole model was asked for last, so the same button goes back to downtown
   const draw = () => {
+    el.classList.toggle('one', !!app.street);
     if (app.street) return void (el.innerHTML = btn('leave', 'leave', 'Go up', 'Back to the view from above'));
     el.innerHTML =
-      btn('zin', 'in', 'In', 'Zoom in') +
-      btn('zout', 'out', 'Out', 'Zoom out') +
-      '<span class="rdiv"></span>' +
-      (isIso()
-        ? btn('cam', 'persp', 'Persp', 'Isometric now. Switch to perspective')
-        : btn('cam', 'iso', 'Iso', 'Perspective now. Switch to isometric')) +
-      btn('look', 'top', isTop() ? 'Tilt' : 'Top', isTop() ? 'From above now. Tilt the view back' : 'Look straight down') +
-      '<span class="rdiv"></span>' +
-      btn('town', 'town', 'Center', 'Show downtown') +
-      btn('all', 'all', 'All', 'Show the whole model') +
-      (app.S.today ? '' : btn('street', 'street', 'Street', 'Stand on the sidewalk'));
+      pair(btn('zin', 'in', 'In', 'Zoom in'), btn('zout', 'out', 'Out', 'Zoom out')) +
+      pair(
+        isIso() ? btn('cam', 'persp', 'Persp', 'Isometric now. Switch to perspective') : btn('cam', 'iso', 'Iso', 'Perspective now. Switch to isometric'),
+        btn('look', 'top', isTop() ? 'Tilt' : 'Top', isTop() ? 'From above now. Tilt the view back' : 'Look straight down'),
+      ) +
+      pair(
+        whole ? btn('all', 'town', 'Center', 'Show downtown') : btn('all', 'all', 'All', 'Show the whole model'),
+        app.S.today ? '' : btn('street', 'street', 'Street', 'Stand on the sidewalk'),
+      );
   };
   draw();
+  const again = (id) => {
+    draw();
+    document.getElementById(id).focus();
+  };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'zin') zoomBy(1.3);
     if (b.id === 'zout') zoomBy(1 / 1.3);
-    if (b.id === 'town') fit('downtown');
-    if (b.id === 'all') fit('all');
+    if (b.id === 'all') {
+      fit(whole ? 'downtown' : 'all');
+      whole = !whole;
+      again('all');
+    }
     if (b.id === 'street') goDown();
     if (b.id === 'leave') goUp();
     if (b.id === 'look') {
       lookDown(!isTop());
-      draw();
-      document.getElementById('look').focus();
+      again('look');
     }
     if (b.id === 'cam') {
       toggleCamera();
-      draw();
-      document.getElementById('cam').focus();
+      again('cam');
     }
   });
   app.drawRail = draw;

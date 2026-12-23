@@ -1,7 +1,9 @@
 // Pure: what a park has. Its trees can be taken out, and it can have a fountain: the one that the user drew in the Blender
 // design, in the square west of the station. In ft, in the design's own axes.
+import { common, minus, polyArea } from './clip.js';
 import { inside } from './edits.js';
 import { fromSides } from './grove.js';
+import { turned } from './shape.js';
 
 /** How big the fountain can be, against the one in the design. A smaller park gets a smaller one. A look. */
 export const SIZES = [1, 0.7, 0.45];
@@ -78,4 +80,38 @@ export function placeIn(foot, r, { out, height }) {
       if (h !== null) return { at: p.map((v) => Math.round(v * 10) / 10), s, h };
     }
   return null;
+}
+
+/** How paths look: ft wide, ft from one that crosses to the next, and ft of paving from the middle of the place where they meet. */
+export const PATH = 9;
+const APART = 170,
+  MEET = 15,
+  FAR = 4000; // ft. Longer than any park
+/** A round place, as a polygon. */
+export const round = ([x, y], r) => [Array.from({ length: 28 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 14), y + r * Math.sin((i * Math.PI) / 14)])];
+/**
+ * The paths of a park, as polygons: one along it and others across, through a round place at hub. r: ft around the hub that
+ * something else fills, such as a fountain with its paving. out: what stands there.
+ */
+export function pathsIn(foot, hub, { r = 0, out = [] } = {}) {
+  const own = foot.find((p) => inside(p, hub));
+  if (!own) return [];
+  const a = turned(own),
+    u = [Math.cos(a), Math.sin(a)],
+    v = [-u[1], u[0]],
+    reach = (d) => {
+      const at = own[0].map(([x, y]) => (x - hub[0]) * d[0] + (y - hub[1]) * d[1]);
+      return [Math.min(...at), Math.max(...at)];
+    },
+    [U, V] = [reach(u), reach(v)],
+    // the longer way
+    [d, e, D] = U[1] - U[0] >= V[1] - V[0] ? [u, v, U] : [v, u, V],
+    at = (k, w) => [hub[0] + d[0] * k + e[0] * w, hub[1] + d[1] * k + e[1] * w],
+    band = (k0, k1, w0, w1) => [[at(k0, w0), at(k1, w0), at(k1, w1), at(k0, w1)]],
+    h = PATH / 2,
+    lines = [band(-FAR, FAR, -h, h)];
+  // one across at the hub, and more as far as the park goes on
+  for (let k = Math.min(0, Math.ceil(D[0] / APART + 0.5)); k <= Math.max(0, D[1] / APART - 0.5); k++) lines.push(band(k * APART - h, k * APART + h, -FAR, FAR));
+  if (!r) lines.push(round(hub, MEET));
+  return minus(common(lines, [own]), [...out, ...(r ? [round(hub, r)] : [])]).filter((p) => polyArea(p) > 2 * PATH);
 }

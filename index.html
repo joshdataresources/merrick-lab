@@ -15,20 +15,19 @@
         <div id="names"></div>
         <div id="dims"></div>
         <p class="load" id="load">Loading Merrick…</p>
-        <nav class="rail glass" id="rail" aria-label="View"></nav>
         <div class="legend" id="legend"></div>
         <div id="handles"></div>
         <span class="name pin" id="tag" hidden></span>
-        <div class="top">
-          <div class="blocks glass" id="blocks" role="toolbar" aria-label="Build on the board"></div>
-          <p class="hint glass" id="hint" aria-live="polite" hidden></p>
-        </div>
+        <p class="hint glass" id="hint" aria-live="polite" hidden></p>
         <div class="chip" id="chip" aria-hidden="true" hidden></div>
       </section>
-      <div class="mods">
-        <section class="mod glass" id="panel" aria-label="Downtown"></section>
+      <!-- the tools, what is picked under them, and the view at the bottom -->
+      <div class="left">
+        <div class="blocks" id="blocks" role="toolbar" aria-label="Build on the board"></div>
         <section class="mod glass" id="info" tabindex="-1" aria-live="polite" hidden></section>
+        <nav class="rail glass" id="rail" aria-label="View"></nav>
       </div>
+      <section class="mod glass" id="panel" aria-label="Downtown"></section>
     </div>
     <div id="tip" class="glass" role="tooltip" hidden></div>
     <script type="module" src="/src/main.js"></script>

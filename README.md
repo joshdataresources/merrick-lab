@@ -6,27 +6,32 @@ A quieter sibling of Hub Massing Lab for downtown Merrick, Long Island, inside t
 
 It opens with the user's own layout (2026-12-21): the board they sent with Copy board, and on top of it the school with its whole yard as one public lot, from Merrick Ave back to the ball fields and the playground, which are a protected lot (2026-12-22). The buildings that stood in the yard and on the fields in that layout are gone, as the user marked them. That layout is the starting point, so Undo has nothing to take back when it opens. Under it is the plan: every lot whose zone has floors in the rules has a plain block in the lot's own shape, at the floors its zone starts with, and deck lots have a plain deck. https://joshdataresources.github.io/merrick-lab/?plain opens the plan alone. Nothing on the board comes from the Blender model.
 
-There is one board and one camera. The tabs change what the panel is for, and never what is on the board:
+The layout is the user's own, drawn in Figma (2026-12-22). The tools are on two cards at the top left, **Select & modify** and **Objects**. What is picked shows on a card under them, so it never pushes the panel. The view is at the bottom left, and the panel is on the right with Undo at its top.
 
-- **Build**: what is on the board, the parking count, Fill from rules, Clear board, Undo, Back to the plan, Load Blender design and Copy board.
-- **Zones**: the zone colors, painting zones onto lots, and the table with the massing rules.
-- **Display**: downtown today, white buildings, trees, lot lines, street names, the town life and its sound, the street camera, the Render look and Export view.
+There is one board and one camera. The tabs of the panel never change what is on the board:
 
-Looking straight down is the **Top** button, not a view of its own. **Today** shows downtown as it is now from the same camera, only to look at.
+- **Build**: whether buildings or lots are worked on, cutting in parts, levels of parking, paths and fountains, what is on the board, and the buttons for the whole board. Back to the plan, Load Blender design and Copy board are under **More**.
+- **Zones**: painting zones onto lots, and the table with the massing rules.
+- **Display**: buildings in materials, white or zone colors, the main park, trees, lot lines, street names, the town life and its sound, the Render look and Export view.
+- **Today**: downtown as it is now from the same camera, only to look at.
+
+Looking straight down is the **Top** button, not a view of its own. **All** shows the whole model, and turns into **Center**, which goes back to downtown.
 
 ## The tools
 
-The bar over the board has the same tools in every tab. It is on **Select** unless another tool is picked, and Escape goes back to it. Dropping a block goes back to it too, so what was dropped can be moved and stretched right away. What a tool does shows when the mouse is over it, and other explanations are behind a small "?", with the mouse, the keyboard or a tap.
+The two cards have the same tools in every tab but Today. They are on **Select** unless another tool is picked, and Escape goes back to it. Dropping a block goes back to it too, so what was dropped can be moved and stretched right away. What a tool does shows when the mouse is over it, and other explanations are behind a small "?", with the mouse, the keyboard or a tap.
 
-**Buildings or Lots**, the switch at the start of the bar, says what Select, Cut and Merge work on (the user, 2026-12-22). With Buildings the lots stay as they are. With Lots the blocks fade, every lot shows whole, and what is picked is orange instead of blue. The same place stays picked. The label beside the pointer names what it is over.
+**Edit buildings** and **Edit lots**, on the Build tab, say what Select, Cut and Merge work on (the user, 2026-12-22). With Edit buildings the lots stay as they are. With Edit lots the blocks fade, every lot shows whole, and what is picked is orange instead of blue. The same place stays picked. The label beside the pointer names what it is over.
 
-- **Select.** With Buildings, a tap picks the block on a lot, also when the tap is on the ground beside it. Drag a block to move only that one. With Lots, a tap picks the lot, and orange handles on its sides **move the lot lines**. The lot beside it gives or takes the ground, and plain blocks follow. A lot that would be left with less than 400 sq ft is taken in. The street edge, the main park and the line around T2 lots do not move.
-- **Building** and **Parking.** Tap a lot to fill it, press and drag over lots side by side to cover them with one, or drag the block from the bar. **Whole lot** follows the lot's shape, also a triangle. **Straight box** puts the biggest box in it that has four straight corners. The card can switch between the two later.
-- **Cut.** Tap a block or a lot and it is cut straight across there, the shorter way. **Turn 90°** in the bar, or the R key, turns the cut the other way, and it stays turned until it is turned back. Close to a corner, like the notch of an L, it goes through the corner. Or draw a line through it. The label shows the size of both parts first.
+- **Select.** With Edit buildings, a tap picks the block on a lot, also when the tap is on the ground beside it. Drag a block to move only that one. With Edit lots, a tap picks the lot, and orange handles on its sides **move the lot lines**. The lot beside it gives or takes the ground, and plain blocks follow. A lot that would be left with less than 400 sq ft is taken in. The street edge, the main park and the line around T2 lots do not move.
+- **Building** and **Parking.** Tap a lot to fill it, press and drag over lots side by side to cover them with one, or drag the button onto a lot. **Fill lot** follows the lot's shape, also a triangle. **Straight box** puts the biggest box in it that has four straight corners. The card can switch between the two later.
+- **Park.** Tap a lot, press and drag over lots, or drag the button onto a lot, and it becomes a park. What stands there goes, the houses too, and Undo brings it back. **Clear** on its card gives the lot its last zone again.
+- **Label.** Tap a place and type a name, up to 40 letters. Tap a label to rename it, drag it to move it, and empty it or use Erase to take it off. Labels are saved with the board and stay out of an export.
+- **Cut.** Tap a block or a lot and it is cut straight across there, the shorter way. **Turn 90°**, or the R key, turns the cut the other way, and it stays turned until it is turned back. Close to a corner, like the notch of an L, it goes through the corner. Or draw a line through it. The label shows the size of both parts first.
 - **Merge.** Tap one and then the ones beside it, outlined in violet, or press on one and drag over the others. What they become shows before it is let go. The first one sets the floors, or the zone for lots. Two buildings on one block can be up to 60 ft apart, and then the ground between them is built on too. Where two can't be merged, the label says why. Two decks keep the most levels of the two.
 - **Erase** one. The Delete key erases what is picked.
 
-**Fill from rules** puts a plain block on every lot again. **Clear board** takes every block away. Both keep the zones, the rules and the cut lots. **Back to the plan** brings back the zones, lot lines, rules and main park as they were drawn.
+**Override changes, apply core zone rules** puts a plain block on every lot again. **Clear board** takes every block away. Both keep the zones, the rules and the cut lots. **Reset board** goes back to the board as it opens. **Back to the plan** brings back the zones, lot lines, rules and main park as they were drawn.
 
 ## The street edge
 
@@ -43,16 +48,15 @@ The bar over the board has the same tools in every tab. It is on **Select** unle
 - **Drag it over one of the same type** and the two become one. The label says so before it is let go. Side by side, they join where they stand.
 - **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes along when the deck is moved, and up and down with its levels. While something stands on it, the deck can't become a building, lose its last level, or be pulled in from under it.
 - **Set the floors** over the roof, on the card, or by pulling the handle on the roof.
-- **Switch its type** between Building and Parking, on the same ground. Each remembers its floors or levels, and a deck its ramp opening.
-- **Cut it into equal parts** from the card, either way, or at the lot lines under it.
-- **Shape the floors**, a button on its card, goes up close to one building. See below.
+- **Switch what it is** between Building, Parking and Park, with the tabs on the card. A building and parking stay on the same ground, each remembers its floors or levels, and a deck its ramp opening.
+- **Cut it in halves** from the Build tab, either way, or at the lot lines under it from its card. A lot can be cut into more equal parts.
+- **Modify building design details**, a button on its card, goes up close to one building. See below.
 - **How floors are added.** The floor copied or removed is the highest full floor, so a stepped top keeps its shape.
-
-- **Design the park** is the button on the card of a park. See below.
+- **Modify park design details** is the button on the card of a park. See below.
 
 ## Shape the floors
 
-**Shape the floors** on the card of a building goes up close to it (the user, 2026-12-22). The rest of the board fades and the building shows with its sizes, floor by floor.
+**Modify building design details** on the card of a building goes up close to it (the user, 2026-12-22). The rest of the board fades and the building shows with its sizes, floor by floor.
 
 - **The envelope** is the orange glass box: the lots the building stands on, without what else stands there, up to the most floors of the zone. Its thin line is the least floors. A zone without a rule has no height, so only its ground shows. The panel says how much of the envelope is used: the floor area over the ground of the envelope times the most floors.
 - **Pick floors** in the list or on the building: one, one and all above it, or all.
@@ -60,13 +64,15 @@ The bar over the board has the same tools in every tab. It is on **Select** unle
 - **Windows and balconies** can be picked for those floors alone. They stay with a floor when others are added or taken away.
 - **Straight floors** makes every floor as big as the ground floor again. Undo works for every step.
 - Every floor stays in one piece, at least 400 sq ft, and on the floor under it. Setbacks here are shapes made by hand. The plan has none.
-- **See it from the street** goes down in front of the building while it is being shaped, in the Render look (the user, 2026-12-22). Every change shows there right away: floors, windows, balconies and the style. A tap on the building picks a floor. Walls are moved from above. **Go back up** returns to the close view, and **Done** stays on the street. The place to stand is picked for its view: across from a wall with a street in front of it, far enough back to see the top, with few trees in the way. On the street, **Shape the floors** on a card starts right where one stands.
+- **See it from the street** goes down in front of the building while it is being shaped, in the Render look (the user, 2026-12-22). Every change shows there right away: floors, windows, balconies and the style. A tap on the building picks a floor. Walls are moved from above. **Go back up** returns to the close view, and **Done** stays on the street. The place to stand is picked for its view: across from a wall with a street in front of it, far enough back to see the top, with few trees in the way. On the street, the same button on a card starts right where one stands.
 
 ## Design a park
 
-**Design the park** on the card of any park goes up close to it, like the shaping of a building (the user, 2026-12-22).
+**Modify park design details** on the card of any park goes up close to it, like the shaping of a building (the user, 2026-12-22).
 
 - **Trees** takes them away and brings them back. That goes for the trees in the drawing and for the ones the app puts on a park.
+- **Paths** puts one along the park and others across it, through a round place in the middle or around the fountain. They are 9 ft wide, a look and not a survey. The parks that have paths in the Blender design keep those.
+- Paths and the fountain are also on the Build tab, for the park that is picked. On a lot that was made a park, the trees make room for both. A small one may have no room left for a tree beside a fountain.
 - **Fountain** puts one in the open, near the middle. A tap on the park moves it. It keeps off stairs, slopes, walls, buildings that stay and the edge of the park, and says so where it does not fit. Trees that would hang over it go, and come back when it leaves.
 - It is the fountain the user drew in their Blender design, in the square west of the station, 35 ft across. A park with no room for it gets the same one at 0.7 or 0.45 of the size. The drawn one can be taken out and put back too.
 - **Stand in the park** goes down to eye height in front of the fountain. The main park is on raised ground, and one stands up there.
@@ -74,7 +80,7 @@ The bar over the board has the same tools in every tab. It is on **Select** unle
 
 ## What stays
 
-- **The main park is protected.** It is the green lot marked Park in the regulating plan, just north of the station and east of Merrick Ave. Nothing is placed on it, moved over it or cut into it. **Main park** on the Build tab turns it off and on. Off turns it into a lot like any other, and so does **Clear main park** on its card, with a question first. On, **Restore main park** and Back to the plan bring it back exactly as drawn. Undo works for all of them.
+- **The main park is protected.** It is the green lot marked Park in the regulating plan, just north of the station and east of Merrick Ave. Nothing is placed on it, moved over it or cut into it. **Main park** on the Display tab turns it off and on. Off turns it into a lot like any other, and so does **Clear** on its card, with a question first. On, **Restore main park** and Back to the plan bring it back exactly as drawn. Undo works for all of them.
 - **The main park fills its lot.** The Blender drawing of the park, with its paths, lawns and trees, was smaller than the plan's lot and left a band along the north and the west bare. It is stretched to the lot, 1.10 times as wide and 1.15 times as deep, from its corner at the station, which stays where it was. A thin edge that the stretched drawing still leaves open is lawn.
 - **The lot behind the school is protected** (the user, 2026-12-22): it has the ball fields and the playground. It is called School fields. Nothing is placed on it, moved over it or cut into it, its lines don't move, and its zone can't be changed. The second ball field, north of it, is protected the same way (the user, 2026-12-22). It lies on four house lots, which stay T2. The house lots west of it are not protected.
 - **Public lots and churches are not built on** until they get another zone, on the card or with paint.
@@ -89,6 +95,9 @@ The bar over the board has the same tools in every tab. It is on **Select** unle
 ## The rules
 
 The table on the Zones tab has the least floors, the most floors and what a new block starts with, for each zone. A blank one has no number in the plan, and none is made up, so those lots stay open.
+
+- **Gray numbers are the user's own**, not from the plan (the user's layout, 2026-12-22): commercial 1 to 8 floors and 2 to start with, parking 0 to 6 levels. They hold for what is put there by hand, and do not fill the lots by themselves. A number typed over them does.
+- **T2 has nothing to set**, because its lots keep their houses.
 
 - **Plain blocks follow the table right away**, and so do lots whose zone changes. Floors set by hand stay, within the zone's numbers.
 - **Hold buildings to the rules** keeps floors within the zone's numbers. Switched off, any number up to 99 can be set. That is a guard against slips, not a limit from the plan.
@@ -110,15 +119,15 @@ All of this is a look. It counts for nothing, is never in an export, and **Cars,
 
 ## The Blender design
 
-**Load Blender design** puts the modeled buildings on the board in place of the plain blocks, as they were drawn. They were made before the lots were fitted to the sidewalks, so most of them stand over lot lines and some over a sidewalk. `tools/check_fit.py` lists each one. What stood on the main park is cut back while the park is there. Fill from rules brings the plain blocks back.
+**Load Blender design** puts the modeled buildings on the board in place of the plain blocks, as they were drawn. They were made before the lots were fitted to the sidewalks, so most of them stand over lot lines and some over a sidewalk. `tools/check_fit.py` lists each one. What stood on the main park is cut back while the park is there. Override changes, apply core zone rules brings the plain blocks back.
 
 ## The street and the Render look
 
-- **Street** in the bar on the left puts the camera on a sidewalk or a street that is tapped, at an eye height of 5.5 ft, the user's number for everyone. Until the tap, the streets and sidewalks are lit up and a target follows the mouse wherever one can stand. A height typed on the Display tab is kept in that browser, and an empty field goes back to 5.5. Drag to look around, tap the ground to walk there, or use the arrow keys. A tap on a building picks it, and its card works from here too. One can also walk into a park from the sidewalk.
+- **Street** at the bottom left puts the camera on a sidewalk or a street that is tapped, at an eye height of 5.5 ft, the user's number for everyone. Until the tap, the streets and sidewalks are lit up and a target follows the mouse wherever one can stand. A height typed on the Display tab is kept in that browser, and an empty field goes back to 5.5. Drag to look around, tap the ground to walk there, or use the arrow keys. A tap on a building picks it, and its card works from here too. One can also walk into a park from the sidewalk.
 - **The Render look** comes on by itself on the street and can be switched on from above: asphalt, concrete, grass, brick and plaster, shops on the ground floor and concrete decks, in daylight. The sun stands where it does over Merrick at the day and the time that are set.
 - **Its blocks have faces.** A building has a row of windows on every floor above the ground, spaced evenly along each wall. They are painted on, with the glass set back, so no height or footprint moves. A parking deck has a low concrete wall around each level above the ground, and is dark inside. The ground level stays open, because the plan does not say where cars drive in, and nothing goes above the height of the deck. The faces follow every change of a block. The usual view has painted fronts with the same windows, in brighter colors. The white look and the zone colors stay plain massing.
 - **The ground floor has shops.** Between the openings stands front wall, in the brick or plaster of the building, with a stone beam over each opening. Under a shop window the wall goes up to the height of a bench, with a stone ledge to sit on. There is one wood door for about every three windows, and each opening is under a window of the floor above. The shops are cut into the block, so nothing goes past its outline. A building in a style with shops has them on all its sides, because the plan does not say what is on a ground floor. Near a corner a door moves to the next window of its shop. A wall with room for one window has no door, and a part thinner than a ledge stays closed.
-- **Each building has a style**, picked on its card under Type. White buildings and zone colors do not show it. Every building starts with Common, and parking always has it. The style is saved with the board, undo takes it back, a cut gives it to every part, a merge keeps the one of the building it started from, and a plain block keeps it when its lot changes. None of them changes a height or a footprint.
+- **Each building has a style**, picked on its card under Building type. White mass and zone color do not show it. Every building starts with Common, and parking always has it. The style is saved with the board, undo takes it back, a cut gives it to every part, a merge keeps the one of the building it started from, and a plain block keeps it when its lot changes. None of them changes a height or a footprint.
   - **Common**: the windows and shops above, in brick and plaster colors that buildings take turns with.
   - **Townhouses**, after the Coffee North townhomes in the renders: each wall is cut into house fronts of two tall windows, every front in its own color of brick or plaster, with a line where two meet. Each front has a shop with a narrower door.
   - **Glass office**, after the curved office in the renders: a band of glass across every floor, with mullions and a thin strip at each floor line. The ground floor is glass from the sidewalk up, with glass doors as wide as the glass beside them, and no ledge.
@@ -147,6 +156,9 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 | Floors in each zone | T5 6 to 8, T4 4 to 6, T3 2 to 3 | the transect slide of the user's "Merrick TOD, node to place" slides (spring 2026) |
 | What a new building starts with | 6 floors in T5, 4 in T4, 3 in T3 | the building drawings per zone in the same slides |
 | The block that is striped in the plan | T5's numbers | the plan stripes it in T5 and commercial, and only T5 has a height. It can be changed in the table |
+| Commercial lots | 1 to 8 floors, 2 to start with | the user's own numbers in their layout (2026-12-22), shown in gray |
+| Parking | 0 to 6 levels | the user's own numbers in their layout (2026-12-22), shown in gray |
+| Paths in a park | 9 ft wide | a look, set by eye |
 | New decks | 2 levels | "two-story decks" in the same slides |
 | Lots, zones and the line around the transect | 628 lots | the user's regulating plan, `RegulatingPlans.svg` (2026-12-19). It was 624 until 2026-12-20. Where a lot of the plan runs across a street or a driveway of the design, its parts are lots of their own now |
 | Main park | 116,342 sq ft | the plan's Park lot, fitted to the sidewalks. Picked by the user on 2026-12-20 |
@@ -205,10 +217,10 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 - `tools/build_data.py` (needs Python with shapely) turns the Rhino export into `src/data/merrick.json`: feet, walking times and downtown lots. Its choices are at the top of the file.
 - `tools/check_fit.py` measures how well lots and blocks fit the street edge, and `tools/opening_board.mjs` gives it the board as the app opens it.
 - `src/rules/zones.js` holds the zones and the transect rules.
-- `src/layout/` is the board without any drawing: `board.js` has every change as one step, `edits.js` what can be done to one block, `form.js` its floors one by one, `shape.js` cuts, boxes and snapping, `fit.js` what is on the lots and how to get there, `grove.js` the trees on a park, `garden.js` where a fountain fits, and `seam.js` the strip beside the bike path. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser.
+- `src/layout/` is the board without any drawing: `board.js` has every change as one step, `edits.js` what can be done to one block, `form.js` its floors one by one, `shape.js` cuts, boxes and snapping, `fit.js` what is on the lots and how to get there, `grove.js` the trees on a park, `garden.js` where a fountain and paths fit, and `seam.js` the strip beside the bike path. `src/changes.js` keeps the list of changes and `src/saved.js` stores it in the browser.
 - `src/scene/` draws it: `design.js` the board, `shops.js` the ground floors of the Render look, `context.js` and `downtown.js` today, `cameras.js` the view from above.
 - `src/look/` is the Render look: `palette.js` the colors, `facade.js` the windows, the shops and the edges of decks, `skins.js` the materials, `sky.js` and `sun.js` the light, `trees.js`, and `render.js` the pictures laid over each other. It runs on three.js 0.128, which already has what it needs.
 - `src/look/town.js` paints the fronts of the usual view, `src/scene/props.js` has the balconies, signs, awnings and roofs, `src/scene/trees.js` the trees from above, and `src/scene/garden.js` the fountains.
 - `src/life/` is the town life. `roads.js`, `traffic.js`, `crowd.js`, `parked.js` and `water.js` work out what goes where, without any drawing. `models.js` has the shapes, `life.js` puts them on the board and `sound.js` makes the sound.
 - `src/view/` has the street camera (`street.js`), the best place to see a building from (`front.js`), Export view (`export.js`), places on the real map (`place.js`) and the zip file (`zip.js`).
-- `src/ui/panel.js` is the panel with its tabs, `blocks.js` the bar with the tools, `pointer.js` what each does on the board, `info.js` the card, `detail.js` the shaping of floors, `park.js` the design of a park, `handles.js` the handles of a block, `walls.js` the ones on lot lines and floors, and `tip.js` the explanations.
+- `src/ui/panel.js` is the panel with its tabs, `blocks.js` the cards with the tools, `icons.js` the user's icons from `src/icons/`, `pointer.js` what each tool does on the board, `labels.js` the names the user puts on it, `limits.js` how many floors are allowed, `rail.js` the view, `info.js` the card, `detail.js` the shaping of floors, `park.js` the design of a park, `handles.js` the handles of a block, `walls.js` the ones on lot lines and floors, and `tip.js` the explanations.

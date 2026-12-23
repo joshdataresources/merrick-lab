@@ -8,12 +8,13 @@ const TAN = Math.tan((pcam.fov / 2) * (Math.PI / 180));
 export const FROM = new THREE.Vector3(-1, 0.816, 1).normalize();
 /** The middle of the design, in its own axes. The long buildings along the tracks run far past it. */
 const CORE = 760;
+const UNDER = 1.35; // how much wider than the room between the columns downtown opens
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/** Screen width the rail and the panel cover, so the view centers between them. */
-export const covered = () => (app.VW > 1100 ? [88, 332] : app.VW > 760 ? [88, 300] : [0, 0]);
+/** Screen width the two columns cover, the tools on the left and the panel on the right, so the view centers between them. */
+export const covered = () => (app.VW > 1100 ? [349, 355] : app.VW > 760 ? [313, 319] : [0, 0]);
 
-/** Screen height the bar with the tools covers: at the top, or on a phone at the bottom, under the colors' key. */
+/** Screen height the tools cover: at the top, or on a phone at the bottom, under the colors' key. */
 function bars() {
   const bar = document.getElementById('blocks').getBoundingClientRect(),
     v = stage.getBoundingClientRect();
@@ -74,7 +75,8 @@ export function fit(what) {
   const H = app.half,
     way = isTop() ? down() : FROM, // looking straight down stays that way
     [l, r] = covered(),
-    free = Math.max(200, app.VW - l - r) / app.VH,
+    // downtown is what counts, and its ends may run on under the columns
+    free = Math.max(200, l && 0.42 * app.VW, (app.VW - l - r) * (what === 'downtown' && l ? UNDER : 1)) / app.VH,
     high = Math.max(200, app.VH - over - under) / app.VH,
     right = new THREE.Vector3(0, 1, 0).cross(way).normalize(),
     up = way.clone().cross(right),

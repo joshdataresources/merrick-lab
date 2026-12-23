@@ -2,15 +2,15 @@
 // one on the roof that adds or takes away floors, and the number of floors itself.
 import { app, onBoard } from '../app.js';
 import { change, tryOut } from '../changes.js';
-import { floorsAllowed } from '../layout/board.js';
 import { polyArea } from '../layout/clip.js';
-import { floorsFor, groundOf, MOST_FLOORS, snap, spacesIn } from '../layout/edits.js';
+import { groundOf, MOST_FLOORS, snap, spacesIn } from '../layout/edits.js';
 import { sizeText, turn } from '../layout/shape.js';
 import { covered, settle } from '../scene/cameras.js';
 import { around, mark, onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import { C } from '../scene/materials.js';
 import THREE from '../three-global.js';
+import { allowed } from './limits.js';
 import { onGround } from './pointer.js';
 import { spacesText } from './spaces.js';
 
@@ -78,8 +78,6 @@ function roofOf(b) {
 /** On a phone the legend is at the top, and has more rows when more is on the board. */
 const highest = () => (app.VW > 760 ? TOP : document.getElementById('legend').getBoundingClientRect().bottom + 24 + COUNT[0]);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-/** The closest number of floors it can have, with the zone's rule when that is on. */
-const allowed = (b, n) => floorsAllowed(b, n, app.hold);
 const unit = (b) => (b.deck || b.lot ? 'level' : 'floor');
 const units = (b) => `${unit(b)}${b.floors === 1 ? '' : 's'}`;
 
@@ -178,7 +176,7 @@ export function setCount(id, text) {
   const b = app.P[id],
     n = Math.round(parseFloat(text));
   if (!b || b.cell || b.into !== undefined || !Number.isFinite(n) || allowed(b, n) === b.floors) return false;
-  return change({ do: 'floors', id, n: floorsFor(b, n) });
+  return change({ do: 'floors', id, n: allowed(b, n) });
 }
 
 /** Takes hold of the roof. A floor is added for as far up as it looks on the screen. */

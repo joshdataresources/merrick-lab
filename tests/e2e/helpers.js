@@ -67,6 +67,26 @@ export const tap = async (page, what) => {
 export const spot = (page, x, y, h = 0) => page.evaluate(([x, y, h]) => window.__merrick.at([x, y], h), [x, y, h]);
 export const tool = (page, name) => page.locator('#blocks').getByRole('button', { name, exact: true });
 export const tab = (page, name) => page.getByRole('tab', { name, exact: true }).click();
+/** What the tools work on: 'Edit buildings' or 'Edit lots', on the Build tab. */
+export const layer = async (page, name) => {
+  await tab(page, 'Build');
+  await page.getByRole('button', { name, exact: true }).click();
+};
+/** Opens the fold with what is needed now and then, on the Build tab. */
+export const more = async (page) => {
+  await tab(page, 'Build');
+  if (!(await page.locator('#extra').evaluate((e) => e.open))) await page.locator('#extra summary').click();
+};
+/** Shows downtown again: the button for the whole model goes back to it when it is pressed once more. */
+export const center = async (page) => {
+  if ((await page.locator('#all').innerText()).trim() !== 'Center') await page.locator('#all').click();
+  await page.locator('#all').click();
+};
+/** The zones on the board, or the materials again. */
+export const look = async (page, name) => {
+  await tab(page, 'Display');
+  await page.getByRole('button', { name, exact: true }).click();
+};
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const masses = (page) => page.evaluate(() => window.__merrick.P.filter((b) => b.into === undefined && !b.cell).length);
 /** Where every block stands, as text. */

@@ -1,4 +1,4 @@
-import { blockAt, button, expect, lotAt, PARK, ready, reload, spot, tapId, test } from './helpers.js';
+import { blockAt, button, expect, HOUSE, lotAt, more, PARK, places, ready, reload, spot, tab, tapId, test, tool } from './helpers.js';
 
 const AVE = [-90, 540]; // a building on Merrick Ave, on the plan's plain board
 const cam = (page) => page.evaluate(() => window.__merrick.cam());
@@ -18,19 +18,19 @@ test('a park is designed on a screen of its own: with or without trees, and with
   expect(was).toBeGreaterThan(10);
   await tapAt(page, [300, -40], 26);
   await expect(info.locator('.ihead h2')).toHaveText('Main park');
-  await button(page, 'Design the park').click();
+  await button(page, 'Modify park design details').click();
   await expect(info.locator('.ihead h2')).toHaveText('Design the park');
   await expect(page.locator('#panel')).toBeHidden();
   await expect(page.locator('#blocks')).toBeHidden();
   // without trees, and with them again
-  await page.getByLabel('Trees', { exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Trees', exact: true }).uncheck();
   expect(await trees(page, id)).toBe(0);
   await expect(info).toContainText('TreesNone');
-  await page.getByLabel('Trees', { exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Trees', exact: true }).check();
   expect(await trees(page, id)).toBe(was);
   // a fountain finds its own place, and goes to the one that is tapped
   expect(await fountain(page, id)).toBe(null);
-  await page.getByLabel('Fountain', { exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Fountain', exact: true }).check();
   const first = await fountain(page, id);
   expect(first).toMatchObject({ s: 1 });
   expect(first.h).toBeGreaterThan(20); // up on the raised ground
@@ -60,6 +60,7 @@ test('a park is designed on a screen of its own: with or without trees, and with
   // it is kept, and Back to the plan takes it away
   await reload(page);
   expect((await fountain(page, id)).at).toEqual([x, y]);
+  await more(page);
   await button(page, 'Back to the plan').click();
   expect(await fountain(page, id)).toBe(null);
   expect(await trees(page, id)).toBe(was);
@@ -72,10 +73,10 @@ test('the square west of the station has the fountain it is drawn with, and can 
     [id] = await own();
   await page.locator('#look').click();
   await tapAt(page, [-160, -262], 1);
-  await button(page, 'Design the park').click();
+  await button(page, 'Modify park design details').click();
   expect(await page.evaluate(() => window.__merrick.detail.id)).toBe(id);
-  await expect(page.getByLabel('Fountain', { exact: true })).toBeChecked();
-  await page.getByLabel('Fountain', { exact: true }).uncheck();
+  await expect(page.getByRole('checkbox', { name: 'Fountain', exact: true })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Fountain', exact: true }).uncheck();
   expect(await own()).toEqual([]);
   await button(page, 'Undo').click();
   expect(await own()).toEqual([id]);
@@ -89,7 +90,7 @@ test('a building can be shaped from the street, where every change shows', async
     top = (n) => page.evaluate(([i, k]) => window.__merrick.P[i].layers.length === k && window.__merrick.skins(i).some((s) => s.startsWith('face')), [id, n]),
     before = await cam(page);
   await tapId(page, id);
-  await button(page, 'Shape the floors').click();
+  await button(page, 'Modify building design details').click();
   const close = await cam(page);
   await button(page, 'See it from the street').click();
   await expect(info.locator('.ihead h2')).toHaveText('Shape the floors'); // the panel stays
@@ -117,7 +118,7 @@ test('a building can be shaped from the street, where every change shows', async
   expect((await cam(page)).eye).toBeCloseTo(5.5, 1);
   // the shaping also starts from here, without going anywhere
   const here = (await cam(page)).pos;
-  await button(page, 'Shape the floors').click();
+  await button(page, 'Modify building design details').click();
   expect((await cam(page)).pos).toEqual(here);
   await button(page, 'Done').click();
   await button(page, 'Go up').click();

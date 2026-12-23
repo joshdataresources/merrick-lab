@@ -1,6 +1,6 @@
 /** What the app shows, and how. What is on the board is in changes.js. */
 export const DEFAULTS = {
-  tab: 'build', // what the panel is for: 'build', 'zones' or 'display'. The board is the same in all three
+  tab: 'build', // what the panel is for: 'build', 'zones', 'display' or 'today'. The board is the same in the first three
   today: false, // downtown as it is now in place of the board
   colors: false, // the lots and buildings in the colors of their zones
   white: false, // every building and deck in white

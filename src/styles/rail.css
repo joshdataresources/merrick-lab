@@ -1,16 +1,20 @@
-/* Left tool rail. */
+/* The view, at the bottom of the left column: three pairs of buttons with a line between them. */
 .rail {
-  position: absolute;
-  left: max(12px, env(safe-area-inset-left, 0px));
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  width: 76px;
+  flex: none;
+  display: flex;
+  margin-top: auto;
+  padding: 8px 16px;
+  pointer-events: auto;
+}
+.rcol {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px 6px;
-  z-index: 6;
+  gap: 2px;
+}
+.rcol + .rcol {
+  border-left: 1px solid var(--hair2);
 }
 .ri {
   width: 64px;
@@ -20,6 +24,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
+  padding: 0;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -49,54 +54,8 @@
 .ri:active {
   transform: scale(0.94);
 }
-.ri[aria-pressed='true'] {
-  background: var(--brand);
-  color: #fff;
-  box-shadow: 0 0 16px rgba(67, 126, 252, 0.35);
-}
-.rsep {
-  flex: 1;
-  min-height: 8px;
-  border-bottom: 1px solid var(--hair);
-  width: 40px;
-  margin-bottom: 6px;
-}
-.rpair {
-  display: flex;
-  gap: 2px;
-}
-.ri.sm {
-  width: 31px;
-  min-height: 40px;
-}
-.ri.sm svg {
-  width: 20px;
-  height: 20px;
-}
-.rsep ~ .ri {
-  min-height: 46px;
-  gap: 2px;
-}
-.rail {
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.rail {
-  padding: 8px 8px 8px 10px;
-  width: 80px;
-}
-.ri {
-  width: 60px;
-}
-.ri.sm {
-  width: 60px;
-  min-height: 36px;
-}
-.rdiv {
-  display: block;
-  width: 40px;
-  height: 1px;
-  background: var(--hair2);
-  margin: 4px 0;
-  flex: none;
+/* one button, to go up from the street */
+.rail.one {
+  align-self: flex-start;
+  padding: 8px;
 }

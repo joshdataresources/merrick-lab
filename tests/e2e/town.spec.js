@@ -1,7 +1,6 @@
-import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, lotAt, masses, PARK, places, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool } from './helpers.js';
+import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, PARK, places, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool } from './helpers.js';
 
-const layer = (page, name) => page.locator('#blocks').getByRole('button', { name, exact: true }).click(),
-  AVE = [60, -60]; // a T5 block on the east side of Merrick Ave
+const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave
 /** The way a handle points on the screen, in radians. */
 const way = async (handle) => parseFloat((await handle.evaluate((e) => e.firstElementChild.style.transform)).match(/rotate\((.*)rad/)[1]);
 /** Pulls a handle on a lot line or a wall by some px along the way it points. */
@@ -12,14 +11,14 @@ const pull = async (page, handle, px) => {
   await drag(page, { x, y }, { x: x + Math.cos(a) * px, y: y + Math.sin(a) * px });
 };
 
-test('the switch in the bar says whether buildings or lots are worked on, and the same place stays picked', async ({ page }) => {
+test('the Build tab says whether buildings or lots are worked on, and the same place stays picked', async ({ page }) => {
   const id = await tap(page, HOUSE),
     lot = await lotAt(page, HOUSE),
     n = await masses(page),
     sel = () => page.evaluate(() => window.__merrick.sel);
-  await expect(button(page, 'Buildings')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Edit buildings')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#info .ihead h2')).toHaveText('Building, T3');
-  await layer(page, 'Lots');
+  await layer(page, 'Edit lots');
   expect(await sel()).toBe(lot);
   await expect(page.locator('#info .ihead h2')).toHaveText('Lot, T3');
   await expect(page.locator('#info')).toContainText('On itBuilding, 3 floors');
@@ -34,22 +33,19 @@ test('the switch in the bar says whether buildings or lots are worked on, and th
   await page.mouse.click(p.x, p.y);
   await expect.poll(() => masses(page)).toBe(n + 1);
   await button(page, 'Undo').click();
-  await layer(page, 'Buildings');
+  await layer(page, 'Edit buildings');
   await page.mouse.move(p.x, p.y + 1);
   await expect(page.locator('#tag')).toContainText('Cut the building');
   // there is nothing to cut on an open lot, and it says where to go
   const q = await spot(page, ...SINGLE);
   await page.mouse.click(q.x, q.y);
-  await expect(page.locator('#hint')).toContainText('No building here. Pick Lots in the bar to cut the lot.');
+  await expect(page.locator('#hint')).toContainText('No building here. Pick Edit lots on the Build tab to cut the lot.');
   await page.keyboard.press('Escape');
   await tapId(page, id);
-  await button(page, 'Edit the lot').click();
-  await expect(button(page, 'Lots')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Work on the building').click();
   await is(page, 'Building', 3);
 });
 
-test('a cut can be turned 90 degrees, with the button, the R key and on the card', async ({ page }) => {
+test('a cut can be turned 90 degrees, with the button, the R key and on the Build tab', async ({ page }) => {
   const id = await blockAt(page, HOUSE),
     n = await masses(page),
     sizes = async () => (await page.locator('#tag').innerText()).split('\n').slice(1),
@@ -78,7 +74,7 @@ test('a cut can be turned 90 degrees, with the button, the R key and on the card
   await button(page, 'Undo').click();
   await page.keyboard.press('Escape');
   await tapId(page, id);
-  await page.locator('#info').getByRole('button', { name: 'Cut the other way' }).click();
+  await button(page, 'Cut the other way').click();
   await expect.poll(() => masses(page)).toBe(n + 1);
 });
 
@@ -122,7 +118,7 @@ test('the whole school is on its lot, which can be edited: its lines move, and s
     size = () => page.evaluate((i) => { const r = window.__merrick.P[i].foot[0][0]; return Math.abs(r.reduce((a, [x, y], k) => { const [u, v] = r[(k + 1) % r.length]; return a + x * v - u * y; }, 0)) / 2; }, school);
   await page.locator('#look').click();
   for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the bar with the tools
-  await layer(page, 'Lots');
+  await layer(page, 'Edit lots');
   const p = await spot(page, 200, 980);
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('#info .ihead h2')).toHaveText('School');
@@ -144,7 +140,7 @@ test('the whole school is on its lot, which can be edited: its lines move, and s
   await expect(page.locator('#zone')).toHaveValue('public');
   await page.locator('#zone').selectOption('T4');
   await expect(page.locator('#info .ihead h2')).toHaveText('Lot, T4');
-  await expect(button(page, 'Add a building')).toBeVisible();
+  await expect(page.locator('#putB')).toBeEnabled();
 });
 
 test('shapes a building floor by floor inside its envelope', async ({ page }) => {
@@ -154,7 +150,7 @@ test('shapes a building floor by floor inside its envelope', async ({ page }) =>
     before = await page.evaluate(() => window.__merrick.cam()),
     was = await places(page);
   await tapId(page, id);
-  await button(page, 'Shape the floors').click();
+  await button(page, 'Modify building design details').click();
   await expect(info.locator('.ihead h2')).toHaveText('Shape the floors');
   await expect(page.locator('#panel')).toBeHidden();
   await expect(page.locator('#blocks')).toBeHidden();
@@ -206,7 +202,7 @@ test('shapes a building floor by floor inside its envelope', async ({ page }) =>
 test('Escape leaves the shaping, and a part of a wall can be moved alone', async ({ page }) => {
   const id = await blockAt(page, AVE);
   await tapId(page, id);
-  await button(page, 'Shape the floors').click();
+  await button(page, 'Modify building design details').click();
   await page.locator('#info').getByRole('button', { name: 'All', exact: true }).click();
   await page.locator('#info').getByRole('button', { name: 'Middle' }).click();
   const sides = () => page.evaluate((i) => window.__merrick.P[i].layers[3].polys[0][0].length, id),
@@ -222,17 +218,18 @@ test('Escape leaves the shaping, and a part of a wall can be moved alone', async
 test('explanations show on hover, with the keyboard and with a tap, and not in the panel itself', async ({ page }) => {
   const tip = page.locator('#tip');
   await expect(page.locator('#panel')).not.toContainText('Puts a plain block on every lot');
-  await button(page, 'Fill from rules').hover({ force: true });
+  await button(page, 'Override changes, apply core zone rules').hover({ force: true });
   await expect(tip).toContainText('Puts a plain block on every lot');
-  await page.mouse.move(400, 500);
+  await page.mouse.move(700, 500);
   await expect(tip).toBeHidden();
   await tool(page, 'Merge').hover();
   await expect(tip).toContainText('Tap two buildings side by side');
-  await layer(page, 'Lots');
+  await layer(page, 'Edit lots');
   await tool(page, 'Merge').hover();
   await expect(tip).toContainText('Tap two lots side by side');
-  await page.mouse.move(400, 500);
+  await page.mouse.move(700, 500);
   // a tap on the ? opens it, and does not flip the switch beside it
+  await tab(page, 'Display');
   const q = button(page, 'About Main park');
   await q.click();
   await expect(tip).toContainText('Off clears it');
@@ -278,6 +275,7 @@ test.describe('with motion', () => {
     await page.waitForTimeout(400);
     await page.locator('[data-show=sound]').uncheck();
     // a block that is put down comes up from the ground, and stands at its height
+    for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the panel
     await tapId(page, await blockAt(page, AVE));
     await page.locator('#more').click();
     await is(page, 'Building', 7);

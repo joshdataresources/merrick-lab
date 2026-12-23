@@ -44,13 +44,20 @@ export const planRules = () => ({
   deck: { least: null, most: null, start: DECK_LEVELS },
 });
 
-const whole = (v) => (v === null ? null : Math.min(99, Math.max(1, Math.round(v))));
-/** A rule with some of its numbers changed. The other ones give way, so the least is never above the most. */
-export function changeRule(r, set) {
+/**
+ * Numbers for what the plan leaves open, from the user's layout of 2026-12-23. New buildings and parking there start with them
+ * and stay within them. They are not a rule of the plan, so they put nothing on the lots by themselves. A least of 0 levels
+ * is a surface lot.
+ */
+export const USUAL = { commercial: { least: 1, most: 8, start: 2 }, deck: { least: 0, most: 6, start: DECK_LEVELS } };
+
+const whole = (v, low) => (v === null ? null : Math.min(99, Math.max(low, Math.round(v))));
+/** A rule with some of its numbers changed. The other ones give way, so the least is never above the most. low: the lowest number that the least can be. */
+export function changeRule(r, set, low = 1) {
   const n = { ...r };
   for (const k of ['least', 'most', 'start'])
     if (k in set && (set[k] === null || Number.isFinite(set[k]))) {
-      n[k] = whole(set[k]);
+      n[k] = whole(set[k], k === 'least' ? low : 1);
       if (n[k] === null) continue;
       if (k === 'least') for (const j of ['start', 'most']) if (n[j] !== null && n[j] < n[k]) n[j] = n[k];
       if (k === 'most') for (const j of ['start', 'least']) if (n[j] !== null && n[j] > n[k]) n[j] = n[k];
@@ -70,3 +77,13 @@ export function ruleIn(rules, zone) {
     most = r.most ?? 99;
   return { least, most, start: Math.min(most, Math.max(least, r.start ?? least)) };
 }
+
+/** The least and the most in a zone, or for 'deck' in parking: of the rule, or else the usual ones. Nothing where there are none. */
+export function limitsIn(rules, zone) {
+  const r = rules[zone],
+    u = USUAL[zone];
+  if (!r || (!u && !ruleIn(rules, zone))) return undefined;
+  return { least: r.least ?? u?.least ?? 1, most: r.most ?? u?.most ?? 99 };
+}
+/** The floors that a new building in a zone starts with, when the zone has no rule of its own that says so. */
+export const startIn = (rules, zone) => (ruleIn(rules, zone) ? undefined : USUAL[zone]?.start);

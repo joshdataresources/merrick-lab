@@ -22,6 +22,7 @@ import * as handles from './ui/handles.js';
 import * as tag from './ui/tag.js';
 import * as tip from './ui/tip.js';
 import * as walls from './ui/walls.js';
+import * as labels from './ui/labels.js';
 import * as detail from './ui/detail.js';
 import * as life from './life/life.js';
 import { setNight } from './look/town.js';
@@ -40,7 +41,7 @@ app.riders = []; // what is dragged along with it
 app.detail = null; // the building that is shaped floor by floor, or the park that is designed: { id, park, floor, scope, part, view }
 app.turned = false; // cuts go square to the way they would go by themselves
 app.asking = null; // the question on the card: 'park', whether to clear the main park
-app.tool = 'select'; // what a tap or a drag on the model does: 'select', 'building', 'deck', 'cut', 'merge', 'erase' or 'paint'
+app.tool = 'select'; // what a tap or a drag on the model does: 'select', 'building', 'deck', 'park', 'label', 'cut', 'merge', 'erase', 'paint' or 'stand'
 app.paint = 'T5'; // the zone to paint with
 app.street = null; // where the camera stands on the street, when it does
 app.look = false; // whether the Render look is on
@@ -75,6 +76,7 @@ pointer.init();
 handles.init();
 walls.init();
 detail.init();
+labels.init();
 tag.init();
 tip.init();
 life.init();

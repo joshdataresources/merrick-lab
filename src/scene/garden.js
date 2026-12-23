@@ -3,7 +3,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { groundOf, inside } from '../layout/edits.js';
-import { fits, isPark, placeIn, WALK } from '../layout/garden.js';
+import { fits, isPark, pathsIn, placeIn, WALK } from '../layout/garden.js';
 import { fromSides } from '../layout/grove.js';
 import { bounds } from '../layout/shape.js';
 import { WALK_Y } from './design.js';
@@ -48,7 +48,7 @@ function site(c) {
   return {
     own,
     height: own < 0 ? () => WALK_Y : heights(own),
-    out: [...app.P.filter((b) => !b.cell && b.into === undefined && !b.up).flatMap(groundOf), ...app.board.stays.filter((s, i) => !s.park && !app.gone.has(i)).flatMap((s) => s.ground), ...app.houses].filter(near),
+    out: [...app.P.filter((b) => !b.cell && b.into === undefined && !b.up).flatMap(groundOf), ...app.board.stays.filter((s, i) => !s.park && !app.gone.has(i)).flatMap((s) => s.ground), ...app.houses.filter((h, i) => !app.housesGone.has(i))].filter(near),
   };
 }
 
@@ -97,11 +97,36 @@ export function parkGround(at) {
   return out.some((p) => inside(p, at)) ? null : height(at);
 }
 
+/** Whether a park is drawn in the Blender design, with paths of its own. */
+export const hasOwnPaths = (c) => site(c).own >= 0;
+const walks = new Map();
+/** The paths of a park, as polygons. They meet at the fountain, or where one would stand. */
+export function pathsOf(c) {
+  if (!c.paths || hasOwnPaths(c)) return [];
+  const f = fountainIn(c),
+    [x0, y0, x1, y1] = bounds(c.foot),
+    hub = (f || fountainIn(c, true))?.at ?? [(x0 + x1) / 2, (y0 + y1) / 2],
+    r = f ? app.board.fountain.r * f.s + WALK - 1 : 0,
+    { out } = site(c),
+    key = JSON.stringify([c.foot, hub, r, out]);
+  if (!walks.has(key)) walks.set(key, pathsIn(c.foot, hub, { r, out }));
+  return walks.get(key);
+}
+/** The paths in all the parks, as one group, level with the sidewalk. */
+export function drawPaths(list, id) {
+  const A = acc(),
+    G = new THREE.Group();
+  for (const p of list) pushPrism(A, p.map((r) => r.map(ground)), 0, WALK_Y + 0.12, { id });
+  if (A.ix.length) G.add(mesh(A, surface('paving')));
+  return G;
+}
+export const allPaths = () => app.P.filter((c) => c.paths && isPark(c, app.parkGone)).flatMap(pathsOf);
+
 /** The fountains on the board now. */
 export const fountains = () => app.P.filter((c) => isPark(c, app.parkGone) && c.fountain).map((c) => fountainIn(c)).filter(Boolean);
-/** Whether a tree has to go: the park has none, or it would hang over the water. */
+/** Whether a tree has to go: the park has none, it stands on a path, or it would hang over the water. */
 export function cleared(list) {
   const bare = app.P.filter((c) => isPark(c, app.parkGone) && c.trees === false).flatMap((c) => c.foot),
     r = app.board.fountain.r;
-  return ([x, y, , wide]) => bare.some((p) => inside(p, [x, y])) || list.some((f) => !f.own && Math.hypot(x - f.at[0], y - f.at[1]) < r * f.s + Math.max(WALK, wide));
+  return ([x, y, , wide]) => [...bare, ...app.paths].some((p) => inside(p, [x, y])) || list.some((f) => !f.own && Math.hypot(x - f.at[0], y - f.at[1]) < r * f.s + Math.max(WALK, wide));
 }

@@ -38,6 +38,10 @@ export function init() {
     get sel() {
       return app.sel;
     },
+    /** The names the user put on the board: { id, text, at }. */
+    get labels() {
+      return app.labels;
+    },
     /** Whether something is drawn over the model now, such as 'target' or 'streets'. */
     mark: (name) => !!app.marks?.[name],
     /** The cars and the people. */

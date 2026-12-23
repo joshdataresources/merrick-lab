@@ -25,6 +25,7 @@ const HALF = 0.5; // share of a lot under a building that is too much for a new 
 const FREE = 0.75; // share of a lot that has to be free to count as an open lot
 const ON_LOT = 0.2; // share of a lot, or of a mass, that counts as standing on it. Same as tools/build_design.py
 const MOST_PARTS = 20;
+const TEXT = 40; // letters on a label
 const WIDE = 60; // ft. Two buildings on one block this far apart can still become one, with the ground between them
 const ONTO = 0.25; // share of a mass that has to lie over another one for the two to become one
 
@@ -66,6 +67,7 @@ export function start(board) {
     empty: true,
     loaded: false, // the Blender design is on the board
     lines: {}, // a new one for every change to the lot lines
+    labels: [], // names that the user put on the board: { id, text, at }
     made: [], // what the last change made or changed
   };
 }
@@ -182,7 +184,7 @@ export function show(S) {
     const build = buildable(S, c);
     P[c.id] = { ...c, build, kept: kept(S, c) || undefined, free: build ? freeIn(c, list) : [], lines: linesSeen(c, over), rule: ruleIn(S.rules, c.zone) };
   }
-  return { P, rules: S.rules, hold: S.hold, cleared: S.empty, loaded: S.loaded, parkGone: S.parkGone, made: S.made };
+  return { P, rules: S.rules, hold: S.hold, cleared: S.empty, loaded: S.loaded, parkGone: S.parkGone, labels: S.labels, made: S.made };
 }
 /** The walk from the closest lot it stands on. */
 const nearest = (S, b) => under(S, b).reduce((m, [c]) => (m === undefined ? c.min : m), undefined);
@@ -326,7 +328,10 @@ function linked(list) {
   }
 }
 
-function drop(S, { ids, as, fit, at }) {
+/** A new building at the floors that came along with it, where its zone has no rule that says how many. */
+const started = (S, b, n) => (Number.isInteger(n) && n > 0 && !isParking(b) && !ruleOn(S, { ...b, ...place(S, b) }) ? setFloors(b, n, S.board.usual) : b);
+
+function drop(S, { ids, as, fit, at, n }) {
   if (!Array.isArray(ids) || (as !== 'building' && as !== 'deck')) return S;
   const found = ids.map((i) => S.things[i]).filter(here);
   if (!found.length || !here(S.things[ids[0]])) return S;
@@ -344,7 +349,7 @@ function drop(S, { ids, as, fit, at }) {
   if (!room) return S;
   const id = S.things.length,
     T = next(S, room.gone.map((i) => ({ ...S.things[i], into: null })));
-  return next(T, [make(T, id, room.foot, as, fit)]);
+  return next(T, [started(T, make(T, id, room.foot, as, fit), n)]);
 }
 
 /** A building where parking is, or parking where a building is, on the same ground. */
@@ -679,12 +684,14 @@ export function step(S, o) {
     return { ...follow(T, S), made: [S.main] };
   }
   // the plan
-  if (o.do === 'rule') return S.rules[o.zone] && o.set ? follow({ ...S, rules: { ...S.rules, [o.zone]: changeRule(S.rules[o.zone], o.set) }, made: [] }, S) : S;
+  if (o.do === 'rule') return S.rules[o.zone] && o.set ? follow({ ...S, rules: { ...S.rules, [o.zone]: changeRule(S.rules[o.zone], o.set, o.zone === 'deck' ? 0 : 1) }, made: [] }, S) : S;
   if (o.do === 'hold') return S.hold === !!o.on ? S : { ...S, hold: !!o.on, made: [] };
   if (o.do === 'zone') {
     const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c) && !ZONES[c.zone].fixed);
-    return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...c, zone: o.to })), { lines: {} }), S) : S;
+    return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...unmade(c), zone: o.to })), { lines: {} }), S) : S;
   }
+  if (o.do === 'makePark') return makePark(S, o.ids);
+  if (o.do === 'label') return label(S, o);
   if (o.do === 'keep') {
     // the user's own layout protects a lot for good. What stands on it goes. A house lot stays T2 here too
     const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && !kept(S, c));
@@ -716,7 +723,8 @@ export function step(S, o) {
     return T === S ? S : { ...T, made };
   }
   if (!here(b)) return S;
-  if (o.do === 'put') return b.cell ? drop(S, { ids: [o.id], as: o.as, fit: o.fit }) : o.as === 'building' || o.as === 'deck' ? switchTo(S, o.id, o.as) : S;
+  if (o.do === 'endPark') return endPark(S, b);
+  if (o.do === 'put') return b.cell ? putOn(S, b, o) : o.as === 'building' || o.as === 'deck' ? switchTo(S, o.id, o.as) : S;
   if (o.do === 'split') {
     const n = Math.min(MOST_PARTS, Math.round(o.n));
     if (o.by === 'lots') return b.cell ? S : cut(S, o.id, byLot(S, find(S, o.id)));
@@ -759,19 +767,71 @@ export function step(S, o) {
   return S;
 }
 
+/** A lot without what it got when it was made a park. */
+function unmade(c) {
+  if (!c.bare) return c;
+  const { bare, before, ...rest } = c;
+  return rest;
+}
+/**
+ * Lots that become a park. What stands on them goes, also what is there today, and a building that reaches over onto another
+ * lot is cut back to that one. House lots stay what they are, and so does what is protected.
+ */
+function makePark(S, list) {
+  const on = (c) => masses(S).some((b) => overlap(groundOf(b), c.foot) > 1),
+    set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !ZONES[c.zone].fixed && (!c.bare || c.zone !== 'park' || on(c)));
+  if (!set.length) return S;
+  // it remembers its zone, to go back to. One that was painted as a park has none
+  const T = next(S, set.map((c) => ({ ...c, zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }) })), { lines: {} });
+  return { ...follow(clearOff(T, set.flatMap((c) => c.foot)), S), made: set.map((c) => c.id) };
+}
+/** The zone that a park had before it was one, or has in the plan. Nothing when it always was a park, or for the main park. */
+export function zoneBefore(S, c) {
+  if (!c.cell || c.zone !== 'park' || c.main || kept(S, c)) return undefined;
+  const z = c.before ?? S.first[c.id]?.zone;
+  return z && z !== 'park' && !ZONES[z].fixed ? z : undefined;
+}
+/** A park that is a lot again, with its zone from before. */
+function endPark(S, c) {
+  const to = zoneBefore(S, c);
+  if (!to) return S;
+  const { trees, fountain, paths, ...rest } = unmade(c);
+  return { ...follow(next(S, [{ ...rest, zone: to }], { lines: {} }), S), made: [c.id] };
+}
+/** A building or parking on a lot. In a park it ends the park first, and then the plain block that comes back may be all there is to do. */
+function putOn(S, c, o) {
+  const T = buildable(S, c) ? S : endPark(S, c),
+    block = T !== S && blockOn(T, c.id);
+  if (!block) return drop(T, { ids: [c.id], as: o.as, fit: o.fit, n: o.n });
+  return o.as === 'deck' ? switchTo(T, block.id, 'deck') : { ...T, made: [block.id] };
+}
+
+/** A label put on the board, moved, renamed, or taken away with an empty text. */
+function label(S, { id, text, at }) {
+  const was = S.labels.find((l) => l.id === id);
+  if (id !== undefined && !was) return S;
+  const to = text === undefined ? was?.text : `${text}`.trim().slice(0, TEXT),
+    p = Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) ? at.map((v) => Math.round(v * 10) / 10) : was?.at,
+    n = (S.named || 0) + 1;
+  if (!p || (!was && !to) || (was && to === was.text && same(p, was.at))) return S;
+  if (!was) return { ...S, named: n, labels: [...S.labels, { id: n, text: to, at: p }], made: [] };
+  return { ...S, labels: S.labels.flatMap((l) => (l !== was ? [l] : to ? [{ id, text: to, at: p }] : [])), made: [] };
+}
+
 /**
  * What a park has. trees: false takes them all out. fountain: true puts one where it fits best, a point inside the park puts
- * it there, and false takes it away. The main park and the drawn square can have both too, as nothing is built.
+ * it there, and false takes it away. paths: true for paths. The main park and the drawn square can change too, as nothing is built.
  */
-function garden(S, b, { trees, fountain }) {
+function garden(S, b, { trees, fountain, paths }) {
   if (!isPark(b, S.parkGone)) return S;
-  const { trees: grown, fountain: was, ...c } = b,
+  const { trees: grown, fountain: was, paths: ways, ...c } = b,
     spot = Array.isArray(fountain) && fountain.length === 2 && fountain.every(Number.isFinite) && b.foot.some((p) => inside(p, fountain)),
     now = {
       trees: trees === true ? undefined : trees === false ? false : grown,
       fountain: fountain === false ? undefined : fountain === true ? true : spot ? fountain.map((v) => Math.round(v * 10) / 10) : was,
+      paths: paths === true ? true : paths === false ? undefined : ways,
     };
-  if (now.trees === grown && String(now.fountain) === String(was)) return S;
+  if (now.trees === grown && now.paths === ways && String(now.fountain) === String(was)) return S;
   for (const k in now) if (now[k] !== undefined) c[k] = now[k];
   return next(S, [c]);
 }
@@ -830,11 +890,12 @@ function parkBack(S) {
   return { ...S, things };
 }
 /** The main park and the school fields with nothing over them. What stands partly on them is cut back. */
-function offKept(S) {
-  const park = cells(S).filter((c) => kept(S, c)).flatMap((c) => c.foot),
-    things = [...S.things];
-  if (!park.length) return S;
-  for (const b of masses(S)) if (overlap(groundOf(b), park) > 1) things[b.id] = tidy(without(b, park) || { ...S.things[b.id], into: null });
+const offKept = (S) => clearOff(S, cells(S).filter((c) => kept(S, c)).flatMap((c) => c.foot));
+/** Some ground with nothing over it. */
+function clearOff(S, ground) {
+  const things = [...S.things];
+  if (!ground.length) return S;
+  for (const b of masses(S)) if (overlap(groundOf(b), ground) > 1) things[b.id] = tidy(without(b, ground) || { ...S.things[b.id], into: null });
   return { ...S, things };
 }
 

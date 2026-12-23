@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { button, DECK, expect, places, reload, spot, tab, tapId, test } from './helpers.js';
+import { button, DECK, expect, look as style, places, reload, spot, tab, tapId, test } from './helpers.js';
 
 const WALK = [22, 300], // on the sidewalk of Merrick Ave
   cam = (page) => page.evaluate(() => window.__merrick.cam()),
@@ -59,7 +59,6 @@ test('the street camera stands at 5.5 ft for everyone, and keeps a height the us
   await button(page, 'Go up').click();
   await tab(page, 'Display');
   await expect(page.locator('#eye')).toHaveValue('5.5');
-  await expect(page.locator('#stood')).toHaveText('');
   await page.locator('#eye').fill('900');
   await page.keyboard.press('Enter');
   await expect(page.locator('#eye')).toHaveValue('5.5'); // not a height for eyes
@@ -184,8 +183,8 @@ test('switching the render look off while it is still working shows the plain bo
     frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))),
     picture = async () => {
       await frame();
-      // the board between the bar, the legend and the panel, which scrolls to its switch
-      return (await page.screenshot({ clip: { x: 100, y: 170, width: 390, height: 350 } })).toString('base64');
+      // the board between the two columns, over the legend
+      return (await page.screenshot({ clip: { x: 310, y: 130, width: 170, height: 380 } })).toString('base64');
     },
     /** How many points of two pictures are not the same color. */
     apart = (a, b) =>
@@ -217,9 +216,7 @@ test('exports a render, lines and depth of one size, with the place of the camer
   await tab(page, 'Display');
   // something picked and colored, which has to stay out of the pictures
   await tapId(page, await page.evaluate(() => window.__merrick.P.find((b) => b.deck && b.ramp && b.into === undefined).id));
-  await tab(page, 'Zones');
-  await page.getByLabel('Zone colors').check();
-  await tab(page, 'Display');
+  await style(page, 'Zone color');
   const view = await cam(page),
     was = await places(page),
     { text, png } = await exported(page),
@@ -239,8 +236,7 @@ test('exports a render, lines and depth of one size, with the place of the camer
   expect([await places(page), await cam(page)]).toEqual([was, view]);
   await expect(page.locator('#info .ihead h2')).toHaveText('Parking deck');
   await expect(button(page, 'Export view')).toBeEnabled();
-  await tab(page, 'Zones');
-  await expect(page.getByLabel('Zone colors')).toBeChecked();
+  await expect(button(page, 'Zone color')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the camera file from the street has the eye height, the way it looks and the lens', async ({ page }) => {

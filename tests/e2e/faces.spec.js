@@ -2,14 +2,21 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blockAt, button, expect, tab, tapId, test } from './helpers.js';
+import { blockAt, button, expect, look, tab, tapId, test } from './helpers.js';
 
 const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave, near the middle of the view. Only the street is in front of it
-/** One in that row without balconies, which would hang over the windows, and clear of the panel. Not every building in the common style has them. */
+/** One in that row without balconies, which would hang over the windows, and with nothing of the interface over its front. Not every building in the common style has them. */
 const bare = async (page) => {
-  for (const y of [70, 30, -10, -60, -110]) {
-    const id = await blockAt(page, [60, y]);
-    if (id !== null && [1, 4].includes(id % 5)) return id;
+  for (const y of [350, 310, 270, 230, 190, 150, 110, 70, 30, -10, -60, -110]) {
+    const id = await blockAt(page, [60, y]),
+      clear = id !== null && (await page.evaluate((i) => {
+        const { P, at } = window.__merrick,
+          r = P[i].foot[0][0],
+          west = Math.min(...r.map((q) => q[0])),
+          ys = r.filter((q) => q[0] < west + 1).map((q) => q[1]);
+        return ys.every((v) => [0, 85].every((h) => { const p = at([west, v], h); return document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS'; }));
+      }, id));
+    if (clear && [1, 4].includes(id % 5)) return id;
   }
   throw new Error('no building without balconies there');
 };
@@ -58,7 +65,7 @@ const settled = (page) => page.waitForFunction(() => window.__merrick.still() > 
 
 test('every upper floor has its row of windows, also a new one, and the plain looks have none', async ({ page }) => {
   test.slow(); // several pictures in the Render look, without a graphics card
-  await page.setViewportSize({ width: 1000, height: 560 });
+  await page.setViewportSize({ width: 1300, height: 640 });
   await tab(page, 'Display');
   await page.locator('[data-show=trees]').uncheck();
   await page.locator('[data-show=names]').uncheck();
@@ -66,15 +73,15 @@ test('every upper floor has its row of windows, also a new one, and the plain lo
   for (let i = 0; i < 5; i++) await page.locator('#zin').click();
   const id = await bare(page),
     windows = (r) => r.filter(([through, above]) => through > 12 && through > 3 * above).length;
-  await page.mouse.move(500, 550);
+  await page.mouse.move(650, 630);
   // the usual view has painted fronts, and the white one is plain
   const skins = () => page.evaluate((i) => window.__merrick.skins(i), id);
   expect((await skins()).sort()).toEqual([expect.stringMatching(/^front common \d$/), expect.stringMatching(/^shops common \d$/)]);
-  await page.locator('[data-show=white]').check();
-  await page.mouse.move(500, 550);
+  await look(page, 'White mass');
+  await page.mouse.move(650, 630);
   expect(await skins()).toEqual(['white']);
   expect(windows(await rows(page, id))).toBe(0);
-  await page.locator('[data-show=white]').uncheck();
+  await look(page, 'Materials');
   await page.locator('#render').check();
   await settled(page);
   expect(windows(await rows(page, id))).toBe(5);
@@ -84,12 +91,11 @@ test('every upper floor has its row of windows, also a new one, and the plain lo
   expect(head).toBeLessThan(0.85);
   expect(foot).toBeLessThan(head / 2);
   // the white look and the zone colors stay plain massing, in this light too
-  for (const [where, key] of [['Display', 'white'], ['Zones', 'colors']]) {
-    await tab(page, where);
-    await page.locator(`[data-show=${key}]`).check();
+  for (const key of ['White mass', 'Zone color']) {
+    await look(page, key);
     await settled(page);
     expect(windows(await rows(page, id)), key).toBe(0);
-    await page.locator(`[data-show=${key}]`).uncheck();
+    await look(page, 'Materials');
   }
   await tapId(page, id);
   await page.locator('#more').click();
@@ -147,6 +153,8 @@ test('an exported view has no cars, people or lamps in it', async ({ page }) => 
   await tab(page, 'Display');
   for (let i = 0; i < 6; i++) await page.locator('#zin').click();
   expect(await page.evaluate(() => window.__merrick.life().shown)).toBe(true);
+  // the first picture after a zoom can have a point or two of another shade, with the town life or without
+  await save();
   const lively = await save();
   expect(await page.evaluate(() => window.__merrick.life().shown)).toBe(true); // it is back on the board
   await page.locator('[data-show=life]').uncheck();

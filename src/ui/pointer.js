@@ -1,4 +1,4 @@
-// What a tap, a drag and a hover do on the model. It goes by the tool in the bar at the top, and by what the tools work on:
+// What a tap, a drag and a hover do on the model. It goes by the tool at the top left, and by what the tools work on:
 // the buildings, or the lots under them. With Select, a tap picks and a drag moves only what it started on. A drag that
 // starts on nothing turns the view.
 import THREE from '../three-global.js';
@@ -17,6 +17,8 @@ import { renderer, stage } from '../scene/renderer.js';
 import { hint, say, setLayer, setTool } from './blocks.js';
 import { leave, pickFloor } from './detail.js';
 import { join, select } from './info.js';
+import { place as putLabel } from './labels.js';
+import { floorsAt } from './limits.js';
 import { walked } from './panel.js';
 import { tag } from './tag.js';
 import * as street from '../view/street.js';
@@ -75,7 +77,7 @@ function hit(e) {
   return { id: mass ?? lot, lot, point, at };
 }
 /** With the lots picked to work on, the lot under the pointer also through the block on it. */
-const forTool = (h) => (app.tool === 'paint' || (onLots() && ['select', 'cut', 'merge'].includes(app.tool)) ? { ...h, id: h.lot } : h);
+const forTool = (h) => (app.tool === 'paint' || app.tool === 'park' || (onLots() && ['select', 'cut', 'merge'].includes(app.tool)) ? { ...h, id: h.lot } : h);
 
 /** The point on a level plane under the pointer, in the design's axes. */
 export function onGround(e, y) {
@@ -89,22 +91,43 @@ export const target = hit;
 
 // ---- Dropping
 
-const block = (ids, as, at) => ({ do: 'drop', as, ids, at, fit: app.S.fit });
+const block = (ids, as, at) => (as === 'park' ? { do: 'makePark', ids } : { do: 'drop', as, ids, at, fit: app.S.fit, ...floorsAt(ids[0], as) });
 let shown = '';
 /** Shows what dropping a block on some lots would give, with its size. null takes it away. */
 export function preview(ids, as, at) {
   const key = ids ? `${as} ${app.S.fit} ${ids}` : '';
   if (key === shown) return;
   shown = key;
+  if (as === 'label') return;
+  if (as === 'park') return greened(ids);
+  mark('hover', null);
   const v = ids && tryOut(block(ids, as, at)),
     b = v && v.made.length ? v.P[v.made[0]] : null;
   showGhost(b);
   tag(b ? `${sizeText(groundOf(b))}\n${b.floors} ${b.deck ? 'level' : 'floor'}${b.floors === 1 ? '' : 's'}` : null, b && middle(groundOf(b)), b ? b.H : 0);
 }
 
+/** The lots that would become a park, in green. */
+function greened(ids) {
+  const set = (ids || []).map((i) => app.P[i]).filter((b) => b.cell),
+    g = set.length ? around([], C.zpark) : null;
+  for (const b of set) g.add(...tint(b.foot, C.zpark, 0.55).children, ...designOutline(b, { color: C.zpark, px: 3 }).children);
+  mark('hover', g);
+  const b = set[0];
+  tag(b ? (tryOut(block(ids, 'park')) ? `${set.length > 1 ? `${set.length} parks` : 'A park'}\n${Math.round(area(set.flatMap((c) => c.foot))).toLocaleString('en-US')} sq ft` : NO_PARK(b)) : null, b && middle(b.foot), 0);
+}
+/** Why a lot can't become a park. */
+const NO_PARK = (b) => (b.zone === 'park' ? 'This is a park already' : b.kept ? 'This lot is protected' : 'House lots keep their houses');
+
 /** Puts a block on the board and picks it, so it can be moved and stretched right away. */
 export function drop(ids, as, at) {
   const b = app.P[ids[0]];
+  if (as === 'park') {
+    setTool('select');
+    const done = change(block(ids, as), { pick: true });
+    if (!done) say(`${NO_PARK(b)}.`);
+    return select(done ? app.sel : b.id, done ? app.sel : b.id);
+  }
   setLayer('mass');
   setTool('select');
   if (change(block(ids, as, at), { pick: true })) return;
@@ -131,7 +154,7 @@ function showCut(c, y = 0) {
 }
 
 const NOTHING = () => (onLots() ? 'No lot to cut here' : 'No building here');
-const OTHER = () => (onLots() ? 'Pick Buildings in the bar to cut what stands on it.' : 'Pick Lots in the bar to cut the lot.');
+const OTHER = () => (onLots() ? 'Pick Edit buildings on the Build tab to cut what stands on it.' : 'Pick Edit lots on the Build tab to cut the lot.');
 function makeCut(c) {
   showCut(null);
   if (!c || !c.ids.length) return say(`${NOTHING()}. ${OTHER()}`);
@@ -205,7 +228,7 @@ function letGo(keep) {
 
 // ---- Pressing
 
-const MODE = { select: 'move', building: 'cover', deck: 'cover', cut: 'cut', merge: 'gather', paint: 'paint' };
+const MODE = { select: 'move', building: 'cover', deck: 'cover', park: 'paint', cut: 'cut', merge: 'gather', paint: 'paint' };
 
 function down(e) {
   // a second finger zooms, so what the first one holds goes back
@@ -225,7 +248,8 @@ function down(e) {
   app.ctl.enabled = !mode;
   if (mode) settle();
   if (mode === 'cover') preview(press.ids, app.tool, press.at);
-  if (mode === 'gather' || mode === 'paint') gathered();
+  if (app.tool === 'park' && mode) preview(press.ids, 'park');
+  else if (mode === 'gather' || mode === 'paint') gathered();
   if (mode === 'cut') showCut(tapCut(h.id, h.at), tall(app.P[h.id]));
 }
 
@@ -296,7 +320,7 @@ function move(e) {
   if (id == null || press.ids.includes(id)) return press.mode === 'gather' && press.no != null && ((press.no = null), gathered());
   if (press.mode === 'paint') {
     press.ids.push(id);
-    return gathered();
+    return app.tool === 'park' ? preview(press.ids, 'park') : gathered();
   }
   if (press.mode === 'gather') {
     if (press.no === id) return;
@@ -331,6 +355,7 @@ function up(e) {
   stop();
   if (p.mode === 'cover') return drop(p.ids, app.tool, p.at);
   if (p.mode === 'cut') return makeCut(far ? p.cut : tapCut(p.id, p.at));
+  if (app.tool === 'park' && p.mode) return drop(p.ids, 'park');
   if (p.mode === 'paint') {
     if (change({ do: 'zone', ids: p.ids, to: app.paint })) return;
     select(onLots() ? p.id : standing(app.P, p.id), p.id);
@@ -353,15 +378,14 @@ function up(e) {
   if (far) return;
   if (app.detail) return pickFloor(hit(e));
   const { id, lot } = forTool(hit(e));
-  if (app.tool === 'merge') return say(`${onLots() ? 'There is no lot' : 'There is no building'} there. ${onLots() ? 'Buildings merge with Buildings picked in the bar.' : 'Pick Lots in the bar to merge lots.'}`);
+  if (app.tool === 'merge') return say(`${onLots() ? 'There is no lot' : 'There is no building'} there. ${onLots() ? 'Pick Edit buildings on the Build tab to merge those.' : 'Pick Edit lots on the Build tab to merge lots.'}`);
   if (app.tool === 'cut') return makeCut(null);
   if (app.tool === 'stand') return stand(e);
+  if (app.tool === 'label') return putLabel(hit(e).at);
   // the tap was on a lot that can't be built on
   if ((app.tool === 'building' || app.tool === 'deck') && id != null) return drop([id], app.tool, p.at);
   if (app.tool === 'erase') {
     if (isMass(id)) erase(id);
-  } else if (app.joining && app.tool === 'select') {
-    if (id != null && id !== app.sel && !mergeNow([app.sel, id])) say(`Can't merge these. ${why(app.sel, id)}`);
   } else if (id != null && app.P[id].cell) select(onLots() ? id : standing(app.P, id), id);
   else select(id, lot);
 }
@@ -402,15 +426,17 @@ function look(e) {
     style = renderer.domElement.style;
   if (app.street) return void (style.cursor = isMass(id) && (!app.detail || id === app.detail.id) ? 'pointer' : 'grab');
   if (app.detail) return void (style.cursor = id === app.detail.id && (!app.detail.park || b.fountain) ? 'pointer' : '');
-  style.cursor = app.tool === 'stand' ? 'crosshair' : movable(id) ? 'grab' : b && app.tool !== 'select' && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
+  style.cursor = app.tool === 'stand' || app.tool === 'label' ? 'crosshair' : movable(id) ? 'grab' : b && app.tool !== 'select' && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
   // the target goes where one would stand, and what is under it does not matter
   if (app.tool === 'stand') return void aimAt(isMass(id) ? null : at);
   if (app.tool === 'building' || app.tool === 'deck') return preview(b && (!b.cell || b.build) ? [id] : null, app.tool, at);
+  if (app.tool === 'park') return preview(b ? [id] : null, 'park');
   if (app.tool === 'cut') {
     if (b && !!b.cell === onLots()) return showCut(tapCut(id, at), tall(b));
     showCut(null);
     return b && tag(NOTHING(), middle(shapeOf(b)), tall(b));
   }
+  if (app.tool === 'label') return;
   const key = b ? `${id} ${app.tool} ${app.sel}` : null;
   if (key === hovered) return;
   hovered = key;

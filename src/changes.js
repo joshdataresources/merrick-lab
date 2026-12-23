@@ -10,13 +10,15 @@ let after = () => {},
 export const onChange = (fn) => (after = fn);
 
 const last = () => states[states.length - 1];
+/** The board after one more change. Reset goes back to the board as it opens, and can be undone like any other change. */
+const next = (c) => (c.do === 'reset' ? states[0] : step(last(), c));
 /** The board as it would be with one more change: { P, rules, hold, made }, or nothing when the change does nothing. */
 export function tryOut(c) {
-  const S = step(last(), c);
+  const S = next(c);
   return S === last() ? null : show(S);
 }
 /** True when a change would do something. */
-export const would = (c) => step(last(), c) !== last();
+export const would = (c) => next(c) !== last();
 
 function run() {
   const v = show(last());
@@ -26,6 +28,7 @@ function run() {
   app.hold = v.hold;
   app.loaded = v.loaded; // the Blender design is on the board
   app.parkGone = v.parkGone; // the main park was cleared
+  app.labels = v.labels; // the names the user put on it
 }
 
 /** The board as it opens: the plan with the layout the user laid out on it, or the plan alone with ?plain in the address. */
@@ -40,7 +43,7 @@ export function init() {
   states = [opened(app.board)];
   // a change that no longer does anything is left out
   for (const c of load(app.design)) {
-    const S = step(last(), c);
+    const S = next(c);
     if (S === last()) continue;
     states.push(S);
     app.changes.push(c);
@@ -67,7 +70,7 @@ function update() {
 
 /** Makes a change, and picks what it made with pick. False when it did nothing. */
 export function change(c, { pick = false } = {}) {
-  const S = step(last(), c);
+  const S = next(c);
   if (S === last()) return false;
   states.push(S);
   app.changes.push(c);

@@ -27,7 +27,7 @@ import { sources } from './walls.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const area = (polys) => polys.reduce((a, p) => a + polyArea(p), 0);
-const seg = (label, list, on, tip = '') => `<div class="pick"><span>${label}${tip}</span><div class="seg" role="group" aria-label="${label}">${list.map(([id, l]) => `<button data-${label.split(' ')[0].toLowerCase()}="${id}" aria-pressed="${id === on}">${l}</button>`).join('')}</div></div>`;
+const seg = (label, list, on, tip = '') => `<div class="pick"><h3>${label}${tip}</h3><div class="tabs" role="group" aria-label="${label}">${list.map(([id, l]) => `<button data-${label.split(' ')[0].toLowerCase()}="${id}" aria-pressed="${id === on}">${l}</button>`).join('')}</div></div>`;
 
 const now = () => app.P[app.detail.id];
 /** The floors that are picked, by their number from the ground, which is 0. */
@@ -177,11 +177,11 @@ const TIP = {
   pick: 'Pick floors here or tap one on the building. Then pull the handles on its walls: in to step a floor back, out to push it over the floors below.',
   part: 'Moves a part of a wall instead of all of it, for a bay that sticks out, a recess or a corner that is cut away.',
   env: 'The glass box is what this building can fill: its lots, up to the most floors of the zone. The thin line is the least floors. Change the numbers on the Zones tab.',
-  face: 'The windows of the picked floors. The style of the whole building is on its card.',
+  face: 'The windows of the picked floors. The type of the whole building is on its card.',
 };
 
 const TOP = (title, down) => `<div class="ihead"><h2>${title}</h2><button id="done" class="btn main" data-key="done">Done</button></div>
-    <div class="btns tight">${app.street ? '<button class="btn" data-do="above" data-key="street">Go back up</button>' : `<button class="btn" data-do="street" data-key="street">${down}</button>`}</div>${app.street && !app.detail.park ? '<p class="note">Every change shows here right away. Walls are moved from above.</p>' : ''}`;
+    <div class="inner"><div class="btns">${app.street ? '<button class="btn" data-do="above" data-key="street">Go back up</button>' : `<button class="btn" data-do="street" data-key="street">${down}</button>`}</div>${app.street && !app.detail.park ? '<p class="note">Every change shows here right away. Walls are moved from above.</p>' : ''}</div>`;
 const UNDO = () => `<button class="btn" data-do="undo" data-key="undo" ${app.changes.length ? '' : 'disabled'}>Undo</button>`;
 
 function panel(el) {
@@ -200,26 +200,26 @@ function panel(el) {
     less = floorsAllowed(b, b.floors - 1, app.hold) !== b.floors,
     ghosts = e.most ? Math.max(0, e.most - floors.length) : 0;
   el.innerHTML = `${TOP('Shape the floors', 'See it from the street')}
-    <div class="stack" role="listbox" aria-label="Floors" aria-multiselectable="true">
+    <section><h3>Floors</h3><div class="stack" role="listbox" aria-label="Floors" aria-multiselectable="true">
       ${Array.from({ length: ghosts }, (_, i) => `<div class="ghost">${e.most - i}</div>`).join('')}
       ${floors
         .map((l, i) => `<button role="option" data-floor="${i}" data-key="f${i}" aria-selected="${i >= from && i <= to}"><b>${i + 1}</b><i style="width:${Math.max(12, (100 * area(l.polys)) / widest)}%"></i><span>${fmt(area(l.polys))} sq ft</span></button>`)
         .reverse()
         .join('')}
     </div>
-    <div class="btns tight"><button class="btn" data-do="less" data-key="less" ${less ? '' : 'disabled'}>− Floor</button><button class="btn" data-do="more" data-key="more" ${more ? '' : 'disabled'}>+ Floor</button></div>
-    ${seg('Pick floors', [['one', 'This one'], ['up', 'And above'], ['all', 'All']], app.detail.scope, help(TIP.pick, 'picking floors'))}
+    <div class="btns tight"><button class="btn" data-do="less" data-key="less" ${less ? '' : 'disabled'}>− Floor</button><button class="btn" data-do="more" data-key="more" ${more ? '' : 'disabled'}>+ Floor</button></div></section>
+    <section>${seg('Pick floors', [['one', 'This one'], ['up', 'And above'], ['all', 'All']], app.detail.scope, help(TIP.pick, 'picking floors'))}
     ${app.street ? '' : seg('Wall to move', PARTS, app.detail.part, help(TIP.part, 'moving a part of a wall'))}
     ${row('face', 'Windows', TIP.face, `<select id="face" data-key="face"><option value="" ${face === '' ? 'selected' : ''}>As the building, ${STYLES[styleOf(b)].name}</option>${face === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${Object.entries(STYLES).map(([k, s]) => `<option value="${k}" ${k === face ? 'selected' : ''}>${s.name}</option>`).join('')}</select>`)}
-    ${row('balconies', 'Balconies', '', `<select id="balconies" data-key="balconies"><option value="" ${bal === 'style' ? 'selected' : ''}>As the style${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}</option>${bal === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${[['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => `<option value="${k}" ${String(bal) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-    <h2>Envelope${help(TIP.env, 'the envelope')}</h2>
+    ${row('balconies', 'Balconies', '', `<select id="balconies" data-key="balconies"><option value="" ${bal === 'style' ? 'selected' : ''}>As its type${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}</option>${bal === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${[['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => `<option value="${k}" ${String(bal) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+    </section><section><h3>Envelope${help(TIP.env, 'the envelope')}</h3>
     <dl>
       <dt>Floor area</dt><dd>${fmt(total)} sq ft</dd>
       ${e.most ? `<dt>The zone allows</dt><dd>${e.least} to ${e.most} floors, ${fmt(e.H)} ft</dd><dt>Envelope used</dt><dd>${fmt((100 * total) / room)}%</dd>` : '<dt>The zone allows</dt><dd>Not set</dd>'}
       <dt>Ground covered</dt><dd>${fmt((100 * area(groundOf(b))) / area(e.foot))}%</dd>
     </dl>
     ${e.most ? `<div class="meter" role="img" aria-label="${fmt((100 * total) / room)}% of the envelope is used"><i style="width:${Math.min(100, (100 * total) / room)}%"></i></div>` : ''}
-    <div class="btns">${UNDO()}<button class="btn" data-do="plain" data-key="plain" ${tryOut({ do: 'plain', id: b.id }) ? '' : 'disabled'}>Straight floors</button></div>`;
+    <div class="btns">${UNDO()}<button class="btn" data-do="plain" data-key="plain" ${tryOut({ do: 'plain', id: b.id }) ? '' : 'disabled'}>Straight floors</button></div></section>`;
 }
 
 /** Draws the panel and the marks again. The card does this after every change while something is designed. */

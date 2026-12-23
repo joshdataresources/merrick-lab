@@ -4,13 +4,14 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { common, minus, pairs } from '../layout/clip.js';
 import { housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
+import { round, WALK } from '../layout/garden.js';
 import { grove, parkTrees } from '../layout/grove.js';
 import { seams } from '../layout/seam.js';
 import { rimOf, STYLES, styleOf } from '../look/facade.js';
 import { faceOf, glassOf } from '../look/skins.js';
 import { frontOf, town } from '../look/town.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
-import { cleared, drawFountains, fountains } from './garden.js';
+import { allPaths, cleared, drawFountains, drawPaths, fountains, pathsOf } from './garden.js';
 import { C, floorTex, surface } from './materials.js';
 import { props } from './props.js';
 import { scene } from './renderer.js';
@@ -92,8 +93,12 @@ function parks() {
     low = onGround(trees);
   for (const b of app.P)
     if (b.cell && b.into === undefined && b.zone === 'park' && !b.main) {
-      const k = JSON.stringify(b.foot);
-      if (!grown.has(k)) grown.set(k, b.foot.flatMap((poly) => grove(poly, { ...kind, taken: low, out: held }).map(([x, y, , r, h]) => [x, y, TILE_Y, r, h])));
+      // a lot that was made a park has nothing left on it
+      // and the trees make room for the fountain and the paths
+      const f = app.fountains.find((f) => f.id === b.id),
+        ways = [...pathsOf(b), ...(f ? [round(f.at, app.board.fountain.r * f.s + WALK)] : [])],
+        k = JSON.stringify([b.foot, !!b.bare, ways]);
+      if (!grown.has(k)) grown.set(k, b.foot.flatMap((poly) => grove(poly, { ...kind, taken: low, out: [...(b.bare ? [] : held), ...ways] }).map(([x, y, , r, h]) => [x, y, TILE_Y, r, h])));
       out.push(...grown.get(k));
     }
   return out;
@@ -105,19 +110,17 @@ function plant() {
   const more = parks(),
     out = cleared(app.fountains),
     t = treesLeft([...trees, ...more], app.P, app.plan, !app.loaded, app.parkGone ? mainPark() : null).filter((x) => !out(x)),
-    key = `${t.length} ${more.length} ${more[0]?.[0]} ${app.P.filter((c) => c.trees === false).map((c) => c.id)} ${app.fountains.map((f) => f.at)}`;
+    key = `${t.length} ${more.length} ${more[0]?.[0]} ${app.P.filter((c) => c.trees === false).map((c) => c.id)} ${app.fountains.map((f) => f.at)} ${JSON.stringify(app.paths)}`;
   app.treesNow = t;
   if (stays(app.designTrees, key)) return;
   app.designTrees = swap(app.designTrees, treeGroup(t));
   app.designTrees.userData.key = key;
 }
 
-let boxes; // [x0, y0, x1, y1] of each house
 /** The houses, as four walls and a gable roof along the longer side, without the ones that something was built over. A tap on one finds its lot. */
 function settle() {
-  const D = app.design;
-  boxes = boxes || Array.from({ length: D.houses.length / 15 }, (_, h) => D.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10));
-  const gone = housesGone(app.P, boxes),
+  const D = app.design,
+    gone = app.housesGone,
     key = [...gone].sort().join();
   if (stays(app.designHouses, key)) return;
   const kinds = HOUSES.map(() => acc()),
@@ -166,10 +169,24 @@ function keep() {
   G.userData.key = key;
 }
 
-/** The fountains in the parks. */
+let boxes; // [x0, y0, x1, y1] of each house
+/** Which houses are gone now. */
+function count() {
+  const { houses: h } = app.design;
+  boxes = boxes || Array.from({ length: h.length / 15 }, (_, i) => h.slice(i * 15, i * 15 + 4).map((v) => v / 10));
+  app.houses = app.houses || boxes.map(([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]);
+  app.housesGone = housesGone(app.P, boxes);
+}
+
+/** The paths and the fountains in the parks. */
 function splash() {
-  app.houses = app.houses || Array.from({ length: app.design.houses.length / 15 }, (_, h) => app.design.houses.slice(h * 15, h * 15 + 4).map((v) => v / 10)).map(([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]);
   app.fountains = fountains();
+  app.paths = allPaths();
+  const way = JSON.stringify(app.paths);
+  if (!stays(app.designPaths, way)) {
+    app.designPaths = swap(app.designPaths, drawPaths(app.paths, BELOW));
+    app.designPaths.userData.key = way;
+  }
   const key = JSON.stringify([app.fountains, app.gone.has(app.board.fountain.stay)]);
   if (stays(app.designFountains, key)) return;
   app.designFountains = swap(app.designFountains, drawFountains(app.fountains, BELOW));
@@ -223,6 +240,7 @@ export function buildDesignContext() {
 }
 /** What stands on the ground, without what something was built over. */
 function fill() {
+  count();
   keep();
   splash();
   plant();
@@ -269,7 +287,7 @@ function lots(list) {
     bare = app.S.layer === 'lot' && !app.clean && !app.drawing;
   for (const c of list) {
     // the parks along Sunrise stay green until something is built there
-    const color = colors ? (TWO[c.zone]?.[0] ?? `z${c.zone}`) : !c.build ? null : c.park ? 'grass' : 'open';
+    const color = colors ? (TWO[c.zone]?.[0] ?? `z${c.zone}`) : c.bare ? 'grass' : !c.build ? null : c.park ? 'grass' : 'open';
     // the main park's own drawing covers its whole lot, a little lower in places than a zone's color
     if (color && !(c.main && !app.parkGone))
       for (const p of c.build && !bare ? c.free : c.foot) {
@@ -534,7 +552,7 @@ export function envelopeMark({ foot, H, low }, up = 0) {
 /** Everything on the board. What is being dragged or stretched is a group of its own, so it can change alone. */
 export function buildDesignScene(G) {
   fill();
-  app.pick.push(...app.designHouses.children, ...app.designStays.children, ...app.designFountains.children);
+  app.pick.push(...app.designHouses.children, ...app.designStays.children, ...app.designPaths.children, ...app.designFountains.children);
   const here = app.P.filter((b) => b.into === undefined),
     all = here.filter((b) => !b.cell),
     held = (b) => b.id === app.held || b.id === app.detail?.id || app.riders.includes(b.id) || (app.lifting && b.under === app.held);
