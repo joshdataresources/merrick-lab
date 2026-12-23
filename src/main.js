@@ -6,6 +6,7 @@ import { app } from './app.js';
 import { fresh } from './state.js';
 import { pairs } from './layout/clip.js';
 import { readBoard } from './layout/design.js';
+import { NAMED } from './layout/streets.js';
 import * as renderer from './scene/renderer.js';
 import * as materials from './scene/materials.js';
 import * as background from './scene/background.js';
@@ -54,7 +55,8 @@ app.station = at(data.station);
 app.onSunrise = at(data.names.sunrise);
 app.onMerrick = at(data.names.merrick);
 // the same two names on the design's straight streets, in its own axes
-app.designNames = { sunrise: onMap([-450, -490]), merrick: onMap([-23, 560]) };
+const [merrick, sunrise] = NAMED.map(([, p]) => onMap(p));
+app.designNames = { sunrise, merrick };
 app.shadows = () => (renderer.renderer.shadowMap.needsUpdate = true);
 
 const dark = matchMedia('(prefers-color-scheme: dark)');

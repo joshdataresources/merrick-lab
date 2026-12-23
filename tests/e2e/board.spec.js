@@ -47,7 +47,7 @@ test('the tabs change the panel and nothing on the board', async ({ page }) => {
 test('one card for the lot, its zone and the block on it, also from a tap on its ground', async ({ page }) => {
   const info = page.locator('#info'),
     id = await tap(page, HOUSE);
-  await expect(info.locator('.ihead h2')).toHaveText('Building, T3');
+  await expect(info.locator('.ihead h2')).toHaveText('51 Smith St, 11566');
   await is(page, 'Building', 3);
   for (const t of ['The plan asks for2 to 3 floors', 'Height37 ft, 3 floors', 'There today', 'Walk to the station']) await expect(info).toContainText(t);
   await expect(page.locator('#zone')).toHaveValue('T3');
@@ -190,7 +190,7 @@ test('parking has levels, down to a surface lot, and switches to a building and 
     less = button(page, 'Remove a level'),
     was = await covers(page, id);
   await is(page, 'Parking', 2);
-  await expect(page.locator('#info .ihead h2')).toHaveText('Parking deck');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Foreman Pl and Fisher Ave');
   await less.click();
   await less.click();
   await is(page, 'Parking', 0);
@@ -352,7 +352,7 @@ test('a building dragged onto a deck stands on its roof', async ({ page }) => {
   await drag(page, a, b, 12);
   await expect(page.locator('#tag')).toContainText('On the roof of the parking');
   await page.mouse.up();
-  await expect(page.locator('#info .ihead h2')).toHaveText('Building on a parking deck');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Foreman Pl and Fisher Ave (on a parking deck)');
   await expect(page.locator('#info')).toContainText('Its roof is at');
   // the deck takes it along, and can't be switched from under it
   await tapId(page, deck);
@@ -377,7 +377,7 @@ test('dragging a building over the one beside it merges the two', async ({ page 
   await expect(tag).toHaveText('Let go to merge with this building');
   await page.mouse.up();
   expect(await masses(page)).toBe(n - 1);
-  await expect(page.locator('#info .ihead h2')).toHaveText('Building on 2 lots');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Benson Ln (2 lots)');
   expect(Math.abs((await covers(page, b)) - size)).toBeLessThan(5);
   await expect(tag).toBeHidden();
   await button(page, 'Undo').click();
@@ -496,7 +496,7 @@ test('drags the parking block onto a lot, pulls it smaller, and puts a building 
   await expect(page.locator('#tag')).toContainText('2 levels');
   await page.mouse.up();
   await expect(page.locator('#chip')).toBeHidden();
-  await expect(info.locator('.ihead h2')).toHaveText('Parking deck, T5 and commercial');
+  await expect(info.locator('.ihead h2')).toHaveText('2162 Hewlett Ave, 11566');
   await is(page, 'Parking', 2);
   const id = await blockAt(page, BIG),
     full = await covers(page, id);
@@ -512,7 +512,7 @@ test('drags the parking block onto a lot, pulls it smaller, and puts a building 
   await tool(page, 'Building').click();
   const rest = await page.evaluate((i) => { const m = window.__merrick, r = m.P[i].free[0][0], xs = r.map((p) => p[0]), ys = r.map((p) => p[1]); return m.at([Math.max(...xs) - 20, (Math.min(...ys) + Math.max(...ys)) / 2]); }, await lotAt(page, BIG));
   await page.mouse.click(rest.x, rest.y);
-  await expect(info.locator('.ihead h2')).toHaveText('Building, T5 and commercial');
+  await expect(info.locator('.ihead h2')).toHaveText('2162 Hewlett Ave, 11566');
   await expect(page.locator('#sum')).toContainText('1 building.');
   await reload(page);
   await expect(page.locator('#sum')).toContainText('1 building.');

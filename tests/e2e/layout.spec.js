@@ -39,7 +39,7 @@ test('the Park tool makes a lot a park, takes off what stands there, and Clear g
   await expect(hint(page)).toContainText('Tap a lot for the park');
   await page.mouse.click(p.x, p.y);
   await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
-  await expect(title(page)).toHaveText('Park');
+  await expect(title(page)).toHaveText('Park, 51 Smith St, 11566');
   await expect(page.locator('#putP')).toHaveAttribute('aria-pressed', 'true');
   expect(await masses(page)).toBe(n - 1);
   expect(await parks(page)).toContain(lot);
@@ -69,6 +69,59 @@ test('the card turns a building into parking or a park, and back', async ({ page
   await is(page, 'Building', 3);
   await page.locator('#putD').click();
   await is(page, 'Parking', 2);
+});
+
+test('the headers are as clear as the rest, and nothing scrolls behind them', async ({ page }) => {
+  await tap(page, HOUSE);
+  const look = (sel) => page.locator(sel).evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).backdropFilter]);
+  for (const sel of ['#info .ihead', '#panel > header']) expect(await look(sel), sel).toEqual(['rgba(0, 0, 0, 0)', 'none']);
+  await page.setViewportSize({ width: 1024, height: 600 });
+  for (const sel of ['#info', '#panel']) {
+    const [card, head] = [page.locator(sel), page.locator(`${sel} > :first-child`)],
+      at = await head.boundingBox();
+    const body = await card.locator('.body').evaluate((e) => ((e.scrollTop = 1e4), [e.scrollTop, e.getBoundingClientRect().top]));
+    expect(body[0], sel).toBeGreaterThan(0);
+    expect(body[1], sel).toBeGreaterThanOrEqual(at.y + at.height - 1);
+    expect(await head.boundingBox(), sel).toEqual(at);
+  }
+  // a change on the card draws it again, and it stays where it was scrolled to
+  const top = () => page.locator('#info .body').evaluate((e) => e.scrollTop);
+  await page.locator('#info .body').evaluate((e) => (e.scrollTop = 40));
+  await page.locator('#more').click({ force: true });
+  expect(await top()).toBe(40);
+});
+
+test('the panel says on every tab where the streets and addresses are from', async ({ page }) => {
+  for (const t of ['Build', 'Zones', 'Display', 'Today']) {
+    await tab(page, t);
+    const credit = page.locator('#panel .credit');
+    await expect(credit).toContainText('© OpenStreetMap contributors');
+    await expect(credit.getByRole('link')).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+  }
+});
+
+test('parking decks are gray', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    const c = await page.evaluate(() => { const e = document.createElement('i'); e.style.color = 'var(--deck)'; document.body.append(e); const v = getComputedStyle(e).color.match(/\d+/g).map(Number); e.remove(); return v; });
+    expect(Math.max(...c) - Math.min(...c), `${colorScheme} ${c}`).toBeLessThan(12);
+  }
+});
+
+test('the card says Object type over its tabs, and the address or the street of a building', async ({ page }) => {
+  await tap(page, HOUSE);
+  const head = page.locator('#info .body h3').first();
+  await expect(head).toHaveText('Object type');
+  expect((await head.boundingBox()).y).toBeLessThan((await box(page, '#putB')).y);
+  await expect(page.getByRole('group', { name: 'Object type' })).toBeVisible();
+  // the address its lot has today
+  await expect(title(page)).toHaveText('51 Smith St, 11566');
+  await page.keyboard.press('Escape');
+  // this one has none, so it is called after its street
+  await tap(page, [60, 600]);
+  await expect(title(page)).toHaveText('Merrick Ave');
+  await page.locator('#putP').click();
+  await expect(title(page)).toHaveText('Park, Merrick Ave');
 });
 
 test('paths and a fountain go into the park that is picked, and the trees make room', async ({ page }) => {
@@ -175,7 +228,7 @@ test('a lot is cut into equal parts from the Build tab, and only with one picked
     n = await cells(),
     p = await spot(page, ...HOUSE);
   await page.mouse.click(p.x, p.y);
-  await expect(title(page)).toHaveText('Lot, T3');
+  await expect(title(page)).toHaveText('Lot, 51 Smith St, 11566');
   await page.getByLabel('Equal parts', { exact: true }).fill('3');
   await button(page, 'Cut across the longer way').click();
   await expect.poll(cells).toBe(n + 2);

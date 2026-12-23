@@ -18,6 +18,7 @@ import THREE from '../three-global.js';
 import { frontOf } from '../view/front.js';
 import { footing, look, returnTo, stand, underfoot } from '../view/street.js';
 import { say, setLayer, setTool } from './blocks.js';
+import { fill, toTop } from './card.js';
 import { select } from './info.js';
 import { goUp, show, walked } from './panel.js';
 import * as park from './park.js';
@@ -62,7 +63,7 @@ export function enter(id) {
   if (!app.street) approach();
   draw();
   show();
-  $('info').scrollTop = 0;
+  toTop($('info'));
   $('done').focus({ preventScroll: true });
 }
 /** Down to the street in front of it, or into the park, with the panel still open. */
@@ -79,7 +80,7 @@ export function toStreet() {
   if (!f || !stand(f.at)) return say(b.cell ? 'There is nowhere to stand in this park.' : 'No street runs in front of it.');
   look(f.to, ground + H);
   walked();
-  $('info').scrollTop = 0;
+  toTop($('info'));
 }
 /** The view from above again, after the street. */
 export function fromAbove() {
@@ -180,8 +181,9 @@ const TIP = {
   face: 'The windows of the picked floors. The type of the whole building is on its card.',
 };
 
-const TOP = (title, down) => `<div class="ihead"><h2>${title}</h2><button id="done" class="btn main" data-key="done">Done</button></div>
-    <div class="inner"><div class="btns">${app.street ? '<button class="btn" data-do="above" data-key="street">Go back up</button>' : `<button class="btn" data-do="street" data-key="street">${down}</button>`}</div>${app.street && !app.detail.park ? '<p class="note">Every change shows here right away. Walls are moved from above.</p>' : ''}</div>`;
+const HEAD = (title) => `<div class="ihead"><h2>${title}</h2><button id="done" class="btn main" data-key="done">Done</button></div>`;
+/** The button to the street and back up, over everything else. */
+const WAY = (down) => `<div class="inner"><div class="btns">${app.street ? '<button class="btn" data-do="above" data-key="street">Go back up</button>' : `<button class="btn" data-do="street" data-key="street">${down}</button>`}</div>${app.street && !app.detail.park ? '<p class="note">Every change shows here right away. Walls are moved from above.</p>' : ''}</div>`;
 const UNDO = () => `<button class="btn" data-do="undo" data-key="undo" ${app.changes.length ? '' : 'disabled'}>Undo</button>`;
 
 function panel(el) {
@@ -199,7 +201,7 @@ function panel(el) {
     more = floorsAllowed(b, b.floors + 1, app.hold) !== b.floors,
     less = floorsAllowed(b, b.floors - 1, app.hold) !== b.floors,
     ghosts = e.most ? Math.max(0, e.most - floors.length) : 0;
-  el.innerHTML = `${TOP('Shape the floors', 'See it from the street')}
+  const body = `${WAY('See it from the street')}
     <section><h3>Floors</h3><div class="stack" role="listbox" aria-label="Floors" aria-multiselectable="true">
       ${Array.from({ length: ghosts }, (_, i) => `<div class="ghost">${e.most - i}</div>`).join('')}
       ${floors
@@ -220,6 +222,7 @@ function panel(el) {
     </dl>
     ${e.most ? `<div class="meter" role="img" aria-label="${fmt((100 * total) / room)}% of the envelope is used"><i style="width:${Math.min(100, (100 * total) / room)}%"></i></div>` : ''}
     <div class="btns">${UNDO()}<button class="btn" data-do="plain" data-key="plain" ${tryOut({ do: 'plain', id: b.id }) ? '' : 'disabled'}>Straight floors</button></div></section>`;
+  fill(el, HEAD('Shape the floors'), body);
 }
 
 /** Draws the panel and the marks again. The card does this after every change while something is designed. */
@@ -229,7 +232,7 @@ export function draw() {
   if (!can(b) || !!b.cell !== app.detail.park) return leave();
   // it is drawn anew, so the keyboard goes back to where it was
   const held = el.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  if (b.cell) (park.panel(el, b, TOP('Design the park', 'Stand in the park'), `<div class="btns">${UNDO()}</div>`), park.marks(b), labels([]));
+  if (b.cell) (fill(el, HEAD('Design the park'), WAY('Stand in the park') + park.panel(b, `<div class="btns">${UNDO()}</div>`)), park.marks(b), labels([]));
   else (panel(el), marks());
   const back = held && el.querySelector(`[data-key="${held}"]`);
   if (back) (back.disabled ? $('done') : back).focus({ preventScroll: true });

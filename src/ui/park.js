@@ -19,13 +19,13 @@ const treesIn = (c) => app.treesNow.filter(([x, y]) => c.foot.some((p) => inside
 /** The park outlined, from above. */
 export const marks = (c) => mark('envelope', app.street ? null : around(c.foot, C.lots3d, { px: 2 }));
 
-/** head: the top of the card. foot: the buttons under it. */
-export function panel(el, c, head, foot) {
+/** What is on its card. foot: the buttons at the end. */
+export function panel(c, foot) {
   const n = treesIn(c),
     stands = fountainIn(c),
     room = stands || fountainIn(c, true),
     box = (id, on, off) => `<input type="checkbox" id="${id}" data-key="${id}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''} />`;
-  el.innerHTML = `${head}<section><h3>Park features</h3>
+  return `<section><h3>Park features</h3>
     ${row('parkTrees', 'Trees', '', box('parkTrees', c.trees !== false))}
     ${app.S.trees ? '' : '<p class="note">Trees are switched off for the whole board on the Display tab.</p>'}
     ${row('parkPaths', 'Paths', hasOwnPaths(c) ? 'This park has the paths from your Blender design.' : 'Paths that cross the park and meet at the fountain, or in the most open place.', box('parkPaths', hasOwnPaths(c) || c.paths, hasOwnPaths(c)))}

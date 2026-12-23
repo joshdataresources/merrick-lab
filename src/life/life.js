@@ -6,6 +6,7 @@ import { app, onBoard } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
 import { bounds } from '../layout/shape.js';
+import { NAMED } from '../layout/streets.js';
 import { FROM } from '../scene/cameras.js';
 import { fromMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
 import { scene } from '../scene/renderer.js';
@@ -32,8 +33,6 @@ const COUNT = { cars: 110, people: 420, birds: 16 },
   TRACKS = [{ y: -349.6, way: -1 }, { y: -310, way: 1 }], // the two that run through the station. The first is on the near side of its roof
   RAIL_Y = 19.5,
   TRAIN = { cars: 5, long: 85, stop: 518, wait: 13, fast: 62, slow: 7, every: 46 }; // stop: the middle of the platform. ft and s
-/** The streets whose names are known, each with a place on it. The same two as on the board. */
-const NAMED = [['Merrick Ave', [-23, 560]], ['Sunrise Hwy', [-450, -490]]];
 const PLATFORM = { x: [175, 860], y: [-339, -318], h: 20 };
 
 let G = null, // everything, in the design's axes

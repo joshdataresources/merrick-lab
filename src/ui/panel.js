@@ -12,6 +12,7 @@ import { clock, DAYS, daylight } from '../look/sun.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { fountainIn, hasOwnPaths } from '../scene/garden.js';
 import { placeNames } from '../scene/loop.js';
+import { fill, toTop } from './card.js';
 import { exportView } from '../view/export.js';
 import { eye, EYE, leave, setEye } from '../view/street.js';
 import * as blocks from './blocks.js';
@@ -192,12 +193,12 @@ const TAB = { build, zones, display, today };
 
 export function draw() {
   const S = app.S;
-  $('panel').innerHTML = `
-    <header><h1>Merrick Lab</h1><button class="btn" id="undo" data-tip="Takes back the last change to the board. Cmd Z or Ctrl Z does the same.">Undo</button></header>
+  fill($('panel'), `<header><h1>Merrick Lab</h1><button class="btn" id="undo" data-tip="Takes back the last change to the board. Cmd Z or Ctrl Z does the same.">Undo</button></header>`, `
     <div class="seg" role="tablist" aria-label="Panel">
       ${TABS.map(([v, l]) => `<button role="tab" data-tab="${v}" aria-selected="${S.tab === v}" aria-pressed="${S.tab === v}">${l}</button>`).join('')}
     </div>
-    ${TAB[S.tab]()}`;
+    ${TAB[S.tab]()}
+    <p class="credit">Streets and today's addresses © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>`);
   showTools();
   readouts();
 }
@@ -406,7 +407,7 @@ export function init() {
       draw();
       set('today', tab === 'today');
       blocks.hint();
-      el.scrollTop = 0;
+      toTop(el);
       el.querySelector(`[data-tab="${tab}"]`).focus();
     }
     if (zone) blocks.paintWith(zone);

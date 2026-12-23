@@ -17,10 +17,10 @@ test('the Build tab says whether buildings or lots are worked on, and the same p
     n = await masses(page),
     sel = () => page.evaluate(() => window.__merrick.sel);
   await expect(button(page, 'Edit buildings')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#info .ihead h2')).toHaveText('Building, T3');
+  await expect(page.locator('#info .ihead h2')).toHaveText('51 Smith St, 11566');
   await layer(page, 'Edit lots');
   expect(await sel()).toBe(lot);
-  await expect(page.locator('#info .ihead h2')).toHaveText('Lot, T3');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Lot, 51 Smith St, 11566');
   await expect(page.locator('#info')).toContainText('On itBuilding, 3 floors');
   await expect(tool(page, 'Erase')).toBeDisabled();
   await expect(button(page, 'Pull the roof up or down')).toBeHidden();
@@ -96,7 +96,7 @@ test('merging goes on with taps, shows what it gives, and says why two can not b
   // the next tap adds one more, without starting over
   await page.mouse.click(pts[2].x, pts[2].y);
   await expect.poll(() => masses(page)).toBe(n - 2);
-  await expect(page.locator('#info .ihead h2')).toHaveText('Building on 3 lots');
+  await expect(page.locator('#info .ihead h2')).toHaveText('54 Merrick Ave, 11566 (3 lots)');
   await button(page, 'Undo').click();
   await button(page, 'Undo').click();
   // a drag shows what they become before it is let go
@@ -139,7 +139,7 @@ test('the whole school is on its lot, which can be edited: its lines move, and s
   expect(await size()).toBeCloseTo(was, 0);
   await expect(page.locator('#zone')).toHaveValue('public');
   await page.locator('#zone').selectOption('T4');
-  await expect(page.locator('#info .ihead h2')).toHaveText('Lot, T4');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Lot, 108 Merrick Ave, 11566');
   await expect(page.locator('#putB')).toBeEnabled();
 });
 

@@ -18,7 +18,7 @@
   --trunk: light-dark(#8f7259, #3d332b);
   --now: light-dark(#7c8798, #5a6270);
   --rail3d: light-dark(#9aa3af, #62676e);
-  --deck: light-dark(#e3c48b, #8a7347);
+  --deck: light-dark(#b3b6ba, #72757a); /* gray, like the concrete it is (the user, 2026-12-23) */
   --open: light-dark(#e8dfcb, #34332f);
   --white: #fff;
   /* zones, in the regulating plan's own colors */
@@ -90,7 +90,15 @@ input:focus-visible {
   width: var(--side);
 }
 .mod {
+  display: flex;
+  flex-direction: column;
   pointer-events: auto;
+  overflow: hidden;
+}
+/* what is under the header scrolls, so nothing slides behind the header and it can be as clear as the rest */
+.mod > .body {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow: hidden auto;
   scrollbar-width: thin;
 }
@@ -108,19 +116,17 @@ input:focus-visible {
 }
 .mod > header,
 .ihead {
-  position: sticky;
-  z-index: 1;
-  top: 0;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 48px;
   padding: 7px 16px;
-  border-bottom: 1px solid var(--hair2);
-  background: var(--surface);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--hair);
+}
+.ihead {
+  padding: 12px 16px;
 }
 .mod > header .btn {
   height: 30px;
@@ -133,6 +139,9 @@ input:focus-visible {
 }
 .mod section {
   border-top: 1px solid var(--hair2);
+}
+.mod .body > section:first-child {
+  border-top: 0;
 }
 .mod .seg + section {
   border-top: 0;
@@ -164,7 +173,7 @@ input:focus-visible {
   color: var(--mute);
   white-space: pre-line;
 }
-.mod > .seg {
+.body > .seg {
   margin: 12px 16px 0;
 }
 /* the second row of tabs, under a heading or on top of a card */
@@ -173,8 +182,8 @@ input:focus-visible {
   gap: 2px;
   margin-top: 8px;
 }
-.ihead + .tabs {
-  margin: 10px 16px 0;
+.tabs + h3 {
+  margin-top: 16px;
 }
 .tabs button {
   flex: 1;
@@ -405,6 +414,17 @@ input[aria-invalid='true'] {
 }
 .mod a {
   color: var(--brand);
+}
+/* where the streets and the addresses are from */
+.credit {
+  margin: 0;
+  padding: 0 16px 14px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--mute);
+}
+.credit a {
+  color: inherit;
 }
 /* The massing rules, a row for each zone */
 .rules {
@@ -1115,6 +1135,8 @@ input[aria-invalid='true'] {
     width: auto;
     max-height: none;
     margin: 12px;
+  }
+  .mod > .body {
     overflow: visible;
   }
 }

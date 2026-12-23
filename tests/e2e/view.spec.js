@@ -234,7 +234,7 @@ test('exports a render, lines and depth of one size, with the place of the camer
   expect(depth.black).toBeGreaterThan(0.02); // what is past the board
   // everything on the screen is as it was
   expect([await places(page), await cam(page)]).toEqual([was, view]);
-  await expect(page.locator('#info .ihead h2')).toHaveText('Parking deck');
+  await expect(page.locator('#info .ihead h2')).toHaveText('Foreman Pl and Fisher Ave');
   await expect(button(page, 'Export view')).toBeEnabled();
   await expect(button(page, 'Zone color')).toHaveAttribute('aria-pressed', 'true');
 });

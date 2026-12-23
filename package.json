@@ -8,6 +8,7 @@
     "build": "vite build",
     "data": "python3 tools/build_data.py && python3 tools/build_design.py",
     "lots": "python3 tools/read_plan.py && python3 tools/build_design.py",
+    "streets": "python3 tools/build_streets.py",
     "test": "vitest run",
     "e2e": "playwright test",
     "check": "npm run build && vitest run && playwright test"

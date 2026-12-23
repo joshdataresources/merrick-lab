@@ -2,6 +2,7 @@
 // whether that is a building, parking or a park, and pressing another one puts that there instead.
 import { app, onBoard } from '../app.js';
 import { hint, setLayer } from './blocks.js';
+import { fill } from './card.js';
 import { draw as drawDetail, enter } from './detail.js';
 import { help, row as labeled } from './tip.js';
 import { change, tryOut, would } from '../changes.js';
@@ -11,6 +12,8 @@ import { polyArea } from '../layout/clip.js';
 import { isPark } from '../layout/garden.js';
 import { floorsOf } from '../layout/form.js';
 import { sizeText } from '../layout/shape.js';
+import { addressOn, facing, readStreets } from '../layout/streets.js';
+import known from '../data/streets.json';
 import { styleOf, STYLES } from '../look/facade.js';
 import { ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
@@ -76,7 +79,7 @@ function turnInto(b, tab) {
 const NOT = { putB: 'Nothing can be built here in this zone. Give the lot another zone first.', putD: 'No parking can go here in this zone. Give the lot another zone first.', putP: 'This can not become a park.' };
 function tabs(b) {
   const on = kindOf(b);
-  return `<div class="tabs" role="group" aria-label="What is on the lot">${[['putB', 'Building'], ['putD', 'Parking'], ['putP', 'Park']]
+  return `<h3>Object type</h3><div class="tabs" role="group" aria-label="Object type">${[['putB', 'Building'], ['putD', 'Parking'], ['putP', 'Park']]
     .map(([id, l]) => `<button id="${id}" aria-pressed="${id === on}" ${id === on || would(turnInto(b, id)) ? '' : `disabled title="${NOT[id]}"`}>${l}</button>`)
     .join('')}</div>`;
 }
@@ -107,7 +110,7 @@ function parkInfo(b) {
     return `<div class="inner"><p class="note">Clear the main park? Its ground becomes a lot that you can build on, and the trees and paths go. You can bring it back as it is drawn.</p>
     ${buttons(button('parkYes', 'Clear it'), button('parkNo', 'Keep it'))}</div>`;
   const clear = b.main ? button('parkOff', 'Clear') : zoneBefore(app.state, b) ? button('endPark', 'Clear', `Takes the park away. The lot is ${ZONES[zoneBefore(app.state, b)].short} again.`) : '';
-  return `${b.kept ? '' : tabs(b)}<div class="inner"><h3>Park details</h3>
+  return `<div class="inner">${b.kept ? '' : tabs(b)}<h3>Park details</h3>
     ${b.kept ? '' : zone(b.zone)}
     ${buttons(button('shapePark', 'Modify park design details', 'Trees, paths, and a fountain where you want it.', true), clear)}</div>
     ${specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Width and depth', sizeText(b.foot)), b.kept ? row('Zone', ZONES[b.zone].name) : today([b]), walk(b)], b.main ? '<p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>' : '')}`;
@@ -124,7 +127,7 @@ function lotInfo(b) {
     built = on !== b.id ? app.P[on] : null,
     open = b.build && free > LEAST && !built,
     { fixed } = ZONES[b.zone];
-  return `${fixed && !b.build ? '' : tabs(b)}<div class="inner"><h3>Lot details</h3>
+  return `<div class="inner">${fixed && !b.build ? '' : tabs(b)}<h3>Lot details</h3>
     ${zone(b.zone)}
     ${open ? cover(['fitLot', 'fitBox'], app.S.fit === 'box' ? 'fitBox' : 'fitLot') : ''}
     ${
@@ -166,7 +169,7 @@ function builtInfo(b) {
     away = b.at && Math.hypot(...b.at) >= 1,
     shapes = [['shapeLot', 'lot'], ['shapeBox', 'box']].filter(([id, fit_]) => !(b.made && id === fit) && !would({ do: 'shape', id: b.id, fit: fit_ })).map(([id]) => id),
     stepped = !parking && floorsOf(b).some((l) => l.polys !== b.layers[0].polys && Math.abs(area(l.polys) - area(b.layers[0].polys)) > 1);
-  return `${tabs(b)}<div class="inner"><h3>${parking ? 'Parking' : 'Building'} details</h3>
+  return `<div class="inner">${tabs(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
     ${parking ? '' : style(b)}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
@@ -198,12 +201,28 @@ function builtInfo(b) {
     )}`;
 }
 
-/** What it is called on the card. Plain blocks have no name of their own. */
+let streets = null;
+/** The address its lots have today, with the ZIP code, or else the street that it faces, or two at a corner. Nothing where there is neither. */
+function address(b) {
+  const lots = b.cell ? b.foot : b.cells.flatMap((i) => app.P[i].foot),
+    on = facing(lots, app.board.blocks, (streets ??= readStreets(app.design.ways, known))),
+    is = addressOn(lots, on, known);
+  return is ? `${is}, ${known.zip}` : on.slice(0, 2).join(' and ');
+}
+
+/** What it is called on the card: by its address, as the tabs below say what it is. Places keep the name they have. */
 function title(b) {
-  if (b.cell) return b.main ? (app.parkGone ? 'Main park, cleared' : 'Main park') : (placeOf(b) ?? `${b.build && !b.stays.length && standing(app.P, b.id) === b.id ? 'Open lot' : b.zone === 'park' ? 'Park' : 'Lot'}${b.zone === 'park' ? '' : `, ${ZONES[b.zone].short}`}`);
+  const on = address(b);
+  if (b.cell) {
+    if (b.main) return app.parkGone ? 'Main park, cleared' : 'Main park';
+    const what = b.zone === 'park' ? 'Park' : b.build && !b.stays.length && standing(app.P, b.id) === b.id ? 'Open lot' : 'Lot';
+    return placeOf(b) ?? (on ? `${what}, ${on}` : b.zone === 'park' ? what : `${what}, ${ZONES[b.zone].short}`);
+  }
   if (!b.made) return b.name;
-  const what = b.deck ? 'Parking deck' : b.lot ? 'Surface parking' : 'Building';
-  return b.up ? `${what} on a parking deck` : b.cells.length > 1 ? `${what} on ${b.cells.length} lots` : b.zone && !(b.zone === 'deck' && b.deck) ? `${what}, ${ZONES[b.zone].short}` : what;
+  const what = b.deck ? 'Parking deck' : b.lot ? 'Surface parking' : 'Building',
+    many = b.cells.length > 1 && `${b.cells.length} lots`;
+  if (on) return b.up || many ? `${on} (${b.up ? 'on a parking deck' : many})` : on;
+  return b.up ? `${what} on a parking deck` : many ? `${what} on ${many}` : b.zone && !(b.zone === 'deck' && b.deck) ? `${what}, ${ZONES[b.zone].short}` : what;
 }
 
 export function info() {
@@ -216,8 +235,7 @@ export function info() {
   el.dataset.id = b ? b.id : '';
   if (!b) return;
   const held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
-  el.innerHTML = `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>${b.cell ? lotInfo(b) : builtInfo(b)}`;
-  if (was !== `${b.id}`) el.scrollTop = 0;
+  fill(el, `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>`, b.cell ? lotInfo(b) : builtInfo(b), was !== `${b.id}`);
   const $ = (id) => document.getElementById(id),
     on = (id, fn) => $(id) && ($(id).onclick = fn);
   on('infoX', () => select(null));
