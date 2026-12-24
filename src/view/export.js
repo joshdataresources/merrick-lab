@@ -194,7 +194,7 @@ export async function exportView() {
   if (busy) return;
   busy = true;
   const button = document.getElementById('export'),
-    had = { sel: app.sel, colors: app.S.colors, look: app.look };
+    had = { sel: app.sel, colors: app.S.colors, uses: app.S.uses, look: app.look };
   if (button) button.disabled = true;
   say('Making the pictures. This takes a few seconds.');
   if (app.tool === 'stand') setTool('select'); // no lit streets in the pictures
@@ -202,9 +202,9 @@ export async function exportView() {
   app.exporting = true;
   try {
     await new Promise((r) => setTimeout(r, 30));
-    // nothing but the massing: no outline, no lines on the ground, no colors of zones
+    // nothing but the massing: no outline, no lines on the ground, no colors of zones or uses
     app.sel = null;
-    app.S.colors = false;
+    app.S.colors = app.S.uses = false;
     app.clean = true;
     showLife(); // no cars and no people either
     buildDowntownScene();
@@ -249,6 +249,7 @@ export async function exportView() {
     app.drawing = app.clean = app.exporting = false;
     app.sel = had.sel;
     app.S.colors = had.colors;
+    app.S.uses = had.uses;
     renderer.setRenderTarget(null);
     setLook(had.look);
     redraw();

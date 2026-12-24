@@ -4,7 +4,7 @@ import { minus, polyArea } from '../../src/layout/clip.js';
 import { readBoard } from '../../src/layout/design.js';
 import { opening, show } from '../../src/layout/board.js';
 import { inside } from '../../src/layout/edits.js';
-import { baysOf, FULL, rimOf, shopsOf, styleOf, STYLES } from '../../src/look/facade.js';
+import { balconiesOf, baysOf, frontKind, FULL, rimOf, shopsOf, shopStyle, styleOf, STYLES } from '../../src/look/facade.js';
 import { PALETTE } from '../../src/look/palette.js';
 
 const box = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]]; // prettier-ignore
@@ -181,5 +181,50 @@ describe('the styles', () => {
     expect(new Set(wall.openings.slice(1, -1).map(wide)).size).toBe(1);
     expect(STYLES.apartments.shop).toBeNull();
     expect(STYLES.apartments.window).toBe(STYLES.common.window);
+  });
+});
+
+describe('the front of a floor', () => {
+  const b = { id: 0, zone: 'T4' },
+    low = { y0: 0 },
+    up = { y0: 14 };
+
+  it('goes with its use, and without one it is as before', () => {
+    expect([frontKind(b, low), frontKind(b, up)]).toEqual(['shops', 'windows']);
+    expect(frontKind({ ...b, up: 24 }, low)).toBe('windows'); // on the roof of a deck
+    expect(frontKind({ ...b, style: 'apartments' }, low)).toBe('windows');
+    for (const l of [low, up]) {
+      for (const use of ['homes', 'offices']) expect(frontKind(b, { ...l, use })).toBe('windows');
+      expect(frontKind(b, { ...l, use: 'parking' })).toBe('parking');
+    }
+    expect(frontKind(b, { ...low, use: 'shops' })).toBe('shops');
+    // no door opens in the air
+    expect(frontKind(b, { ...up, use: 'shops' })).toBe('store');
+    expect(frontKind({ ...b, up: 24 }, { ...low, use: 'shops' })).toBe('store');
+  });
+
+  it('has the shops of the common style where a type has none of its own', () => {
+    for (const k in STYLES) expect(shopStyle(k).shop).toBe(STYLES[k].shop ?? STYLES.common.shop);
+    expect(shopStyle('apartments').window).toBe(STYLES.apartments.window);
+    // the same one each time, as shapes are kept by it
+    expect(shopStyle('apartments')).toBe(shopStyle('apartments'));
+    expect(shopStyle('office')).toBe(STYLES.office);
+  });
+
+  it('has no doors upstairs, and a window in the place of each', () => {
+    const ring = [[0, 0], [90, 0], [90, 60], [0, 60]],
+      [street, above] = [true, false].map((doors) => shopsOf(ring, STYLES.common, doors));
+    expect(street.flatMap((w) => w.openings).some((o) => o.door)).toBe(true);
+    expect(above.flatMap((w) => w.openings).some((o) => o.door)).toBe(false);
+    above.forEach((w, i) => expect(w.openings.length).toBeGreaterThanOrEqual(street[i].openings.length));
+  });
+
+  it('has no balconies on a parking floor, and none over shops unless they are asked for', () => {
+    const flats = { ...b, style: 'apartments' };
+    expect(balconiesOf(flats, up)).toBe(1);
+    expect(balconiesOf(flats, { ...up, use: 'homes' })).toBe(1);
+    expect(balconiesOf(flats, { ...up, use: 'shops' })).toBe(0);
+    expect(balconiesOf(flats, { ...up, use: 'shops', balcony: 2 })).toBe(1);
+    expect(balconiesOf(flats, { ...up, use: 'parking', balcony: 2 })).toBe(0);
   });
 });

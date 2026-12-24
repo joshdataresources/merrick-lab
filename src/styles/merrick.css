@@ -34,6 +34,13 @@
   --zT2: repeating-linear-gradient(135deg, var(--zT1) 0 3px, var(--zT3) 3px 6px);
   --zchurch: light-dark(#00c8b5, #0f7d73);
   --zmix: repeating-linear-gradient(135deg, var(--zT5) 0 3px, var(--zcommercial) 3px 6px);
+  /* what floors are for, in the colors that land use maps have: red shops, yellow homes, and gray parking. The three hues were
+     checked for color blindness in both modes. Parking is dark, and it has its open levels too */
+  --ushops: light-dark(#e0483f, #d4504a);
+  --uhomes: light-dark(#e6a817, #c08f1c);
+  --uoffices: light-dark(#3b7dd8, #4a86d8);
+  --uparking: light-dark(#474c53, #545a62);
+  --inside: light-dark(#4b4e53, #202225); /* the floor and the ceiling of a parking floor in a building */
   --plan: light-dark(#111827, #f1f5f9);
   --brick: light-dark(#dcb9a6, #5b4237);
   --bike: light-dark(#8fd6cf, #1f5f5a);
@@ -113,6 +120,20 @@ input:focus-visible {
 #info {
   flex: 0 1 auto;
   min-height: 0;
+}
+/* the buttons of a card, which stay in view under what scrolls */
+.mod > .foot {
+  flex: none;
+  padding: 12px 16px;
+  border-top: 1px solid var(--hair2);
+}
+/* what scrolls fades out over the buttons, so it shows that there is more. At its end the last line is above the fade */
+.mod > .body:has(+ .foot) {
+  padding-bottom: 8px;
+  mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+}
+.foot > .btns {
+  margin-top: 0;
 }
 .mod > header,
 .ihead {
@@ -251,6 +272,31 @@ input:focus-visible {
 .radios input {
   width: 16px;
   height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+/* checkboxes side by side */
+.boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+.boxes label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.boxes .off {
+  color: var(--tert);
+  cursor: default;
+}
+.boxes input {
+  width: 18px;
+  height: 18px;
   margin: 0;
   accent-color: var(--brand);
 }
@@ -563,7 +609,7 @@ input[aria-invalid='true'] {
     sans-serif;
   cursor: pointer;
 }
-#info dl {
+.mod dl {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 4px 14px;
@@ -571,10 +617,10 @@ input[aria-invalid='true'] {
   font-size: 13px;
   line-height: 18px;
 }
-#info dt {
+.mod dt {
   color: var(--mute);
 }
-#info dd {
+.mod dd {
   margin: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -979,6 +1025,26 @@ input[aria-invalid='true'] {
     --side: 288px;
     --gap: 12px;
   }
+  /* the three checkboxes, and the buttons at the bottom, in one row */
+  .boxes {
+    column-gap: 9px;
+  }
+  .boxes label {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .boxes input {
+    width: 16px;
+    height: 16px;
+  }
+  #info .foot .btn {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  /* the station stays clear of the panel */
+  .name.pin {
+    padding: 0 7px;
+  }
   .step button {
     width: 34px;
   }
@@ -1139,6 +1205,10 @@ input[aria-invalid='true'] {
   .mod > .body {
     overflow: visible;
   }
+  .mod > .body:has(+ .foot) {
+    padding-bottom: 0;
+    mask-image: none;
+  }
 }
 
 .blocks button:disabled {
@@ -1280,7 +1350,7 @@ input[aria-invalid='true'] {
 .stack .ghost {
   position: relative;
   display: grid;
-  grid-template-columns: 22px 1fr auto;
+  grid-template-columns: 22px 1fr 48px 82px; /* the number, how big it is, what it is for and its area */
   align-items: center;
   gap: 8px;
   height: 26px;
@@ -1310,11 +1380,14 @@ input[aria-invalid='true'] {
 .stack i {
   height: 14px;
   border-radius: 3px;
-  background: light-dark(#cbd5e1, #4b5563);
   justify-self: center;
+}
+.stack em {
+  font-style: normal;
 }
 .stack span {
   color: var(--mute);
+  text-align: right;
 }
 .stack button:hover {
   background: var(--soft);
@@ -1323,14 +1396,14 @@ input[aria-invalid='true'] {
   border-color: var(--brand);
   background: var(--brand-m);
 }
-.stack button[aria-selected='true'] i {
-  background: var(--brand);
-}
 .stack button[aria-selected='true'] span {
   color: var(--ink);
 }
 .btns.tight {
   margin-top: 8px;
+}
+.mod .inner h3.next {
+  margin-top: 16px;
 }
 .inner > .btns:first-child {
   margin-top: 0;

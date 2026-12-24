@@ -19,6 +19,7 @@ import { fits, nudge } from './fit.js';
 import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { isPark } from './garden.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
+import { stacked, stackFits, useOn, USES } from './uses.js';
 
 const SLIVER = 25; // sq ft
 const HALF = 0.5; // share of a lot under a building that is too much for a new one to take its place
@@ -63,6 +64,7 @@ export function start(board) {
     parkGone: false, // the main park is protected until it is cleared
     rules: planRules(),
     hold: true, // new floors stay within the zone's numbers
+    homeSize: null, // the average size of a home in sq ft, which only the user can say
     filled: false, // lots follow the rules: one that gets a zone with a rule gets its block too
     empty: true,
     loaded: false, // the Blender design is on the board
@@ -184,7 +186,7 @@ export function show(S) {
     const build = buildable(S, c);
     P[c.id] = { ...c, build, kept: kept(S, c) || undefined, free: build ? freeIn(c, list) : [], lines: linesSeen(c, over), rule: ruleIn(S.rules, c.zone) };
   }
-  return { P, rules: S.rules, hold: S.hold, cleared: S.empty, loaded: S.loaded, parkGone: S.parkGone, labels: S.labels, made: S.made };
+  return { P, rules: S.rules, hold: S.hold, homeSize: S.homeSize, cleared: S.empty, loaded: S.loaded, parkGone: S.parkGone, labels: S.labels, made: S.made };
 }
 /** The walk from the closest lot it stands on. */
 const nearest = (S, b) => under(S, b).reduce((m, [c]) => (m === undefined ? c.min : m), undefined);
@@ -686,6 +688,7 @@ export function step(S, o) {
   // the plan
   if (o.do === 'rule') return S.rules[o.zone] && o.set ? follow({ ...S, rules: { ...S.rules, [o.zone]: changeRule(S.rules[o.zone], o.set, o.zone === 'deck' ? 0 : 1) }, made: [] }, S) : S;
   if (o.do === 'hold') return S.hold === !!o.on ? S : { ...S, hold: !!o.on, made: [] };
+  if (o.do === 'homeSize') return (o.n === null || (Number.isFinite(o.n) && o.n > 0)) && o.n !== S.homeSize ? { ...S, homeSize: o.n, made: [] } : S;
   if (o.do === 'zone') {
     const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c) && !ZONES[c.zone].fixed);
     return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...unmade(c), zone: o.to })), { lines: {} }), S) : S;
@@ -764,6 +767,9 @@ export function step(S, o) {
   if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(dress(b, o.from, o.to, { face: o.style ?? undefined })) : S;
   if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
   if (o.do === 'plain') return keep(plain(S, b));
+  // what the floors are for: some of them, or shops and parking from the ground up
+  if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(useOn(b, o.from, o.to, o.use ?? undefined, usual)) : S;
+  if (o.do === 'stack') return stackFits(b, o) ? keep(stacked(b, o, usual)) : S;
   return S;
 }
 

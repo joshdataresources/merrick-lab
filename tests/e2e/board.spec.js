@@ -55,7 +55,9 @@ test('one card for the lot, its zone and the block on it, also from a tap on its
   await page.locator('#look').click();
   await page.locator('#zout').click(); // clear of the bar with the tools
   await tap(page, SLANTED);
+  await button(page, 'Modify building design details').click();
   await page.getByLabel('Straight box', { exact: true }).check();
+  await button(page, 'Done').click();
   const open = await page.evaluate((i) => {
     const m = window.__merrick,
       r = m.P[i].free.map((p) => p[0]).sort((a, b) => b.length - a.length)[0],
@@ -806,6 +808,8 @@ for (const [name, width, height] of [['laptop', 1440, 800], ['iPad', 1024, 768],
       expect(bar.height).toBeLessThan(150);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
+    // the label goes along with the view a frame later
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
     const pin = await page.locator('#names .name.pin').boundingBox();
     const right = width > 760 ? (await page.locator('#panel').boundingBox()).x : width;
     expect(pin.x).toBeGreaterThan(0);

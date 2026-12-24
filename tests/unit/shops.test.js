@@ -91,3 +91,21 @@ it('counts its walls in windows, the sides of the openings too, so each house fr
   // the outline is 90 by 60 ft and the courtyard 30 by 20: 10, 6, 4 and 2 windows
   expect([...spacing].sort()).toEqual([10, 7.5, 9]);
 });
+
+describe('a floor of shops above the ground', () => {
+  const by = {};
+  pushShops((k) => (by[k] = by[k] || acc()), poly, 25, 37, { id: 3, style: STYLES.common, wall: 'wall', glass: 'glass', walk: 25, roof: false, doors: false });
+
+  it('has shop windows, no doors, and stays in its floor', () => {
+    expect(by.glass.ix.length).toBeGreaterThan(0);
+    expect(panes(by.glass).some((g) => g.door)).toBe(false);
+    for (const g of panes(by.glass)) expect(g.low).toBeCloseTo(25 + shop.seat, 6);
+    for (const A of Object.values(by)) for (let i = 1; i < A.p.length; i += 3) expect(A.p[i] > 24.999 && A.p[i] < 37.001).toBe(true);
+  });
+
+  it('leaves the ground floor on the same outline as it was', () => {
+    const again = build();
+    expect(panes(again.glass).some((g) => g.door)).toBe(true);
+    for (const k in again) for (let i = 1; i < again[k].p.length; i += 3) expect(again[k].p[i]).toBeLessThan(HIGH + 0.001);
+  });
+});

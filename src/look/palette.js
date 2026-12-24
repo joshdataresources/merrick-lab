@@ -54,6 +54,7 @@ export const PALETTE = {
   frame: '#3a3c3e', // and what holds the glass
   blind: '#c9c4b8', // blinds behind the windows
   concrete: '#b4b0a8', // parking decks
+  inside: '#3b3a38', // the floor and the ceiling of a parking floor in a building
 
   // what is there already
   now: '#a79c90', // buildings that stay

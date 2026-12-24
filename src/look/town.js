@@ -2,7 +2,7 @@
 // drawn by the graphics card on the plain blocks, so no height and no footprint moves. The settings of the windows are the
 // ones of the Render look, in facade.js. The white look and the zone colors stay plain massing.
 import THREE from '../three-global.js';
-import { STYLES, styleOf } from './facade.js';
+import { frontKind, shopStyle, STYLES, styleOf } from './facade.js';
 import { TOWN } from './palette.js';
 
 const night = { value: 0 }; // 1 with the dark colors of the device: the walls go dim and windows light up
@@ -18,6 +18,7 @@ uniform vec4 uShop; // the windows of one shop, the ledge, the top of its openin
 uniform vec3 uWall[5];
 uniform float uCount;
 uniform float uSeed;
+uniform float uDoor; // 1 when its shops have doors
 uniform float uKind; // 0 a wall with windows, 1 bands of glass, 2 shops, 3 shops all of glass
 uniform vec3 uRoof;
 uniform vec3 uTrim;
@@ -56,7 +57,7 @@ const BODY = `
       c = mix(c, uTrim, 0.4);
     } else {
       // the ground floor: shop windows with a ledge under them, and a door in the middle of each shop
-      float s = mod(n, uShop.x), door = 1.0 - step(0.5, abs(s - floor(uShop.x * 0.5)));
+      float s = mod(n, uShop.x), door = uDoor * (1.0 - step(0.5, abs(s - floor(uShop.x * 0.5))));
       float half_ = vBay.x * 0.5 - uShop.w * 0.5, low = mix(uShop.y, 0.0, door);
       hole = mix(within(at.x, -half_, half_, soft.x), 2.0 * half_ / vBay.x, blur) * within(at.y, low, high - uShop.z, soft.y);
       float bar = mix(1.0 - within(abs(at.x), -0.1, 0.18, soft.x), 0.95, blur) * (1.0 - within(at.y, 8.1, 8.5, soft.y));
@@ -76,8 +77,9 @@ const BODY = `
   // walls in shade stay friendly
   totalEmissiveRadiance += lit + diffuseColor.rgb * (vBay.x == 0.0 ? 0.04 : 0.17) * (1.0 - uNight);`;
 
-function build(style, shop, seed) {
-  const s = STYLES[style],
+function build(kind, style, seed) {
+  const shop = kind !== 'front',
+    s = shop ? shopStyle(style) : STYLES[style],
     w = s.window,
     walls = TOWN[s.colors],
     list = Array.isArray(walls) ? walls : [walls],
@@ -89,11 +91,12 @@ function build(style, shop, seed) {
   const own = {
     uNight: night,
     uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, fronts ? w.pair || 1 : 1e4) },
-    uShop: { value: shop && s.shop ? new THREE.Vector4(s.shop.every, s.shop.seat, s.shop.head, s.shop.pier) : new THREE.Vector4() },
+    uDoor: { value: kind === 'shops' ? 1 : 0 },
+    uShop: { value: shop ? new THREE.Vector4(s.shop.every, s.shop.seat, s.shop.head, s.shop.pier) : new THREE.Vector4() },
     uWall: { value: Array.from({ length: 5 }, (_, i) => lin(first[i % first.length])) },
     uCount: { value: first.length },
     uSeed: { value: fronts ? seed : 0 },
-    uKind: { value: shop && s.shop ? (glassy ? 3 : 2) : glassy ? 1 : 0 },
+    uKind: { value: shop ? (glassy ? 3 : 2) : glassy ? 1 : 0 },
     uRoof: { value: lin(TOWN.roofs[seed % TOWN.roofs.length]) },
     uTrim: { value: lin(TOWN.trim) },
     uPane: { value: lin(TOWN.pane) },
@@ -112,18 +115,15 @@ function build(style, shop, seed) {
 }
 
 const made = new Map();
-/** The material of a floor by its name, "front common 2" or "shops common 2". */
+/** The material of a floor by its name, "front common 2", "shops common 2", or "store common 2" for shops without doors. */
 export function town(name) {
   if (!made.has(name)) {
     const [kind, style, seed] = name.split(' ');
-    made.set(name, build(style, kind === 'shops', +seed));
+    made.set(name, build(kind, style, +seed));
   }
   return made.get(name);
 }
 /** The name of the material of a floor. Buildings take turns with the colors. */
-export const frontOf = (b, l) => {
-  const s = styleOf(b, l);
-  return `${l.y0 === 0 && !b.up && STYLES[s].shop ? 'shops' : 'front'} ${s} ${b.id % 8}`;
-};
+export const frontOf = (b, l) => `${{ shops: 'shops', store: 'store' }[frontKind(b, l)] || 'front'} ${styleOf(b, l)} ${b.id % 8}`;
 export const setNight = (on) => (night.value = on ? 1 : 0);
 export const isNight = () => night.value > 0.5;

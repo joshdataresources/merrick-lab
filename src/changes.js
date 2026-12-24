@@ -26,6 +26,7 @@ function run() {
   app.P = v.P;
   app.rules = v.rules;
   app.hold = v.hold;
+  app.homeSize = v.homeSize; // sq ft of an average home, or null until it is typed
   app.loaded = v.loaded; // the Blender design is on the board
   app.parkGone = v.parkGone; // the main park was cleared
   app.labels = v.labels; // the names the user put on it

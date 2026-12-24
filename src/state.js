@@ -4,6 +4,7 @@ export const DEFAULTS = {
   today: false, // downtown as it is now in place of the board
   colors: false, // the lots and buildings in the colors of their zones
   white: false, // every building and deck in white
+  uses: false, // the floors in the colors of what they are for, over any of the looks
   trees: true,
   lots: true, // the lot lines
   names: true,

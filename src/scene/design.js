@@ -7,7 +7,7 @@ import { housesGone, inside, onGround, staysGone, treesLeft } from '../layout/ed
 import { round, WALK } from '../layout/garden.js';
 import { grove, parkTrees } from '../layout/grove.js';
 import { seams } from '../layout/seam.js';
-import { rimOf, STYLES, styleOf } from '../look/facade.js';
+import { frontKind, rimOf, shopStyle, STYLES, styleOf, useOf } from '../look/facade.js';
 import { faceOf, glassOf } from '../look/skins.js';
 import { frontOf, town } from '../look/town.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
@@ -249,7 +249,10 @@ function fill() {
 
 /** Anything off the lots has the color of paving. */
 const zoneColor = (b) => (C[`z${b.zone}`] ? `z${b.zone}` : 'paving');
-const colorOf = (b) => (app.S.colors ? zoneColor(b) : b.lot ? (app.S.white ? 'paving' : 'deck') : app.S.white ? 'white' : b.deck ? 'deck' : 'g0');
+/** The zones show their colors, other than while the floors have the colors of their uses. */
+const zoned = () => app.S.colors && !app.S.uses;
+/** The plain color of a mass, or of one floor of it. A deck is parking all through. */
+const colorOf = (b, l) => (app.S.uses ? `u${useOf(b, l)}` : app.S.colors ? zoneColor(b) : b.lot ? (app.S.white ? 'paving' : 'deck') : app.S.white ? 'white' : b.deck || l?.use === 'parking' ? 'deck' : 'g0');
 
 const striped = new WeakMap();
 /** The stripes over a lot of a zone drawn in two colors. They line up from one lot to the next. */
@@ -282,7 +285,7 @@ function lots(list) {
     far = [],
     T = placed(),
     to = (c) => (by[c] = by[c] || acc()),
-    colors = app.S.colors,
+    colors = zoned(),
     // while the lots are worked on, each one shows whole, also under the block on it
     bare = app.S.layer === 'lot' && !app.clean && !app.drawing;
   for (const c of list) {
@@ -381,8 +384,30 @@ function slab(b, p, top) {
 
 /** How much of a building shows while the lots are worked on, and of the others while one is shaped. */
 const FAINT = { lots: 0.34, others: 0.3 };
-/** Whether the blocks have fronts: real ones in the Render look, painted ones in the usual view. The white look, the zone colors and line drawings show plain massing. */
-export const fronted = () => !app.S.colors && !app.S.white && !app.drawing;
+/** Whether the blocks have fronts: real ones in the Render look, painted ones in the usual view. The white look, the colors of zones and uses, and line drawings show plain massing. */
+export const fronted = () => !app.S.colors && !app.S.white && !app.S.uses && !app.drawing;
+
+/** The stilts under one outline of a level, other than in the opening of a ramp. */
+function pushPosts(A, p, y0, y1, id, r) {
+  const h = POST / 2;
+  for (const [x, y] of postsOf(p)) if (!(r && x > r[0] && x < r[2] && y > r[1] && y < r[3])) pushPrism(A, inScene([[[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]]]), y0, y1, { id, roof: false });
+}
+/**
+ * A parking floor in a building: open all around like a level of a deck, with the same slab, stilts and low wall, and dark
+ * inside. How cars get up there is not drawn, as the plan does not say. low: the triangles of the low wall, or nothing for none.
+ */
+function openFloor(A, dark, low, p, l, up, { id, E, under }) {
+  const street = l.y0 === 0 && !up,
+    top = up + l.y1 - SLAB,
+    { wall, thick } = STYLES.common.deck;
+  pushPrism(A, inScene(p), top, up + l.y1, { id, E, roof: l.roof });
+  pushFlat(dark, inScene(p), top, id, -1);
+  // a hair over the roof of the floor under it, where that one is bigger
+  pushFlat(dark, inScene(p), street ? FLAT_Y : up + l.y0 + 0.1, id);
+  if (under) pushFlat(A, inScene(p), up + l.y0, id, -1);
+  if (low && !street) for (const r of rimOf(p, thick)) pushPrism(low, inScene([r]), up + l.y0, up + l.y0 + wall, { id });
+  pushPosts(A, p, up + l.y0, top, id);
+}
 
 /**
  * Some of the masses, floor by floor, as one group. ghost: see-through, and not there to be tapped. faint: how much of them
@@ -391,27 +416,34 @@ export const fronted = () => !app.S.colors && !app.S.white && !app.drawing;
 function masses(list, ghost = false, faint = 1) {
   const by = {},
     solid = acc(),
-    rims = acc(),
+    rims = {}, // the low walls, by their color
     edges = [],
     to = (c) => (by[c] = by[c] || acc()),
+    rim = (c) => (rims[c] = rims[c] || acc()),
     T = placed();
   // real materials, unless the colors are there to say something
-  const real = app.look && fronted() && faint === 1,
+  const plain = (b, l) => (faint < 1 && !app.S.colors && !app.S.uses ? 'white' : colorOf(b, l)),
+    real = app.look && fronted() && faint === 1,
     painted = !app.look && fronted() && !ghost && faint === 1,
     // the line drawing of an exported view shows the same low walls as its render
     walled = real || painted || (app.drawing === 'slim' && !app.S.white);
   for (const b of list) {
     const up = b.up || 0,
       // what steps back is a plain white block
-      A = !real && painted && !b.deck && !b.lot ? null : to(faint < 1 && !app.S.colors ? 'white' : !real ? colorOf(b) : b.lot ? 'road' : b.deck ? 'concrete' : faceOf(b));
+      A = !b.deck && !b.lot ? null : to(!real ? plain(b) : b.lot ? 'road' : 'concrete');
     if (b.lot) for (const p of b.foot) pushFlat(A, inScene(p), FLAT_Y, b.id);
     for (const l of b.layers)
       for (const p of l.polys) {
         if (!b.deck) {
-          const style = STYLES[styleOf(b, l)];
-          // a style without shops has windows on its ground floor, like on the floors above
-          if (real && l.y0 === 0 && !up && style.shop) pushShops(to, p, l.y0, l.y1, { id: b.id, style, wall: faceOf(b, l), glass: glassOf(b, l), walk: TILE_Y, roof: l.roof });
-          else pushPrism(real ? to(faceOf(b, l)) : painted ? to(frontOf(b, l)) : A, inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real || painted ? style : undefined, under: overhangs(b, l) });
+          const kind = frontKind(b, l),
+            style = STYLES[styleOf(b, l)],
+            under = overhangs(b, l);
+          if (kind === 'parking') {
+            const c = real ? 'concrete' : painted ? 'deck' : plain(b, l);
+            openFloor(to(c), to(faint < 1 || ghost || c === 'white' ? c : 'inside'), walled || !app.drawing ? rim(c) : null, p, l, up, { id: b.id, E: edges, under });
+            pushPrism(solid, inScene(p), up + l.y0, up + l.y1, { id: b.id });
+          } else if (real && kind !== 'windows') pushShops(to, p, up + l.y0, up + l.y1, { id: b.id, style: shopStyle(styleOf(b, l)), wall: faceOf(b, l), glass: glassOf(b, l), walk: kind === 'shops' ? TILE_Y : up + l.y0, roof: l.roof, doors: kind === 'shops', under });
+          else pushPrism(to(real ? faceOf(b, l) : painted ? frontOf(b, l) : plain(b, l)), inScene(p), up + l.y0, up + l.y1, { fh: l.y1 - l.y0, id: b.id, E: edges, roof: l.roof, windows: real || painted ? style : undefined, under });
           continue;
         }
         // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
@@ -420,13 +452,9 @@ function masses(list, ghost = false, faint = 1) {
         // cars drive in on the ground, and the plan does not say where. So only the levels above it have a low wall
         else if (walled) {
           const { wall, thick } = STYLES[styleOf(b)].deck;
-          for (const r of rimOf(p, thick)) pushPrism(rims, inScene([r]), l.y0, l.y0 + wall, { id: b.id });
+          for (const r of rimOf(p, thick)) pushPrism(rim(real ? 'concrete' : 'deck'), inScene([r]), l.y0, l.y0 + wall, { id: b.id });
         }
-        for (const [x, y] of postsOf(p)) {
-          const h = POST / 2;
-          if (b.ramp && x > b.ramp[0] && x < b.ramp[2] && y > b.ramp[1] && y < b.ramp[3]) continue;
-          pushPrism(A, inScene([[[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]]]), l.y0, l.y1 - SLAB, { id: b.id, roof: false });
-        }
+        pushPosts(A, p, l.y0, l.y1 - SLAB, b.id, b.ramp);
         pushPrism(solid, inScene(p), l.y0, l.y1, { id: b.id });
       }
   }
@@ -434,14 +462,15 @@ function masses(list, ghost = false, faint = 1) {
     if (!by[k].ix.length) continue;
     const thin = ghost ? 0.8 : faint,
       clear = thin < 1 && { transparent: true, opacity: thin };
-    const m = mesh(by[k], painted && /^(front|shops) /.test(k) ? town(k) : surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...clear }), { cast: thin === 1 });
+    const m = mesh(by[k], painted && /^(front|shops|store) /.test(k) ? town(k) : surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...clear }), { cast: thin === 1 });
     m.name = k; // which surface it is
     if (!ghost) app.pick.push(m);
     T.add(m);
   }
-  if (rims.ix.length) {
+  for (const k in rims) {
+    if (!rims[k].ix.length) continue;
     const thin = ghost ? 0.8 : faint;
-    const m = mesh(rims, surface(real ? 'concrete' : 'deck', thin < 1 && { transparent: true, opacity: thin }), { cast: thin === 1 });
+    const m = mesh(rims[k], surface(k, { ...(k === 'white' && { emissive: LIFT }), ...(thin < 1 && { transparent: true, opacity: thin }) }), { cast: thin === 1 });
     m.userData.rim = true;
     T.add(m);
   }

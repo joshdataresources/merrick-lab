@@ -201,19 +201,20 @@ test('Reset board goes back to how the board opens, and Undo brings the changes 
   expect(await places(page)).toEqual(mine);
 });
 
-test('the levels of parking are set on the Build tab, for what is picked and for what is new', async ({ page }) => {
-  const levels = page.getByLabel('Levels of parking', { exact: true }),
-    id = await blockAt(page, DECK);
-  await expect(levels).toHaveValue('2');
-  await tapId(page, id);
-  await button(page, 'More levels').click();
+test('the levels of parking are set on its card, and on the Zones tab for what is new', async ({ page }) => {
+  await expect(page.locator('#tools')).toContainText('Divide building');
+  await expect(page.locator('#panel')).not.toContainText('Define parking');
+  await tapId(page, await blockAt(page, DECK));
+  await is(page, 'Parking', 2);
+  await page.locator('#more').click();
   await is(page, 'Parking', 3);
-  await expect(levels).toHaveValue('3');
-  // with none picked it is the number that new parking starts with
+  await expect(page.locator('#info')).toContainText('Lot coverage');
   await page.keyboard.press('Escape');
-  await expect(levels).toHaveValue('2');
-  await button(page, 'More levels').click();
-  await expect(levels).toHaveValue('3');
+  await tab(page, 'Zones');
+  const start = page.getByLabel('Levels of a new parking deck', { exact: true });
+  await expect(start).toHaveValue('2');
+  await start.fill('3');
+  await start.press('Enter');
   await tap(page, HOUSE);
   await page.locator('#putD').click();
   await is(page, 'Parking', 3);

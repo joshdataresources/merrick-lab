@@ -9,8 +9,9 @@ import { isPark } from '../layout/garden.js';
 import { polyArea } from '../layout/clip.js';
 import { groundOf } from '../layout/edits.js';
 import { floorsOf, wallsIn } from '../layout/form.js';
+import { MOST_PARKING, USES } from '../layout/uses.js';
 import { sizeText, turn, turned, bounds } from '../layout/shape.js';
-import { balconiesOf, STYLES, styleOf } from '../look/facade.js';
+import { balconiesOf, MAIN, STYLES, styleOf, useOf } from '../look/facade.js';
 import { closeUp, flyBack, viewNow } from '../scene/cameras.js';
 import { envelopeMark, floorsMark, mark, onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
@@ -19,10 +20,11 @@ import { frontOf } from '../view/front.js';
 import { footing, look, returnTo, stand, underfoot } from '../view/street.js';
 import { say, setLayer, setTool } from './blocks.js';
 import { fill, toTop } from './card.js';
-import { select } from './info.js';
+import { coverage, select } from './info.js';
 import { goUp, show, walked } from './panel.js';
 import * as park from './park.js';
 import { help, row } from './tip.js';
+import { boxed, useAreas, useBoxes } from './uses.js';
 import { sources } from './walls.js';
 
 const $ = (id) => document.getElementById(id);
@@ -78,7 +80,7 @@ export function toStreet() {
     others = app.P.filter((o) => !o.cell && o.into === undefined && o.id !== b.id).flatMap(groundOf),
     f = frontOf(foot, H, { footing: b.cell ? level : footing, blocks: others, trees: app.S.trees ? app.treesNow : [] });
   if (!f || !stand(f.at)) return say(b.cell ? 'There is nowhere to stand in this park.' : 'No street runs in front of it.');
-  look(f.to, ground + H);
+  look(f.to, ground + H, ground);
   walked();
   toTop($('info'));
 }
@@ -178,6 +180,8 @@ const TIP = {
   pick: 'Pick floors here or tap one on the building. Then pull the handles on its walls: in to step a floor back, out to push it over the floors below.',
   part: 'Moves a part of a wall instead of all of it, for a bay that sticks out, a recess or a corner that is cut away.',
   env: 'The glass box is what this building can fill: its lots, up to the most floors of the zone. The thin line is the least floors. Change the numbers on the Zones tab.',
+  use: 'What the picked floors are for. A parking floor is open, and as high as a level of a parking deck. A building has two at most, and the floors above move with them.',
+  cover: 'Draws the building again with straight floors. Steps go, and so do the windows and balconies of single floors. Undo brings them back.',
   face: 'The windows of the picked floors. The type of the whole building is on its card.',
 };
 
@@ -194,33 +198,42 @@ function panel(el) {
     total = floors.reduce((s, l) => s + area(l.polys), 0),
     room = e.most && area(e.foot) * e.most,
     same = (f) => (list) => (list.every((x) => x === list[0]) ? list[0] : f),
-    face = same('mixed')(floors.slice(from, to + 1).map((l) => l.face ?? '')),
-    bal = same('mixed')(floors.slice(from, to + 1).map((l) => l.balcony ?? 'style')),
-    has = floors.slice(from, to + 1).some((l) => balconiesOf(b, l) > 0),
+    on = floors.slice(from, to + 1),
+    face = same('mixed')(on.map((l) => l.face ?? '')),
+    bal = same('mixed')(on.map((l) => l.balcony ?? 'style')),
+    use = same('mixed')(on.map((l) => (l.use === MAIN ? useOf(b, l) : (l.use ?? '')))),
+    typed = same('')(on.map((l) => USES[useOf(b, l)])), // what they are for, when that is the same for all of them
+    full = floors.filter((l, i) => (i >= from && i <= to) || l.use === 'parking').length > MOST_PARKING,
+    open = use === 'parking' ? 'disabled' : '', // a parking floor has no windows and no balconies
+    has = on.some((l) => balconiesOf(b, l) > 0),
     widest = Math.max(...floors.map((l) => area(l.polys))),
     more = floorsAllowed(b, b.floors + 1, app.hold) !== b.floors,
     less = floorsAllowed(b, b.floors - 1, app.hold) !== b.floors,
     ghosts = e.most ? Math.max(0, e.most - floors.length) : 0;
-  const body = `${WAY('See it from the street')}
+  const lot = coverage(b),
+    body = `${WAY('See it from the street')}
+    <section>${useBoxes(b, 'To set one floor at a time, pick it below.')}</section>
     <section><h3>Floors</h3><div class="stack" role="listbox" aria-label="Floors" aria-multiselectable="true">
       ${Array.from({ length: ghosts }, (_, i) => `<div class="ghost">${e.most - i}</div>`).join('')}
       ${floors
-        .map((l, i) => `<button role="option" data-floor="${i}" data-key="f${i}" aria-selected="${i >= from && i <= to}"><b>${i + 1}</b><i style="width:${Math.max(12, (100 * area(l.polys)) / widest)}%"></i><span>${fmt(area(l.polys))} sq ft</span></button>`)
+        .map((l, i) => `<button role="option" data-floor="${i}" data-key="f${i}" aria-selected="${i >= from && i <= to}"><b>${i + 1}</b><i style="width:${Math.max(12, (100 * area(l.polys)) / widest)}%;background:var(--u${useOf(b, l)})"></i><em>${USES[useOf(b, l)]}</em><span>${fmt(area(l.polys))} sq ft</span></button>`)
         .reverse()
         .join('')}
     </div>
     <div class="btns tight"><button class="btn" data-do="less" data-key="less" ${less ? '' : 'disabled'}>− Floor</button><button class="btn" data-do="more" data-key="more" ${more ? '' : 'disabled'}>+ Floor</button></div></section>
     <section>${seg('Pick floors', [['one', 'This one'], ['up', 'And above'], ['all', 'All']], app.detail.scope, help(TIP.pick, 'picking floors'))}
     ${app.street ? '' : seg('Wall to move', PARTS, app.detail.part, help(TIP.part, 'moving a part of a wall'))}
-    ${row('face', 'Windows', TIP.face, `<select id="face" data-key="face"><option value="" ${face === '' ? 'selected' : ''}>As the building, ${STYLES[styleOf(b)].name}</option>${face === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${Object.entries(STYLES).map(([k, s]) => `<option value="${k}" ${k === face ? 'selected' : ''}>${s.name}</option>`).join('')}</select>`)}
-    ${row('balconies', 'Balconies', '', `<select id="balconies" data-key="balconies"><option value="" ${bal === 'style' ? 'selected' : ''}>As its type${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}</option>${bal === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${[['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => `<option value="${k}" ${String(bal) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+    ${row('use', 'Use', TIP.use, `<select id="use" data-key="use">${use === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}<option value="" ${use === '' ? 'selected' : ''}>${use === '' && typed ? `${typed}, by type` : 'By type'}</option>${Object.entries(USES).map(([k, l]) => `<option value="${k}" ${k === use ? 'selected' : ''} ${k === 'parking' && full ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}
+    ${row('face', 'Windows', TIP.face, `<select id="face" data-key="face" ${open}><option value="" ${face === '' ? 'selected' : ''}>As the building, ${STYLES[styleOf(b)].name}</option>${face === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${Object.entries(STYLES).map(([k, s]) => `<option value="${k}" ${k === face ? 'selected' : ''}>${s.name}</option>`).join('')}</select>`)}
+    ${row('balconies', 'Balconies', '', `<select id="balconies" data-key="balconies" ${open}><option value="" ${bal === 'style' ? 'selected' : ''}>As its type${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}</option>${bal === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${[['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => `<option value="${k}" ${String(bal) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
     </section><section><h3>Envelope${help(TIP.env, 'the envelope')}</h3>
     <dl>
-      <dt>Floor area</dt><dd>${fmt(total)} sq ft</dd>
+      ${useAreas([b]).slice(-1).map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}
       ${e.most ? `<dt>The zone allows</dt><dd>${e.least} to ${e.most} floors, ${fmt(e.H)} ft</dd><dt>Envelope used</dt><dd>${fmt((100 * total) / room)}%</dd>` : '<dt>The zone allows</dt><dd>Not set</dd>'}
       <dt>Ground covered</dt><dd>${fmt((100 * area(groundOf(b))) / area(e.foot))}%</dd>
     </dl>
     ${e.most ? `<div class="meter" role="img" aria-label="${fmt((100 * total) / room)}% of the envelope is used"><i style="width:${Math.min(100, (100 * total) / room)}%"></i></div>` : ''}
+    ${lot && lot.replace('</legend>', `${help(TIP.cover, 'lot coverage')}</legend>`)}
     <div class="btns">${UNDO()}<button class="btn" data-do="plain" data-key="plain" ${tryOut({ do: 'plain', id: b.id }) ? '' : 'disabled'}>Straight floors</button></div></section>`;
   fill(el, HEAD('Shape the floors'), body);
 }
@@ -264,6 +277,10 @@ function changed(e) {
   const [from, to] = range(),
     { id } = app.detail,
     v = e.target.value;
+  // when there is no other shape for it, the mark goes back
+  if (e.target.name === 'cover') change({ do: 'shape', id, fit: e.target.id === 'shapeBox' ? 'box' : 'lot' }) || draw();
+  if (e.target.closest('.boxes')) change(boxed(e.target.id, e.target.checked, now())) || draw();
+  if (e.target.id === 'use') change({ do: 'use', id, from, to, use: v || null });
   if (e.target.id === 'face') change({ do: 'face', id, from, to, style: v || null });
   if (e.target.id === 'balconies') change({ do: 'balcony', id, from, to, n: v === '' ? null : +v });
 }

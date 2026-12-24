@@ -336,8 +336,8 @@ export const faceOf = (b, l) => {
     walls = PALETTE[STYLES[s].colors];
   return `face ${s} ${Array.isArray(walls) ? b.id % walls.length : 0}`;
 };
-/** The glass of its shops, with their doors. */
-export const glassOf = (b, l) => `glass ${styleOf(b, l)}`;
+/** The glass of its shops, with their doors. A style without shops of its own has the common ones. */
+export const glassOf = (b, l) => `glass ${STYLES[styleOf(b, l)].shop ? styleOf(b, l) : 'common'}`;
 
 const GLASS = /^(glass|face|pool)/;
 /** Every glass surface mirrors this. */

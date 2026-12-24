@@ -6,6 +6,7 @@ export const FULL = 1000;
 
 const common = {
   name: 'Common',
+  use: 'homes', // what its floors are for, other than shops on the ground floor: homes or offices
   colors: 'facades', // in palette.js. Buildings take turns with them
   bay: 11, // from the middle of one window to the next. A wall stretches it a little, so its windows come out even
   window: {
@@ -53,6 +54,7 @@ export const STYLES = {
   // after the Coffee North townhomes in the renders: a narrow house front of its own color for every two windows
   townhouses: {
     name: 'Townhouses',
+    use: 'homes',
     colors: 'fronts', // one for each house front, in turns
     bay: 9,
     window: { w: 3.4, sill: 2.4, h: 7, set: 0.7, frame: 0.3, panes: 1, blinds: 0.35, sills: 0.35, pair: 2 }, // pair: windows on one house front
@@ -62,6 +64,7 @@ export const STYLES = {
   // after the curved office in the renders: a band of glass on every floor, between thin strips at the floor lines
   office: {
     name: 'Glass office',
+    use: 'offices',
     colors: 'curtain',
     bay: 10, // between mullions that go from floor to ceiling
     window: { w: FULL, sill: 1.3, h: FULL, set: 0.3, frame: 0.2, panes: 2, blinds: 0.15, sills: 0 },
@@ -69,16 +72,39 @@ export const STYLES = {
     shop: { every: 3, pier: 1.2, seat: 0, deep: 0.6, cap: 0, lip: 0, head: 1.6, lintel: 0, door: FULL, tall: 7.6, frame: 0.2, glassDoors: true }, // doors as wide as the glass beside them
   },
   // the windows and colors of the common style, on the ground floor too
-  apartments: { name: 'Apartments', colors: 'facades', bay: common.bay, window: common.window, balcony: { every: 1, deep: 4.5, floor: 1 }, shop: null },
+  apartments: { name: 'Apartments', use: 'homes', colors: 'facades', bay: common.bay, window: common.window, balcony: { every: 1, deep: 4.5, floor: 1 }, shop: null },
 };
 /** The name of the style of a building, or of one floor of it that has a face of its own. Parking, and a building without a style, have the common one. */
 export const styleOf = (b, l) => {
   const s = l?.face ?? b.style;
   return b.deck || b.lot || !Object.hasOwn(STYLES, s) ? 'common' : s;
 };
+/** For a floor without shops, also on the ground: homes or offices, whichever the type of the building has. */
+export const MAIN = 'main';
+/**
+ * What a floor is for: 'shops', 'homes', 'offices' or 'parking'. Where nothing was picked it goes with the type of the
+ * building: shops on the ground floor where the type has shop fronts, and homes or offices everywhere else.
+ */
+export function useOf(b, l) {
+  if (b.deck || b.lot) return 'parking';
+  if (l.use && l.use !== MAIN) return l.use;
+  return !l.use && l.y0 === 0 && !b.up && STYLES[styleOf(b, l)].shop ? 'shops' : STYLES[styleOf(b)].use;
+}
+/**
+ * What the front of a floor is, which goes with its use: 'shops' with doors to the street, 'store' for shop windows without
+ * doors, above the ground, 'parking' for an open level, or 'windows'.
+ */
+export function frontKind(b, l) {
+  const use = useOf(b, l);
+  return use === 'parking' ? 'parking' : use !== 'shops' ? 'windows' : l.y0 === 0 && !b.up ? 'shops' : 'store';
+}
+const lent = {};
+/** A style by its name, with the shops of the common one where it has none of its own. */
+export const shopStyle = (name) => (STYLES[name].shop ? STYLES[name] : (lent[name] ??= { ...STYLES[name], shop: common.shop }));
 /** One balcony for every so many windows of a floor, or 0 for none. A floor can have its own number: 0, 1 for some or 2 for every window. */
 export const balconiesOf = (b, l) => {
   const { every, floor } = STYLES[styleOf(b, l)].balcony;
+  if (l.use === 'parking' || (l.use === 'shops' && l.balcony === undefined)) return 0;
   if (l.balcony !== undefined) return [0, 3, 1][l.balcony];
   // the ground floor has none, and with the common style they are not the same on every building
   return l.y0 > 0 && floor <= 1 ? (styleOf(b, l) === 'common' ? [every, 0, every, every - 1, 0][b.id % 5] : every) : 0;
@@ -151,9 +177,9 @@ const blocked = (ring, [px, py], [qx, qy]) =>
 /**
  * The shops along each wall of an outline that has the building on the left of its sides. openings: from and to in ft along
  * the wall, and whether it is a door. at(s, d): the point s ft along the wall and d ft into the building. Where a building is
- * too thin for a ledge, its wall stays closed.
+ * too thin for a ledge, its wall stays closed. leads: false for a floor above the ground, which has windows and no doors.
  */
-export function shopsOf(ring, style) {
+export function shopsOf(ring, style, leads = true) {
   const { every, pier, deep, door } = style.shop,
     walls = wallsOf(ring, style),
     // two openings at a corner would meet inside the building if they came closer to it than this
@@ -161,7 +187,7 @@ export function shopsOf(ring, style) {
   return walls.map(({ sides, long, l, count, ft, turn }, k) => {
     const lo = keep(turn),
       hi = l - keep(walls[(k + 1) % walls.length].turn),
-      shops = count < 2 ? 0 : Math.max(1, Math.round(count / every)),
+      shops = count < 2 || !leads ? 0 : Math.max(1, Math.round(count / every)),
       from = (i) => Math.max(lo, i * ft + pier / 2),
       to = (i) => Math.min(hi, (i + 1) * ft - pier / 2),
       fits = (i) => (door >= FULL ? to(i) - from(i) > LEAST : (i + 0.5) * ft - door / 2 >= from(i) && (i + 0.5) * ft + door / 2 <= to(i)),

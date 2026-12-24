@@ -7,7 +7,7 @@ import { app } from '../app.js';
 import { ringArea } from '../layout/clip.js';
 import { groundOf, inside } from '../layout/edits.js';
 import { bounds, inset } from '../layout/shape.js';
-import { balconiesOf, STYLES, styleOf, wallsWith } from '../look/facade.js';
+import { balconiesOf, frontKind, shopStyle, styleOf, wallsWith } from '../look/facade.js';
 import { TOWN } from '../look/palette.js';
 import { skin } from '../look/skins.js';
 import { isNight } from '../look/town.js';
@@ -16,7 +16,7 @@ import { C } from './materials.js';
 
 const RAIL = 3.4, // ft, the railing of a balcony
   AWNING = { out: 3.8, drop: 1.7, edge: 0.7 },
-  SHOPS = ['T5', 'mix', 'T4', 'commercial']; // the zones whose ground floors get signs and awnings
+  SHOPS = ['T5', 'mix', 'T4', 'commercial']; // the zones whose ground floors get signs and awnings. A floor that is set to shops has them in any zone
 /** What the shops sell. Made up and plain, no real names. */
 const SELLS = ['Bakery', 'Coffee', 'Books', 'Flowers', 'Pizza', 'Deli', 'Barber', 'Toys', 'Pharmacy', 'Shoes', 'Yoga', 'Records', 'Tacos', 'Ice cream', 'Hardware', 'Gallery', 'Noodles', 'Bikes', 'Dentist', 'Tailor', 'Plants', 'Cheese', 'Bagels', 'Market', 'Optician', 'Pets', 'Tea room', 'Laundry', 'Fish', 'Art supply', 'Diner', 'Candy']; // prettier-ignore
 
@@ -134,9 +134,9 @@ function plan(b, near) {
     // out of the scene's axes again
     clear = ([x, z], y) => !near.some((m) => (m.up || 0) + m.H > y + 1 && groundOf(m).some((p) => holds(p, [x, -z])));
   for (const l of b.layers) {
-    const style = STYLES[styleOf(b, l)],
+    const style = shopStyle(styleOf(b, l)),
       every = balconiesOf(b, l),
-      shops = l.y0 === 0 && !up && style.shop && SHOPS.includes(b.zone);
+      shops = frontKind(b, l) === 'shops' && (l.use === 'shops' || SHOPS.includes(b.zone));
     for (const poly of l.polys)
       poly.forEach((ring, h) => {
         if (!every && !shops) return;

@@ -62,7 +62,7 @@ export function frame() {
   for (const n of app.names) {
     v.copy(onBoard() ? n.q : n.p).project(app.cam);
     // the names of lots go with the colors of the zones
-    n.el.hidden = v.z > 1 || v.z < -1 || (n.plan && (n.gone || !(onBoard() && app.S.colors))) || (!n.pin && !app.S.names);
+    n.el.hidden = v.z > 1 || v.z < -1 || (n.plan && (n.gone || !(onBoard() && app.S.colors && !app.S.uses))) || (!n.pin && !app.S.names);
     n.el.style.left = ((v.x + 1) / 2) * app.VW + 'px';
     n.el.style.top = ((1 - v.y) / 2) * app.VH + 'px';
   }

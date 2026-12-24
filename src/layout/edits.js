@@ -62,15 +62,54 @@ const oneFloor = (polys, y1) => [{ y0: 0, y1, polys, roof: true }];
 /** The rule where a building stands: { least, most, start }. On a lot marked for a deck, the zone in the model decides. */
 export const ruleOf = (b, rules = planRules()) => ruleIn(rules, b.zone) || (b.zone === 'deck' ? ruleIn(rules, b.transect) : undefined);
 
-/** Full floors or levels on one outline, at the usual heights. */
-function box(foot, floors, deck, usual) {
+/** How high a floor usually is, by its number from the ground. A parking floor is as high as a level of a deck. */
+const usually = (usual, i, parking) => (parking ? usual.level : i ? usual.upper : usual.ground);
+const useAt = (b, [y0, y1]) => at(b, (y0 + y1) / 2)[0]?.use;
+/** What each floor of a building is for, from the ground up, or nothing when no floor has a use. See uses.js. */
+function usesOf(b) {
+  const list = isParking(b) || b.open ? [] : stack(b).map((f) => useAt(b, f));
+  return list.some(Boolean) ? list : undefined;
+}
+/**
+ * The floors of a building, one layer for each, with a use for each. A floor that becomes parking gets the height of a deck
+ * level and remembers the one it had (high), and gets that back later. Everything above moves along.
+ */
+export function withUses(floors, uses, usual) {
+  let up = 0;
+  const cents = (v) => Math.round(v * 100) / 100;
+  return floors.map((l, i) => {
+    const at = Math.abs(up) > 0.001 ? { ...l, y0: cents(l.y0 + up), y1: cents(l.y1 + up) } : l,
+      use = uses[i] ?? undefined;
+    if (use === l.use) return at;
+    const { use: was, high, ...rest } = at,
+      h = l.y1 - l.y0,
+      to = use === 'parking' ? usual.level : was === 'parking' ? (high ?? usually(usual, i)) : h;
+    up += to - h;
+    return { ...rest, ...(to !== h && { y1: cents(at.y0 + to) }), ...(use && { use }), ...(use === 'parking' && { high: h }) };
+  });
+}
+
+/** The most parking floors in one building (the user, 2026-12-24). A whole deck goes by its own rule. */
+export const MOST_PARKING = 2;
+/** Uses without more parking floors than that, from the ground up. The others go with the type of the building. */
+const capped = (uses) => {
+  let n = 0;
+  return uses.map((u) => (u === 'parking' && ++n > MOST_PARKING ? undefined : u));
+};
+
+/** Full floors or levels on one outline, at the usual heights. uses: what they are for. With more floors than that, the rest are like the top one. */
+function box(foot, floors, deck, usual, uses) {
   let y = 0;
-  const layers = Array.from({ length: floors }, (_, i) => ({ y0: y, y1: (y += deck ? usual.level : i ? usual.upper : usual.ground), polys: foot, roof: i === floors - 1 }));
+  const list = uses && capped(Array.from({ length: floors }, (_, i) => uses[Math.min(i, uses.length - 1)]));
+  const layers = Array.from({ length: floors }, (_, i) => {
+    const use = list?.[i];
+    return { y0: y, y1: (y += usually(usual, i, deck || use === 'parking')), polys: foot, roof: i === floors - 1, ...(use && { use }) };
+  });
   return { layers, H: y, floors };
 }
 
 /** The same number of floors or levels on another outline. */
-export const restacked = (b, foot, usual) => ({ ...reshaped(b, b.lot ? {} : box(foot, b.floors, !!b.deck, usual)), foot, boxed: true });
+export const restacked = (b, foot, usual) => ({ ...reshaped(b, b.lot ? {} : box(foot, b.floors, !!b.deck, usual, usesOf(b))), foot, boxed: true });
 
 /** The height and the floors of something whose shape was cut. */
 export function recount(b) {
@@ -100,11 +139,18 @@ export function addFloor(b, usual) {
     });
   } else {
     // only a ground floor, or nothing but steps above it: the new floor goes on top
-    h = isParking(b) ? usual.level : usual.upper;
-    const top = b.layers.filter((l) => near(l.y1, b.H));
-    layers = [...b.layers.map((l) => (top.includes(l) ? { ...l, roof: false } : l)), ...top.map((l) => ({ ...l, y0: l.y1, y1: l.y1 + h, roof: true }))];
+    const top = b.layers.filter((l) => near(l.y1, b.H)),
+      // it copies what the floor is for, but not the height that a ground floor had before it was parking
+      copy = ({ high, ...l }) => l;
+    h = usually(usual, 1, isParking(b) || top[0].use === 'parking');
+    layers = [...b.layers.map((l) => (top.includes(l) ? { ...l, roof: false } : l)), ...top.map((l) => ({ ...copy(l), y0: l.y1, y1: l.y1 + h, roof: true }))];
   }
-  return reshaped(b, { layers, H: b.H + h, floors: b.floors + 1, base: b });
+  const c = reshaped(b, { layers, H: b.H + h, floors: b.floors + 1, base: b }),
+    uses = usesOf(c),
+    fewer = uses && capped(uses);
+  if (!fewer || fewer.every((u, i) => u === uses[i])) return c;
+  layers = withUses(layers, fewer, usual);
+  return { ...c, layers, H: layers[layers.length - 1].y1 };
 }
 
 /** One floor less, down to one. Parking goes on down to a surface lot. */
@@ -226,13 +272,13 @@ export function put(b, as, usual, where = b, rules = planRules()) {
   const r = ruleOf(where, rules),
     foot = b.foot || join(groundOf(b)),
     name = b.open ? { name: deck ? 'Parking' : 'Building' } : b.lot && deck ? {} : renamed(b, deck),
-    had = { ...b.had, ...(b.open ? {} : { [isParking(b) ? 'deck' : 'building']: b.floors }), ...(b.ramp && { ramp: b.ramp }) },
+    had = { ...b.had, ...(b.open ? {} : { [isParking(b) ? 'deck' : 'building']: b.floors }), ...(b.ramp && { ramp: b.ramp }), ...(deck && usesOf(b) && { uses: usesOf(b) }) },
     // the plan has no height for the parks, so houses there start as tall as on its house lots
     first = r ? r.start : (where.park && ruleIn(rules, 'T3')?.start) || Math.max(1, b.floors),
     floors = had.building === undefined ? first : r ? Math.min(r.most, Math.max(r.least, had.building)) : had.building,
     levels = (!b.lot && had.deck) || rules.deck.start;
   return {
-    ...reshaped(b, box(foot, deck ? levels : floors, deck, usual)),
+    ...reshaped(b, box(foot, deck ? levels : floors, deck, usual, deck ? undefined : had.uses)),
     ...name,
     had,
     ramp: deck ? had.ramp : undefined,
@@ -306,7 +352,7 @@ function nameOf(a, b) {
   return a.name === 'Building' ? 'Combined building' : a.name.replace(/(, combined)?$/, ', combined');
 }
 
-/** One building, or one parking deck, on both lots. A building has the first one's floors, and parking the most levels of the two. strips are the gaps between them. */
+/** One building, or one parking deck, on both lots. A building has the first one's floors and uses, and where it has no use, the other one's. Parking has the most levels of the two. strips are the gaps between them. */
 export function combine(a, b, strips, usual) {
   const parking = isParking(a);
   if (parking && isParking(b) && b.floors > a.floors) a = { ...setFloors(a, b.floors, usual), min: a.min };
@@ -320,7 +366,12 @@ export function combine(a, b, strips, usual) {
     B = stack(c),
     polysAt = (x, [y0, y1]) => at(x, (y0 + y1) / 2).flatMap((l) => l.polys),
     joined = (p, q) => join([...p, ...q, ...strips.filter((s) => meets(s, p) && meets(s, q))]).filter((s) => polyArea(s) > SLIVER),
-    layers = A.map(([y0, y1], i) => ({ y0, y1, polys: joined(polysAt(a, A[i]), polysAt(c, B[Math.min(i, B.length - 1)])), roof: true })),
+    other = (i) => B[Math.min(i, B.length - 1)],
+    floors = A.map(([y0, y1], i) => ({ y0, y1, polys: joined(polysAt(a, A[i]), polysAt(c, other(i))), roof: true })),
+    used = !parking && (usesOf(a) || usesOf(c)),
+    // the first one's own parking floors have their height already
+    own = (l, i) => (({ use, high }) => ({ ...l, ...(use && { use }), ...(high && { high }) }))(at(a, (A[i][0] + A[i][1]) / 2)[0]),
+    layers = used ? withUses(floors.map(own), capped(A.map((f, i) => useAt(a, f) ?? useAt(c, other(i)))), usual) : floors,
     had = [a, b].flatMap((x) => x.spaces || []),
     spaces = had.length ? { n: sum(had.map((s) => s.n)), about: had.some((s) => s.about) } : undefined,
     // each part keeps its own rate, so together they have as many spaces as before
@@ -335,6 +386,7 @@ export function combine(a, b, strips, usual) {
     houses: [...new Set([...(a.houses || []), ...(b.houses || [])])],
     foot: joined(groundOf(a), groundOf(b)),
     layers: roofs(layers),
+    ...(used && { H: layers[layers.length - 1].y1 }),
     spaces,
     perSpace: sum(ground) / sum(ground.map((g, i) => g / rates[i])),
     lost: parking ? undefined : spaces,

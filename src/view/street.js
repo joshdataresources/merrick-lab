@@ -7,6 +7,7 @@ import { size } from '../scene/cameras.js';
 import { LEVEL, onMap } from '../scene/design.js';
 import { parkGround } from '../scene/garden.js';
 import { pcam, stage } from '../scene/renderer.js';
+import { headUp } from './front.js';
 
 const KEY = 'merrick-lab-eye',
   NEAR = [20, 1], // ft in front of the camera where the view starts, from above and on the street
@@ -84,12 +85,13 @@ export function stand(at) {
   return place(at);
 }
 
-/** Looks at something: [x, y] in the design's axes. h: how high its top is. The head goes up until the top shows. */
-export function look([x, y], h) {
+/** Looks at something: [x, y] in the design's axes. h: how high its top is, and foot the ground it stands on. */
+export function look([x, y], h, foot = 0) {
   const [X, Z] = onMap([x, y]),
-    [dx, dz] = [X - pcam.position.x, Z - pcam.position.z];
+    [dx, dz] = [X - pcam.position.x, Z - pcam.position.z],
+    up = (y) => (Math.atan2(y - pcam.position.y, Math.hypot(dx, dz)) * 180) / Math.PI;
   app.street.way = Math.atan2(-dx, -dz);
-  app.street.up = Math.max(0, Math.atan2(h - pcam.position.y, Math.hypot(dx, dz)) - (0.72 * pcam.fov * Math.PI) / 360);
+  app.street.up = (headUp(up(h), up(foot), pcam.fov) * Math.PI) / 180;
   turn(0, 0);
 }
 /** Going up ends at another view than the one it started from. */

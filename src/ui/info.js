@@ -10,7 +10,6 @@ import { placeOf, standing, zoneBefore } from '../layout/board.js';
 import { groundOf, LEAST, MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
 import { isPark } from '../layout/garden.js';
-import { floorsOf } from '../layout/form.js';
 import { sizeText } from '../layout/shape.js';
 import { addressOn, facing, readStreets } from '../layout/streets.js';
 import known from '../data/streets.json';
@@ -21,6 +20,7 @@ import { setCount } from './handles.js';
 import { allowed, floorsAt, limitsOf } from './limits.js';
 import { showTools } from './panel.js';
 import { spacesText } from './spaces.js';
+import { boxed, useAreas, useBoxes, useCounts } from './uses.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -85,11 +85,19 @@ function tabs(b) {
 }
 
 /** What a block fills. The one that is there now can say neither, when it was stretched or moved. off: a choice that would change nothing. */
-const cover = (ids, on, off = []) => `<fieldset class="radios"><legend>Lot coverage</legend>${[['Fill lot', ids[0]], ['Straight box', ids[1]]].map(([l, id]) => `<label${off.includes(id) ? ' class="off"' : ''}><input type="radio" name="cover" id="${id}" ${id === on ? 'checked' : ''} ${off.includes(id) ? 'disabled' : ''} />${l}</label>`).join('')}</fieldset>`;
+const cover = (ids, on, off = []) => `<fieldset class="radios"><legend>Lot coverage</legend>${[['Fill lot', ids[0]], ['Straight box', ids[1]]].map(([l, id]) => `<label${off.includes(id) ? ' class="off"' : ''}><input type="radio" name="cover" id="${id}" data-key="${id}" ${id === on ? 'checked' : ''} ${off.includes(id) ? 'disabled' : ''} />${l}</label>`).join('')}</fieldset>`;
+
+/** The same for what stands on its lots: parking on its card, and a building up close. Nothing for one on a roof. */
+export const coverage = (b) => {
+  if (b.up || !b.cells.length) return '';
+  const fit = b.box !== undefined ? 'shapeBox' : 'shapeLot',
+    off = [['shapeLot', 'lot'], ['shapeBox', 'box']].filter(([id, to]) => !(b.made && id === fit) && !would({ do: 'shape', id: b.id, fit: to })).map(([id]) => id);
+  return cover(['shapeLot', 'shapeBox'], b.made ? fit : '', off);
+};
 
 /** The look of a building. The plain looks do not show it. */
 const style = (b) =>
-  `${labeled('style', 'Building type', 'The windows, colors, shops and balconies. A type never changes a height or a footprint.', `<select id="style">${Object.entries(STYLES)
+  `${labeled('style', 'Building type', 'The windows, colors, shops and balconies, and whether the floors are homes or offices. A type never changes a height or a footprint.', `<select id="style">${Object.entries(STYLES)
     .map(([k, v]) => `<option value="${k}" ${k === styleOf(b) ? 'selected' : ''}>${v.name}</option>`)
     .join('')}</select>`)}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no building type.</p>' : ''}`;
 
@@ -152,6 +160,9 @@ function lotInfo(b) {
     )}`;
 }
 
+const CLEAR = button('erase', 'Clear', 'Takes it off the board. The lot stays.');
+/** What stays at the bottom of the card of a building while the rest scrolls. */
+const DESIGN = buttons(button('shapeFloors', 'Modify building design details', 'Step floors back, push them out, and give them a use, windows and balconies of their own, inside the envelope of the zone.', true), CLEAR);
 /** A block and the lots under it. */
 function builtInfo(b) {
   const was = app.plan[b.id],
@@ -162,27 +173,24 @@ function builtInfo(b) {
     held = lim && (b.floors >= lim.most || (b.floors <= lim.least && lim.least > (parking ? 0 : 1))),
     says = lim && `${parking ? 'Parking' : 'This zone'} is ${parking ? `${lim.least} to ${levels(lim.most)}` : ruleText(lim)}, so it ${off ? 'only goes that way' : 'stops here'}.`,
     free = 'The numbers can be changed or let go on the Zones tab.',
-    fit = b.box !== undefined ? 'shapeBox' : 'shapeLot',
     under = b.cells.map((i) => app.P[i]),
     ground = area(groundOf(b)),
     lots = area(under.flatMap((c) => c.foot)),
     away = b.at && Math.hypot(...b.at) >= 1,
-    shapes = [['shapeLot', 'lot'], ['shapeBox', 'box']].filter(([id, fit_]) => !(b.made && id === fit) && !would({ do: 'shape', id: b.id, fit: fit_ })).map(([id]) => id),
-    stepped = !parking && floorsOf(b).some((l) => l.polys !== b.layers[0].polys && Math.abs(area(l.polys) - area(b.layers[0].polys)) > 1);
+    facts = (list) => list.map(([t, d]) => row(t, d)).join('');
   return `<div class="inner">${tabs(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
     ${parking ? '' : style(b)}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
     ${off ? `<p class="note">${says}${help(free, 'the rule')}</p>` : ''}
-    ${!b.up && under.length ? cover(['shapeLot', 'shapeBox'], b.made ? fit : '', shapes) : ''}
-    ${buttons(parking ? '' : button('shapeFloors', 'Modify building design details', 'Step floors back, push them out, and give them windows and balconies of their own, inside the envelope of the zone.', true), button('erase', 'Clear', 'Takes it off the board. The lot stays.'))}</div>
+    ${parking ? `${coverage(b)}${buttons(CLEAR)}` : useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}</div>
     ${specs(
       [
         row('Height', b.lot ? 'Surface parking' : `${fmt(b.H)} ft, ${many(b.floors)}`),
         row('Width and depth', sizeText(groundOf(b))),
         row('Size', `${fmt(ground)} sq ft`),
         lots && Math.abs(ground - lots) > 0.01 * lots && row(under.length > 1 ? `Its ${under.length} lots` : 'Its lot', `${fmt(lots)} sq ft`),
-        stepped && row('Floor area', `${fmt(floorsOf(b).reduce((s, l) => s + area(l.polys), 0))} sq ft`),
+        !parking && facts([...useAreas([b]), ...useCounts([b])]),
         parking && row('Parking', spaces(spacesIn(b, app.perSpace))) + row('Parking area', `${fmt(parkingArea(b))} sq ft`),
         b.lost !== undefined && row('Parking removed', spaces(b.lost)),
         was && b.floors !== was.floors && !b.converted && !b.combined && !b.part && row('As drawn', was.lot ? 'Surface parking' : `${fmt(was.H)} ft, ${(was.deck ? levels : floors)(was.floors)}`),
@@ -235,7 +243,7 @@ export function info() {
   el.dataset.id = b ? b.id : '';
   if (!b) return;
   const held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
-  fill(el, `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>`, b.cell ? lotInfo(b) : builtInfo(b), was !== `${b.id}`);
+  fill(el, `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>`, b.cell ? lotInfo(b) : builtInfo(b), was !== `${b.id}`, b.cell || b.deck || b.lot ? '' : DESIGN);
   const $ = (id) => document.getElementById(id),
     on = (id, fn) => $(id) && ($(id).onclick = fn);
   on('infoX', () => select(null));
@@ -245,6 +253,7 @@ export function info() {
     $('count').onchange = () => setCount(b.id, $('count').value) || ($('count').value = b.floors);
     $('count').onfocus = () => $('count').select();
   }
+  for (const box of ['useShops', 'usePark1', 'usePark2']) if ($(box)) $(box).onchange = (e) => change(boxed(box, e.target.checked, b)) || info();
   if ($('zone')) $('zone').onchange = () => change({ do: 'zone', ids: b.cell ? [b.id] : b.cells, to: $('zone').value });
   if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value });
   // pressing what it already is changes nothing. What is new gets picked, and that is a building again

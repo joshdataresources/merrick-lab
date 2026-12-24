@@ -47,3 +47,10 @@ export const solid = (b) => {
     low = Math.min(...b.layers.map((l) => l.y0));
   return Math.abs(top - b.H) < 0.01 && low === 0 && b.layers.every((l) => l.y0 === 0 || b.layers.some((m) => Math.abs(m.y1 - l.y0) < 0.5));
 };
+/** What stands on the board as text, one line for each mass: its size, its floors and the look of each. For comparing two boards. */
+export const written = (P) =>
+  on(P).map((b) => {
+    const kind = b.lot ? 'surface parking' : b.deck ? `deck${b.ramp ? ' with a ramp' : ''}` : `building${b.style ? ` ${b.style}` : ''}`,
+      floor = (l) => [`${+l.y0.toFixed(1)}-${+l.y1.toFixed(1)}`, Math.round(area(l.polys)), l.roof ? 'roof' : '', l.face ?? '', l.balcony === undefined ? '' : `balcony ${l.balcony}`].filter((x) => x !== '').join(' ');
+    return [b.id, b.zone, kind, `${b.floors} fl`, `${+b.H.toFixed(1)} ft`, Math.round(area(ground(b))), ...b.layers.map(floor)].join(' | ');
+  });

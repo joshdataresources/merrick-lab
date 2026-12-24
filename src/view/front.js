@@ -6,6 +6,7 @@ const FAR = [24, 130], // ft from the wall
   STEP = 7,
   CURB = 0.5, // ft. Lower ground than this is the street itself
   CARS = 20, // as many ft closer or further away it goes to stay off the street
+  HIDDEN = 25, // the same, for each end of the wall that something stands in front of
   SIDE = 60; // the same, for a wall that has no street in front of it
 
 /** Whether a line from p to q goes over a polygon. */
@@ -24,28 +25,37 @@ function off([x, y], [ax, ay], [bx, by]) {
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
 
+/** How far the head goes up, in degrees, to see something from its foot to its top, which are that far up or down from the eye. fov: how much is in view. */
+export function headUp(top, foot, fov) {
+  // the top with a little sky over it, or the middle where there is too much to see at once
+  return Math.max(0, Math.min(top - 0.36 * fov, (top + foot) / 2));
+}
+
 /**
  * Where to stand and what to look at: { at: [x, y], to: [x, y] }, or nothing when no street is near. H: how high it is.
  * footing: how high the ground is, or nothing where one can't stand. blocks: what stands in the way. trees: [x, y, ground, crown radius, height].
  */
 export function frontOf(polys, H, { footing, blocks = [], trees = [] }) {
-  // far enough back to see the top of it
-  const ideal = Math.max(45, Math.min(FAR[1], H * 1.6));
+  // far enough back to see all of it, from the shops to the roof. Along the street counts too, as many streets are narrow
+  const ideal = Math.max(45, Math.min(FAR[1], H * 1.75));
   let best = null;
   for (const { wall: [p, q], n, len } of wallsIn(polys, 10)) {
     const mid = [0, 1].map((k) => (p[k] + q[k]) / 2),
       u = [(q[0] - p[0]) / len, (q[1] - p[1]) / len],
+      out = (t) => [0, 1].map((k) => p[k] + (q[k] - p[k]) * t + n[k]), // a point just off the wall
       front = [8, 16, 24, 32].some((d) => footing([0, 1].map((k) => mid[k] + n[k] * d)) !== null);
     for (let d = FAR[0]; d <= FAR[1]; d += STEP)
       for (let s = -6; s <= 6; s++) {
         // straight in front, or a little to the side, for a look along the wall
         const aside = (s / 6) * Math.min(len / 2 + 30, 80),
+          far = Math.hypot(d, aside),
           at = [0, 1].map((k) => mid[k] + n[k] * d + u[k] * aside);
         const h = footing(at);
-        if (h === null || blocks.some((b) => over(b, at, [mid[0] + n[0], mid[1] + n[1]]))) continue;
+        if (h === null || blocks.some((b) => over(b, at, out(0.5)))) continue;
+        const ends = [0.05, 0.95].filter((t) => blocks.some((b) => over(b, at, out(t)))).length;
         const leaves = trees.reduce((a, t) => a + (off(t, at, mid) < t[3] + 2 ? 1 : 0), 0),
           // too close is not as bad as too far, as one can look up
-          score = (d < ideal ? 0.6 * (d - ideal) : ideal - d) - (front ? 0 : SIDE) - 0.25 * Math.abs(aside) - 28 * leaves - (h < CURB ? CARS : 0) + 0.12 * Math.min(len, 150);
+          score = (far < ideal ? 0.6 * (far - ideal) : ideal - far) - (front ? 0 : SIDE) - 0.25 * Math.abs(aside) - 28 * leaves - HIDDEN * ends - (h < CURB ? CARS : 0) + 0.12 * Math.min(len, 150);
         if (!best || score > best.score) best = { score, at, to: mid };
       }
   }
