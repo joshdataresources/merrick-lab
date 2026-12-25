@@ -5,21 +5,22 @@
  *
  * It opens with a plain block on every lot that has a rule: the lot's own shape, at the zone's starting floors. fill is
  * true for such a block for as long as nobody changes it, and it goes along with its lot. Its style, or the facade of a
- * deck, is only a look, so it keeps going along when that is all that changed, and the block that takes its place keeps the
- * look. The masses of the Blender model are off the board until they are asked for.
+ * deck and the place where cars drive in, is only a look, so it keeps going along when that is all that changed, and the block
+ * that takes its place keeps the look. The masses of the Blender model are off the board until they are asked for.
  *
  * Every lot and mass has one number: first the masses in the Blender model, then the lots in the plan, then whatever is
  * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
-import { FACADES, facadeOf, STYLES } from '../look/facade.js';
+import { DECK_FACADES, PARKING_FRONTS, STYLES } from '../look/facade.js';
 import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
 import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
 import { fits, nudge } from './fit.js';
 import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { isPark } from './garden.js';
+import { hasGate } from './gate.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
-import { stacked, stackFits, useOn, USES } from './uses.js';
+import { stacked, stackFits, stackOf, useOn, USES } from './uses.js';
 
 const SLIVER = 25; // sq ft
 const HALF = 0.5; // share of a lot under a building that is too much for a new one to take its place
@@ -81,7 +82,7 @@ export const opening = (board) => step(start(board), { do: 'fill' });
 /** A mass where it was moved to. Its own shape is kept as drawn, so a later change still fits it. */
 const inPlace = once((b) =>
   b.at && (b.at[0] || b.at[1])
-    ? { ...b, foot: b.foot && shift(b.foot, b.at), ramp: b.ramp && b.ramp.map((v, i) => (i < 4 ? v + b.at[i % 2] : v)), layers: b.layers.map((l) => ({ ...l, polys: shift(l.polys, b.at) })) }
+    ? { ...b, ...(b.gate && { gate: b.gate.map((v, i) => v + b.at[i]) }), foot: b.foot && shift(b.foot, b.at), ramp: b.ramp && b.ramp.map((v, i) => (i < 4 ? v + b.at[i % 2] : v)), layers: b.layers.map((l) => ({ ...l, polys: shift(l.polys, b.at) })) }
     : b,
 );
 const massesIn = once((things) => {
@@ -244,7 +245,7 @@ function follow(S, was, wants = (c) => was.things[c.id]?.zone !== c.zone || !rul
       const b = mine.get(c.id);
       if (!(b || wants(c)) || !filling(S, c) || overlap(hand, c.foot) > SLIVER) continue;
       const id = b ? b.id : things.length;
-      things[id] = { ...block(S, id, c), ...(b?.style && { style: b.style }), ...(b?.facade && { facade: b.facade }) };
+      things[id] = { ...block(S, id, c), ...(b?.style && { style: b.style }), ...(b?.facade && { facade: b.facade }), ...(b?.gate && { gate: b.gate }) };
     }
     S = { ...S, things };
   }
@@ -663,7 +664,8 @@ function line(S, a, { wall: line, by }) {
 }
 
 const ids = (S, list) => (Array.isArray(list) ? list.filter((i) => here(S.things[i])) : []);
-const isLine = (l) => Array.isArray(l) && l.length === 2 && l.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+const isLine = (l) => Array.isArray(l) && l.length === 2 && l.every(isPoint);
 
 /** The board after one more change. The same board when the change does nothing. */
 export function step(S, o) {
@@ -747,7 +749,11 @@ export function step(S, o) {
     if (isParking(b) || !Object.hasOwn(STYLES, o.to) || style === to) return S;
     return { ...S, things: S.things.map((x) => (x === b ? (to ? { ...plain, style: to } : plain) : x)), made: [b.id] };
   }
-  if (o.do === 'facade') return b.deck && Object.hasOwn(FACADES, o.to) && facadeOf(b) !== o.to ? { ...S, things: S.things.map((x) => (x === b ? faced(b, o.to) : x)), made: [b.id] } : S;
+  // the looks of parking: what goes around it, and where the cars go in. The usual ones leave nothing behind
+  const looks = (key, to) => (`${b[key]}` === `${to}` ? S : { ...S, things: S.things.map((x) => (x === b ? withLook(b, key, to) : x)), made: [b.id] });
+  if (o.do === 'facade') return b.deck && DECK_FACADES.includes(o.to) ? looks('facade', o.to === DECK_FACADES[0] ? undefined : o.to) : S;
+  if (o.do === 'front') return stackOf(b)?.parking && PARKING_FRONTS.includes(o.to) ? looks('front', o.to === PARKING_FRONTS[0] ? undefined : o.to) : S;
+  if (o.do === 'gate') return o.at === null || (isPoint(o.at) && hasGate(find(S, b.id))) ? looks('gate', o.at?.map((v, i) => Math.round((v - (b.at?.[i] || 0)) * 10) / 10)) : S;
   if (o.do === 'erase') return next(S, [{ ...b, into: null }]);
   if (o.do === 'more') return to(b.floors + 1) > b.floors ? keep(addFloor(b, usual), byHand) : S;
   if (o.do === 'less') return b.floors - 1 >= least && to(b.floors - 1) < b.floors ? keep(removeFloor(b, usual), byHand) : S;
@@ -773,11 +779,11 @@ export function step(S, o) {
   return S;
 }
 
-/** A deck with another facade. What it goes back to when a level is taken out, or when it was a building, gets it too. The first one is what a deck has without one of its own. */
-function faced(b, to) {
-  const { facade, ...c } = b;
-  if (to !== Object.keys(FACADES)[0]) c.facade = to;
-  for (const k of ['was', 'base', 'turned']) if (c[k]) c[k] = faced(c[k], to);
+/** A block with another look, or without one of its own. What it goes back to when a floor is taken out, or when it changes its type, gets it too. */
+function withLook(b, key, to) {
+  const { [key]: _, ...c } = b;
+  if (to !== undefined) c[key] = to;
+  for (const k of ['was', 'base', 'turned']) if (c[k]) c[k] = withLook(c[k], key, to);
   return c;
 }
 

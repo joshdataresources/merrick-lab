@@ -1,21 +1,18 @@
-// The round holes in the metal panels of a parking deck. They are cut out by the graphics card, so one can see through them,
-// and from far away, where they would only flicker, the panel gets darker by as much.
+// The slots in the metal panels of a parking deck. They are cut out by the graphics card, so light and air get through, and from
+// far away, where they would only flicker, the panel gets darker by as much. The two sheets of a panel have them at other heights.
 import { FACADES } from './facade.js';
 
-const { every, size, more } = FACADES.panels.hole,
+const { every, open, rim } = FACADES.panels.slot,
   num = (v) => v.toFixed(4);
-/** Changes the color c, or leaves nothing where a hole is. vFloor: ft from the corner of the panel. vBay: how wide and high it is. px: ft in a pixel. */
+/** Changes the color c, or leaves nothing where a slot is. vFloor: ft along the panel, and up from where its slots are counted. vBay: how wide it is. px: ft in a pixel. */
 export const HOLES = `
-    vec2 cell = vFloor / ${num(every)};
-    cell.x += mod(floor(cell.y), 2.0) * 0.5;
-    // bigger and smaller in slow waves, which go on from one panel to the next
-    float wave = 0.5 * (sin(vAt.x * 0.11 + vAt.z * 0.13 + vAt.y * 0.17) + sin(vAt.x * 0.043 - vAt.z * 0.037 - vAt.y * 0.29));
-    float hole_ = ${num(size)} + ${num(more)} * wave;
-    // far away they shrink, and what they no longer let through makes the panel darker
-    float open_ = hole_ * sqrt(1.0 - smoothstep(0.08, 0.26, px));
-    vec2 rim_ = min(vFloor, vBay - vFloor);
-    if (min(rim_.x, rim_.y) > 0.22 && length(fract(cell) - 0.5) < open_) discard;
-    c *= 1.0 - 0.8 * 3.1416 * (hole_ * hole_ - open_ * open_);`;
+    float row_ = abs(fract(vFloor.y / ${num(every)}) - 0.5) * 2.0;
+    // far away they get narrower, and what they no longer let through makes the panel darker
+    float open_ = ${num(open)} * (1.0 - smoothstep(0.1, 0.3, px));
+    if (min(vFloor.x, vBay.x - vFloor.x) > ${num(rim)} && row_ < open_) discard;
+    c *= 1.0 - 0.75 * (${num(open)} - open_);
+    // the metal under each slot is bent, so it catches the light
+    c *= 1.0 + 0.1 * smoothstep(0.75, 0.55, row_) * (1.0 - smoothstep(0.05, 0.2, px));`;
 
 /** The same for the usual view, on its plain material. */
 export function punched(m) {

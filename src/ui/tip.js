@@ -39,7 +39,7 @@ export function hide() {
 const of = (e) => e.target.closest?.('[data-tip]');
 export function init() {
   document.addEventListener('pointerover', (e) => {
-    if (e.pointerType !== 'mouse') return;
+    if (e.pointerType !== 'mouse' || e.buttons) return; // nor while something is dragged
     const el = of(e);
     if (el === on) return;
     hide();
@@ -51,6 +51,8 @@ export function init() {
     else hide();
   });
   document.addEventListener('focusout', hide);
+  // what is taken hold of to drag needs no explanation anymore. A "?" shows its own with the tap that follows
+  document.addEventListener('pointerdown', hide, true);
   document.addEventListener('click', (e) => {
     const el = of(e);
     if (!el?.classList.contains('help')) return hide();

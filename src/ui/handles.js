@@ -1,12 +1,15 @@
 // What floats around the building or parking that is picked: a handle on each side that moves it out over more lots, or in,
-// one on the roof that adds or takes away floors, and the number of floors itself.
+// one on the roof that adds or takes away floors, and the number of floors itself. And a car by the opening where cars drive
+// in, to drag that along the wall or to another one.
 import { app, onBoard } from '../app.js';
 import { change, tryOut } from '../changes.js';
 import { polyArea } from '../layout/clip.js';
 import { groundOf, MOST_FLOORS, snap, spacesIn } from '../layout/edits.js';
+import { midOf } from '../layout/gate.js';
 import { sizeText, turn } from '../layout/shape.js';
 import { covered, settle } from '../scene/cameras.js';
-import { around, mark, onMap, reshape } from '../scene/design.js';
+import { gateNow, gatesNow } from '../scene/decks.js';
+import { around, fronted, mark, onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import { C } from '../scene/materials.js';
 import THREE from '../three-global.js';
@@ -25,7 +28,9 @@ const TOP = 148; // px. The handle stays this far down, so the count is below th
 const FAR = 600; // ft. A pull this long shows how far a side can go
 const LEAST_PX = 6; // px of pulling for one floor, when the view is too far away or too steep to show one
 const v = new THREE.Vector3();
-let pull = null; // { id, side, from, by, shape } while one is held. On the roof, by is in floors
+const WALK = 2, // ft. The arrow keys try the wall this often, for the next place between its windows
+  FURTHER = 60; // and go this far for it
+let pull = null; // { id, side, from, by, shape } while one is held. On the roof, by is in floors, and for the opening for cars it is where that goes
 
 const now = () => {
   const b = app.sel == null || !onBoard() || app.street || app.detail || app.joining || app.tool !== 'select' ? null : pull && pull.shape ? pull.shape : app.P[app.sel];
@@ -119,13 +124,31 @@ function clearOf(b, q, u) {
     on = d[0] * u[0] + d[1] * u[1];
   return far >= CLEAR ? 0 : Math.max(0, Math.sqrt(on * on - far * far + CLEAR * CLEAR) - on);
 }
+/** The car by the opening for cars, a bit further out than the handle of that side where the two would meet. */
+function followGate(b, sides) {
+  const el = document.querySelector('#handles [data-side="gate"]'),
+    gate = b && !b.lot && fronted() && (!pull || pull.side === 'gate') ? gateNow(b) : null;
+  el.hidden = !gate;
+  if (!gate) return;
+  const m = midOf(gate),
+    [x, y] = screen(m, 0),
+    [x1, y1] = screen([m[0] + gate.n[0] * 20, m[1] + gate.n[1] * 20], 0),
+    l = Math.hypot(x1 - x, y1 - y) || 1,
+    at = (d) => [x + ((x1 - x) / l) * d, y + ((y1 - y) / l) * d];
+  let d = OUT;
+  while (d < OUT + 4 * APART && sides.some((s) => Math.hypot(s[0] - at(d)[0], s[1] - at(d)[1]) < APART)) d += 6;
+  const p = at(d);
+  sides.push(p);
+  el.style.left = `${p[0]}px`;
+  el.style.top = `${p[1]}px`;
+}
 const out = {}; // px each handle was moved out. It stays the same while one is pulled
 
 /** Keeps the handles where they belong while the view turns. */
 function follow() {
   const b = now(),
     sides = [];
-  for (const el of document.querySelectorAll('#handles [data-side]:not([data-side="up"])')) {
+  for (const el of document.querySelectorAll('#handles [data-side]:not([data-side="up"], [data-side="gate"])')) {
     el.hidden = !b || (pull && pull.side !== el.dataset.side);
     if (el.hidden) continue;
     const dir = facing(b, el.dataset.side),
@@ -141,6 +164,7 @@ function follow() {
     el.style.top = `${sides[sides.length - 1][1]}px`;
     el.firstElementChild.style.transform = `rotate(${Math.atan2(y1 - y, x1 - x)}rad)`;
   }
+  followGate(b, sides);
   followRoof(b, sides);
   const tag = document.getElementById('size');
   tag.hidden = !pull || !b;
@@ -148,6 +172,11 @@ function follow() {
   const el = document.querySelector(`#handles [data-side="${pull.side}"]`);
   tag.style.left = el.style.left;
   tag.style.top = el.style.top;
+  if (pull.side === 'gate') {
+    const g = gateNow(b);
+    tag.textContent = [g.street, `${Math.round(g.wide)} ft wide`].filter(Boolean).join('\n');
+    return;
+  }
   const lines = pull.side === 'up' ? [`${b.floors} ${units(b)}, ${Math.round(b.H)} ft`] : [sizeText(groundOf(b)), `${Math.round(area(b)).toLocaleString('en-US')} sq ft`];
   if (b.deck || b.lot) lines.push(spacesText([spacesIn(b, app.perSpace)]));
   tag.textContent = lines.join('\n');
@@ -164,7 +193,8 @@ function end(keep) {
   app.held = null;
   app.lifting = false;
   mark('limit', null);
-  if (keep && side === 'up' && by) change({ do: 'floors', id, n: base.floors + by });
+  if (side === 'gate') (keep && by && change({ do: 'gate', id, at: by })) || buildDowntownScene();
+  else if (keep && side === 'up' && by) change({ do: 'floors', id, n: base.floors + by });
   else if (keep && Math.abs(by) >= 1) change({ do: 'pull', id, side, by });
   else buildDowntownScene();
   // put back in place now, so the next press finds them
@@ -200,11 +230,45 @@ function pullRoof(e) {
   app.shadows();
 }
 
+/** The opening goes to the wall on a street that is closest to the pointer. */
+function pullGate(at) {
+  const { id, base, by } = pull,
+    gate = gateNow(base, at),
+    to = gate && midOf(gate);
+  if (!to || (by && Math.hypot(to[0] - by[0], to[1] - by[1]) < 0.1)) return;
+  const shape = tryOut({ do: 'gate', id, at: to })?.P[id];
+  if (!shape) return;
+  pull.by = to;
+  pull.shape = shape;
+  reshape(shape, app.P.filter((m) => m.under === id && m.into === undefined));
+  app.shadows();
+}
+/** With the arrow keys: left and right along the wall, up and down to the next wall on a street. */
+function stepGate(key) {
+  const b = app.P[app.sel],
+    gate = gateNow(b),
+    m = midOf(gate),
+    n = key === 'ArrowRight' || key === 'ArrowUp' ? 1 : -1;
+  let to = null;
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    const all = gatesNow(b),
+      near = (g) => Math.abs((m[0] - g.line[0][0]) * g.n[0] + (m[1] - g.line[0][1]) * g.n[1]) + (g.n[0] * gate.n[0] + g.n[1] * gate.n[1] > 0.99 ? 0 : 1e4),
+      on = all.reduce((best, g, i) => (near(g) < near(all[best]) ? i : best), 0);
+    if (all.length > 1) to = midOf(all[(on + n + all.length) % all.length]);
+  } else
+    for (let d = KEY; d <= FURTHER && !to; d += WALK) {
+      const g = gateNow(b, [m[0] - gate.n[1] * n * d, m[1] + gate.n[0] * n * d]),
+        c = midOf(g);
+      if ((c[0] - m[0]) * -gate.n[1] * n + (c[1] - m[1]) * gate.n[0] * n > 1) to = c;
+    }
+  if (to) change({ do: 'gate', id: b.id, at: to });
+}
+
 export function init() {
   const box = document.getElementById('handles');
   box.innerHTML = `${Object.keys(SIDES)
     .map((s) => `<button data-side="${s}" aria-label="Stretch the ${s} side" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>`)
-    .join('')}<button data-side="up" aria-label="Pull the roof up or down" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M6.5 8.5L12 3l5.5 5.5M6.5 15.5L12 21l5.5-5.5"/></svg></button>
+    .join('')}<button data-side="up" aria-label="Pull the roof up or down" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M6.5 8.5L12 3l5.5 5.5M6.5 15.5L12 21l5.5-5.5"/></svg></button><button data-side="gate" aria-label="Move the opening for cars" data-tip="Cars drive in here. Drag it along the wall, or to another wall on a street." hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4l2-5h14l2 5v4zM5 16v3M19 16v3M4 12h16"/></svg></button>
     <div id="floors" class="glass" role="group" aria-label="Number of floors" hidden><button data-by="-1">−</button><label><input type="number" inputmode="numeric" min="0" max="${MOST_FLOORS}" step="1" /><span></span></label><button data-by="1">+</button></div>
     <span class="name pin" id="size" hidden></span>`;
   const count = box.querySelector('#floors');
@@ -228,6 +292,7 @@ export function init() {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     if (el.dataset.side === 'up') grabRoof(e, b);
+    else if (el.dataset.side === 'gate') pull = { id: b.id, side: 'gate', by: null, base: b, pointer: e.pointerId };
     else {
       pull = { id: b.id, side: el.dataset.side, from: along(at, facing(b, el.dataset.side)), by: 0, base: b, pointer: e.pointerId };
       // edges to stop at: the street edge first, then the lot lines, then the walls of what stands there
@@ -245,6 +310,7 @@ export function init() {
     if (pull.side === 'up') return pullRoof(e);
     const at = onGround(e, pull.base.up || 0);
     if (!at) return;
+    if (pull.side === 'gate') return pullGate(at);
     const by = Math.round(snap(pull.base, pull.side, along(at, facing(pull.base, pull.side)) - pull.from, pull.near) * 10) / 10;
     if (by === pull.by) return;
     const shape = (by && tryOut({ do: 'pull', id: pull.id, side: pull.side, by })?.P[pull.id]) || pull.base;
@@ -262,6 +328,7 @@ export function init() {
       n = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (!el || !n || pull || !now()) return;
     e.preventDefault();
+    if (el.dataset.side === 'gate') return stepGate(e.key);
     if (el.dataset.side === 'up') return setCount(app.sel, app.P[app.sel].floors + n);
     const op = { do: 'pull', id: app.sel, side: el.dataset.side, by: n * KEY },
       v = tryOut(op);

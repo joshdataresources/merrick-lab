@@ -30,7 +30,7 @@ export function surface(name, o) {
   if (/^deck(leaf|panel)/.test(name)) o = { ...o, side: THREE.DoubleSide };
   if (app.look) return skin(name, o);
   const m = new THREE.MeshLambertMaterial({ color: C[name], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...(TOWN.decks[name] && { emissive: C[name].clone().multiplyScalar(0.15) }), ...o });
-  return name === 'deckpanel' && !app.drawing ? punched(m) : m;
+  return name.startsWith('deckpanel') && !app.drawing ? punched(m) : m;
 }
 
 export let floorTex;

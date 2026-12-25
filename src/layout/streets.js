@@ -18,18 +18,18 @@ export const nameOf = ([ax, ay], [bx, by], w, names = NAMED) =>
   names.find(([, [x, y]]) => w >= WIDE && Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / (Math.hypot(bx - ax, by - ay) || 1) < IN_LINE)?.[0];
 
 /**
- * The streets of the design, as [from, to, name] for each straight part. ways: see roadsFrom in life/roads.js. known: names, and
+ * The streets of the design, as [from, to, name, width] for each straight part. ways: see roadsFrom in life/roads.js. known: names, and
  * for each way the number of its name, or one for each of its parts. -1 is a street without a name, like the one along the tracks.
  */
 export const readStreets = (ways, known) =>
-  ways.flatMap(([, flat], w) => {
+  ways.flatMap(([wide, flat], w) => {
     const pts = Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i] / 10, flat[2 * i + 1] / 10]),
       name = known.ways[w];
-    return pts.slice(1).map((q, i) => [pts[i], q, known.names[Array.isArray(name) ? name[i] : name]]);
+    return pts.slice(1).map((q, i) => [pts[i], q, known.names[Array.isArray(name) ? name[i] : name], wide]);
   });
 
 /** How far it is from p, going the way n, to the line from a to b. Nothing when it does not get there. */
-function reach([x, y], [nx, ny], [ax, ay], [bx, by]) {
+export function reach([x, y], [nx, ny], [ax, ay], [bx, by]) {
   const dx = bx - ax,
     dy = by - ay,
     k = nx * dy - ny * dx;

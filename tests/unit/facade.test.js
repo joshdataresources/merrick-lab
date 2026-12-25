@@ -134,7 +134,7 @@ describe('the low walls of a parking deck', () => {
   });
 
   it('leave the way open above them on every deck, below the slab of the next level', () => {
-    for (const b of blocks.filter((m) => m.deck)) for (const l of b.layers.slice(1)) expect(l.y0 + deck.wall).toBeLessThan(l.y1 - deck.slab - 3);
+    for (const b of blocks.filter((m) => m.deck)) for (const l of b.layers.slice(1)) expect(l.y0 + deck.base).toBeLessThan(l.y1 - deck.slab - 3);
   });
 });
 

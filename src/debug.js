@@ -1,4 +1,5 @@
 // Read-only views for the automated tests. Changes nothing.
+import { gateNow } from './scene/decks.js';
 import THREE from './three-global.js';
 import { app } from './app.js';
 import { onMap } from './scene/design.js';
@@ -63,6 +64,8 @@ export function init() {
       scene.traverse((m) => m.userData.rim && m.userData.own?.includes(id) && names.add(m.name));
       return [...names].sort();
     },
+    /** The opening of a building or a deck where cars drive in, or nothing. */
+    gate: (id) => gateNow(app.P[id]),
     /** The trees on the board: [x, y, ground height, crown radius, height]. */
     get trees() {
       return app.treesNow;

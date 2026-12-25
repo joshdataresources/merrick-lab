@@ -1,11 +1,12 @@
-// The facades of the parking decks (the user, 2026-12-25): one for each deck, open enough for air, and never past its outline.
+// What goes around parking (the user, 2026-12-25): it hides the cars, lets air in, and never goes past the outline.
 import { describe, expect, it } from 'vitest';
 import START from '../../src/data/start.json';
 import { neighbors, opening, show, step } from '../../src/layout/board.js';
-import { minus, overlap, polyArea } from '../../src/layout/clip.js';
+import { common, minus, overlap, polyArea } from '../../src/layout/clip.js';
 import { dressing } from '../../src/look/decks.js';
-import { FACADES, facadeOf, STYLES } from '../../src/look/facade.js';
+import { airOf, DECK_FACADES, FACADES, facadeOf, PARKING_FRONTS, STYLES } from '../../src/look/facade.js';
 import { area, board, on, written } from './helpers.js';
+import { hidden, seen } from './see.js';
 
 const start = START.changes.reduce(step, opening(board)),
   decks = on(show(start).P).filter((b) => b.deck),
@@ -16,7 +17,7 @@ const start = START.changes.reduce(step, opening(board)),
 
 describe('picking a facade for a deck', () => {
   it('starts with brick on every deck, and brings back brick by leaving nothing behind', () => {
-    expect(Object.keys(FACADES)).toEqual(['brick', 'fins', 'plants', 'panels']);
+    expect(DECK_FACADES).toEqual(['brick', 'fins', 'plants', 'panels', 'neighbors']);
     for (const b of decks) expect(facadeOf(b)).toBe('brick');
     expect(step(start, pick('brick'))).toBe(start);
     const S = after(pick('fins'), pick('brick'));
@@ -24,7 +25,7 @@ describe('picking a facade for a deck', () => {
   });
 
   it('changes that deck and no other, and no height, footprint, level or space', () => {
-    for (const to of ['fins', 'plants', 'panels']) {
+    for (const to of ['fins', 'plants', 'panels', 'neighbors']) {
       const S = after(pick(to));
       expect(has(S)).toBe(to);
       for (const b of decks) if (b.id !== id) expect(has(S, b.id)).toBe('brick');
@@ -36,7 +37,7 @@ describe('picking a facade for a deck', () => {
   it('does nothing for a name there is not, for a building, for a lot, or twice', () => {
     const house = on(show(start).P).find((b) => !b.deck && !b.lot).id,
       cell = show(start).P.find((b) => b.cell).id;
-    for (const bad of [pick('castle'), pick('constructor'), pick(undefined), pick('fins', house), pick('fins', cell), pick('fins', 99999)]) expect(step(start, bad), JSON.stringify(bad)).toBe(start);
+    for (const bad of [pick('match'), pick('castle'), pick('constructor'), pick(undefined), pick('fins', house), pick('fins', cell), pick('fins', 99999)]) expect(step(start, bad), JSON.stringify(bad)).toBe(start);
     const S = after(pick('fins'));
     expect(step(S, pick('fins'))).toBe(S);
   });
@@ -53,11 +54,11 @@ describe('picking a facade for a deck', () => {
     expect(written(show(S).P)).toEqual(written(show(start).P));
   });
 
-  it('comes back when a deck was a building in between, which never shows one', () => {
+  it('comes back when a deck was a building in between, which never shows it', () => {
     const [building, deck] = ['building', 'deck'].map((as) => ({ do: 'put', id, as }));
     for (const ops of [[pick('panels'), building], [pick('panels'), building, { do: 'more', id }]]) {
       const S = after(...ops);
-      expect(has(S)).toBe('brick');
+      expect(has(S)).toBe('match');
       expect(has(step(S, deck))).toBe('panels');
     }
     // and one that was picked after a building became parking
@@ -87,10 +88,45 @@ describe('picking a facade for a deck', () => {
   });
 });
 
+describe('picking a front for the parking in a building', () => {
+  const b = on(show(start).P).find((x) => !x.deck && !x.lot && !x.up && x.cells.length && x.floors > 3),
+    park = (parking, shops = false) => ({ do: 'stack', id: b.id, shops, parking }),
+    front = (to, i = b.id) => ({ do: 'front', id: i, to });
+
+  it('matches the building until another one is picked, and brings that back by leaving nothing behind', () => {
+    expect(PARKING_FRONTS).toEqual(['match', 'brick', 'fins', 'plants', 'panels']);
+    const S = after(park(1));
+    expect(has(S, b.id)).toBe('match');
+    expect(step(S, front('match'))).toBe(S);
+    const T = step(S, front('fins'));
+    expect(has(T, b.id)).toBe('fins');
+    expect(T.made).toEqual([b.id]);
+    expect(written(show(T).P)).toEqual(written(show(S).P));
+    expect(step(T, front('match')).things[b.id]).toEqual(S.things[b.id]);
+  });
+
+  it('does nothing for a building without parking, for a deck, or for a name there is not', () => {
+    expect(step(start, front('fins'))).toBe(start);
+    expect(step(start, front('fins', id))).toBe(start);
+    const S = after(park(2, true));
+    for (const bad of ['neighbors', 'castle', undefined]) expect(step(S, front(bad)), bad).toBe(S);
+  });
+
+  it('stays when floors are added, taken out or given another use', () => {
+    const S = after({ do: 'hold', on: false }, park(1), front('plants'));
+    for (const op of [{ do: 'more', id: b.id }, { do: 'less', id: b.id }, park(2), park(1, true), { do: 'style', id: b.id, to: 'office' }]) expect(has(step(S, op), b.id), JSON.stringify(op)).toBe('plants');
+    // also when parking goes and comes back
+    expect(has([park(0), park(1)].reduce(step, S), b.id)).toBe('plants');
+  });
+});
+
 const box = (w, d) => [[[0, 0], [w, 0], [w, d], [0, d]]];
-const { slab, wall } = STYLES.common.deck;
-/** Two upper levels of a deck and its ground level, as high as a new level is. */
-const LEVELS = [0, 1, 2].map((i) => ({ y0: i * 11.4, y1: (i + 1) * 11.4 }));
+const { slab, base } = STYLES.common.deck,
+  MADE = ['brick', 'fins', 'plants', 'panels'], // the ones with a facade of their own
+  HIGH = 11.4;
+/** A deck of two levels, or more: as high as a new level is. */
+const levels = (n) => Array.from({ length: n }, (_, i) => ({ y0: i * HIGH, y1: (i + 1) * HIGH }));
+const LEVELS = levels(3);
 const SHAPES = {
   'a box': box(200, 124),
   'a corner that goes in': [[[0, 0], [160, 0], [160, 60], [70, 60], [70, 130], [0, 130]]],
@@ -99,60 +135,134 @@ const SHAPES = {
   'the other way round': [[...box(200, 124)[0]].reverse()],
   ...Object.fromEntries(decks.map((b) => [`deck ${b.id}`, b.foot[0]])),
 };
+/** What cars stand on: the ground of a deck is as high as its curb. */
+const floorOf = (y) => y || STYLES.common.deck.curb;
+const DOOR = { line: [[88, 0], [112, 0]], n: [0, -1], wide: 24 };
+/** With the floors themselves, which scene/decks.js draws behind the facade. */
+const built = (d, kind) => {
+  const [a, b, c, e] = [FACADES[kind].deep, 200 - FACADES[kind].deep, FACADES[kind].deep, 124 - FACADES[kind].deep];
+  return { ...d, boxes: [...d.boxes, ...LEVELS.map(({ y1 }) => ({ name: 'deck', ring: [[a, c], [b, c], [b, e], [a, e]], y0: y1 - slab, y1 }))] };
+};
+const everything = (d) => [...d.boxes, ...d.blades, ...d.panels, ...d.vines];
 
-/**
- * How much of the outside wall of a level is open, from the slab it stands on to the next one, looking straight at the long
- * side of a box. The slab is closed, and so is the low wall behind the facade. Leaves count as solid, as plants fill in.
- */
-function openShare(kind, level) {
-  const w = 200,
-    { boxes, panels, vines } = dressing(box(w, 124), LEVELS, kind, { street: true }),
-    front = ({ ring }) => ring.every(([, y]) => y < 5),
-    span = ({ ring, y0, y1 }) => [Math.min(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[0])), y0, y1],
-    solid = [...boxes, ...vines].filter(front).map(span),
-    metal = panels.filter(front).map(span),
-    { hole } = FACADES.panels,
-    // the holes get bigger and smaller along the wall, and there are none along the edges of a panel
-    holes = Math.PI * (hole.size ** 2 + hole.more ** 2 / 4) * 0.87,
-    { y0, y1 } = LEVELS[level],
-    over = (list, x, y) => list.some(([a, b, c, d]) => x >= a && x <= b && y >= c && y <= d);
-  let open = 0,
-    all = 0;
-  for (let x = 0.05; x < w; x += 0.1)
-    for (let y = y0 + 0.05; y < y1; y += 0.1) {
-      all++;
-      if (y > y1 - slab || (kind !== 'brick' && y < y0 + wall) || over(solid, x, y)) continue;
-      open += over(metal, x, y) ? holes : 1;
-    }
-  return open / all;
-}
-
-describe('the facade of a deck', () => {
-  it('stays inside the outline and between the ground and the top, on decks of every shape', () => {
+describe('the facade of parking', () => {
+  it('stays inside the outline, and goes up to the wall around the cars on the roof', () => {
     for (const [name, poly] of Object.entries(SHAPES))
-      for (const kind of Object.keys(FACADES)) {
-        const d = dressing(poly, LEVELS, kind, { street: true });
-        expect(d.boxes.length, `${name} ${kind}`).toBeGreaterThan(10);
-        for (const { ring, y0, y1 } of [...d.boxes, ...d.panels, ...d.vines]) {
-          expect(y0, `${name} ${kind}`).toBeGreaterThanOrEqual(0);
-          expect(y1, `${name} ${kind}`).toBeLessThanOrEqual(LEVELS[2].y1 + 1e-6);
-          expect(y1).toBeGreaterThan(y0);
-          expect(ring.every((p) => p.every(Number.isFinite))).toBe(true);
+      for (const kind of MADE)
+        for (const roof of [true, false]) {
+          const d = dressing(poly, LEVELS, kind, { street: true, roof }),
+            high = Math.max(...everything(d).map((b) => b.y1 ?? b.y0 + b.rise + b.thick));
+          expect(d.boxes.length, `${name} ${kind}`).toBeGreaterThan(10);
+          expect(high, `${name} ${kind}`).toBeLessThanOrEqual(LEVELS[2].y1 + (roof ? base : 0) + 1e-6);
+          if (roof) expect(high).toBeGreaterThan(LEVELS[2].y1 + base - 0.01);
+          for (const { ring, y0, y1 } of everything(d)) {
+            expect(y0, `${name} ${kind}`).toBeGreaterThanOrEqual(0);
+            if (y1 !== undefined) expect(y1).toBeGreaterThan(y0);
+            expect(ring.every((p) => p.every(Number.isFinite))).toBe(true);
+          }
+          const out = minus([...d.boxes, ...d.blades].map((b) => [b.ring]), [poly], true);
+          expect(area(out) / d.boxes.length, `${name} ${kind}`).toBeLessThan(0.05);
         }
-        const out = minus(d.boxes.map((b) => [b.ring]), [poly], true);
-        expect(area(out) / d.boxes.length, `${name} ${kind}`).toBeLessThan(0.05);
-      }
   });
 
-  it('leaves the ground level open, where the cars go in', () => {
-    for (const kind of Object.keys(FACADES)) {
-      const { boxes, panels, vines } = dressing(box(200, 124), LEVELS, kind, { street: true }),
-        low = [...boxes, ...panels, ...vines].filter((b) => b.y0 < 11.4 - slab - 0.5),
-        // only the piers of the brick one stand there
-        front = low.filter((b) => b.ring.every(([, y]) => y < 5)).map((b) => b.ring.map((p) => p[0])),
-        wide = front.reduce((s, x) => s + Math.max(...x) - Math.min(...x), 0);
-      expect(wide / 200, kind).toBeLessThan(0.25);
-      if (kind !== 'brick') expect(low, kind).toEqual([]);
+  it('hides the cars on every level from the other side of the street, also the ones on the ground and on the roof', () => {
+    const poly = box(200, 124);
+    for (const kind of MADE) {
+      const { deep } = FACADES[kind],
+        made = built(dressing(poly, LEVELS, kind, { street: true, roof: true }), kind),
+        open = { boxes: [], blades: [], panels: [] };
+      LEVELS.forEach(({ y0 }, i) => {
+        expect(seen(open, floorOf(y0), { deep })).toBe(1);
+        expect(seen(made, floorOf(y0), { deep }), `${kind} level ${i + 1}`).toBeLessThan(kind === 'panels' ? 0.03 : 0.01);
+      });
+      expect(seen(made, LEVELS[2].y1, { deep }), `${kind} roof`).toBe(0);
+    }
+  });
+
+  it('has a solid base around every level and the roof, so no headlight shines out', () => {
+    for (const kind of MADE) {
+      const poly = box(200, 124),
+        made = dressing(poly, LEVELS, kind, { street: true, roof: true }),
+        { deep } = FACADES[kind];
+      for (const y of [...LEVELS.map((l) => l.y0), LEVELS[2].y1])
+        for (let x = 12.3; x < 190; x += 7.7)
+          for (const lamp of [1.6, 2.4, 3.3])
+            for (const turn of [-25, 0, 25])
+              for (const drop of [0, -1.5]) expect(hidden({ ...made, blades: [], panels: [] }, [x, deep + 2, y + lamp], [x + turn, -60, y + lamp + drop * 2]), `${kind} at ${y}`).toBe(true);
+    }
+  });
+
+  // Codes that follow the national model code count a deck as open when at least 20% of the outside wall of each level is. Air
+  // has to go around the blades, so the narrowest gap counts, not what one sees straight through
+  it('leaves at least 20% of every level open for air', () => {
+    for (const kind of MADE) expect(airOf(kind, HIGH), kind).toBeGreaterThanOrEqual(0.2);
+    // the same from the shapes themselves
+    const poly = box(200, 124),
+      front = (r) => r.every(([, y]) => y < 5),
+      { blades, boxes } = dressing(poly, LEVELS, 'brick', { street: true }),
+      rows = blades.filter((b) => front(b.ring) && b.y0 > HIGH + 1 && b.y0 < 2 * HIGH).sort((a, b) => a.y0 - b.y0),
+      gap = rows.slice(1).reduce((s, b, i) => s + ((b.y0 - rows[i].y0 - b.thick) * Math.abs(b.ring[3][1] - b.ring[0][1])) / Math.hypot(b.rise, b.ring[3][1] - b.ring[0][1]), 0),
+      last = 2 * HIGH - slab - rows[rows.length - 1].y0 - rows[0].rise - rows[0].thick,
+      piers = boxes.filter((b) => b.name === 'deckbrick' && b.y0 < 2 && b.y1 > 2 * HIGH && front(b.ring)).reduce((s, b) => s + Math.max(...b.ring.map((p) => p[0])) - Math.min(...b.ring.map((p) => p[0])), 0);
+    expect(rows.length).toBeGreaterThan(4);
+    expect(((gap + last) * (200 - piers)) / (200 * HIGH)).toBeGreaterThan(0.2);
+    // the fins: the gap between two of them, square to the wood
+    const fins = dressing(poly, LEVELS, 'fins', { street: true }).boxes.filter((b) => /fin/.test(b.name) && b.ring.length === 6 && front(b.ring) && b.y0 > HIGH && b.y0 < 2 * HIGH).map((b) => b.ring).sort((a, b) => a[0][0] - b[0][0]),
+      [a, b] = fins.slice(60),
+      side = Math.atan2(Math.abs(a[5][0] - a[0][0]), Math.abs(a[5][1] - a[0][1])),
+      wood = Math.abs(a[1][0] - a[0][0]);
+    expect(((Math.abs(b[0][0] - a[0][0]) - wood) * Math.cos(side) * (HIGH - slab - base)) / (Math.abs(b[0][0] - a[0][0]) * HIGH)).toBeGreaterThan(0.2);
+    // the leaves cover some of the gaps, but never so much
+    const { vines } = dressing(poly, LEVELS, 'plants', { street: true }),
+      band = [box(200, 1)].map(() => [[[0, HIGH + base], [200, HIGH + base], [200, 2 * HIGH - slab], [0, 2 * HIGH - slab]]]),
+      green = vines.filter((v) => front(v.ring)).map((v) => [[[Math.min(...v.ring.map((p) => p[0])), v.y0], [Math.max(...v.ring.map((p) => p[0])), v.y0], [Math.max(...v.ring.map((p) => p[0])), v.y1], [Math.min(...v.ring.map((p) => p[0])), v.y1]]]);
+    expect(area(common(band, green)) / area(band)).toBeLessThanOrEqual(FACADES.plants.grown + 0.02);
+  });
+
+  it('leaves one opening on the ground, with a frame, and keeps everything else closed', () => {
+    const poly = box(200, 124);
+    for (const kind of MADE) {
+      const { deep } = FACADES[kind],
+        made = dressing(poly, LEVELS, kind, { street: true, roof: true, gate: DOOR }),
+        inWay = everything(made).filter((b) => b.y0 < HIGH - slab - 0.5 && b.name !== 'inside' && overlap([b.ring.length > 2 ? b.ring : [...b.ring, [b.ring[0][0] + 0.01, b.ring[0][1] + 0.01]]].map((r) => [r]), [[[[88.05, -1], [111.95, -1], [111.95, 60], [88.05, 60]]]]) > 0.02);
+      expect(inWay.map((b) => b.name), kind).toEqual([]);
+      // straight in, one sees the dark
+      const dark = { boxes: made.boxes.filter((b) => b.name === 'inside'), blades: [], panels: [] };
+      for (const x of [89, 100, 111]) for (const y of [2, 5, 7.5]) expect(hidden(dark, [x, -50, 5.5], [x, 100, y]), `${kind} ${x} ${y}`).toBe(true);
+      // the frame stands on both sides, and nothing on the ground shows beside it
+      for (const x of [87, 113]) expect(hidden({ ...made, blades: [], panels: [] }, [x, -30, 5], [x, 40, 5]), `${kind} ${x}`).toBe(true);
+      for (const x of [[10, 84], [116, 190]]) expect(seen(made, floorOf(0), { deep, x }), kind).toBeLessThan(0.03);
+      // and over it the next level is as closed as before
+      expect(seen(made, HIGH, { deep, x: [85, 115] }), kind).toBeLessThan(0.01);
+    }
+  });
+
+  it('has the opening on a slanted wall, and on the board, inside the outline', () => {
+    for (const [name, poly] of Object.entries(SHAPES)) {
+      const [p, q] = poly[0],
+        l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l < 40) continue;
+      const at = (s) => [0, 1].map((k) => p[k] + ((q[k] - p[k]) * s) / l),
+        turn = poly[0].reduce((a, [x, y], i, r) => a + x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y, 0) > 0 ? 1 : -1,
+        n = [((q[1] - p[1]) / l) * turn, (-(q[0] - p[0]) / l) * turn],
+        line = turn > 0 ? [at(l / 2 - 12), at(l / 2 + 12)] : [at(l / 2 + 12), at(l / 2 - 12)];
+      for (const kind of MADE) {
+        const d = dressing(poly, LEVELS, kind, { street: true, gate: { line, n, wide: 24 } });
+        expect(area(minus(d.boxes.map((b) => [b.ring]), [poly], true)) / d.boxes.length, `${name} ${kind}`).toBeLessThan(0.05);
+        const m = at(l / 2);
+        expect(hidden({ ...d, boxes: d.boxes.filter((b) => b.name !== 'inside') }, [m[0] + n[0] * 20, m[1] + n[1] * 20, 5], [m[0] - n[0] * 15, m[1] - n[1] * 15, 4]), `${name} ${kind}`).toBe(false);
+      }
+    }
+  });
+
+  it('leaves the wall on the roof out where a building stands on it', () => {
+    const poly = box(200, 124),
+      built = [box(200, 60)],
+      over = (d) => d.boxes.filter((b) => b.y0 >= LEVELS[2].y1 - 0.01 || b.y1 > LEVELS[2].y1 + 0.01);
+    for (const kind of MADE) {
+      const d = dressing(poly, LEVELS, kind, { street: true, roof: true, built });
+      expect(overlap(over(d).map((b) => [b.ring]), [[[[5, 1], [195, 1], [195, 50], [5, 50]]]]), kind).toBeLessThan(1);
+      expect(over(d).some((b) => b.ring.every(([, y]) => y > 100)), kind).toBe(true);
     }
   });
 
@@ -160,15 +270,6 @@ describe('the facade of a deck', () => {
     const posts = dressing(box(200, 124), LEVELS, 'brick', { street: true }).boxes.filter((b) => b.name === 'deckbrick' && b.y0 < 5);
     expect(posts.length).toBeGreaterThan(20);
     for (const b of posts) expect(b.y0).toBe(STYLES.common.deck.curb);
-  });
-
-  // Codes that follow the national model code count a deck as open when at least 20% of the outside wall of each level is
-  it('leaves at least 20% of every level open for air, also with the plants fully grown', () => {
-    const share = Object.fromEntries(Object.keys(FACADES).map((k) => [k, openShare(k, 1)]));
-    for (const [k, v] of Object.entries(share)) expect(v, k).toBeGreaterThan(0.2);
-    expect(share.brick).toBeGreaterThan(0.5);
-    // the most open one is the one that every deck starts with
-    expect(Math.max(...Object.values(share))).toBe(share.brick);
   });
 
   it('closes a level that has none under it with a curb, so nobody looks under the floor', () => {
@@ -180,11 +281,16 @@ describe('the facade of a deck', () => {
     expect(overlap(curb.map((b) => [b.ring]), [poly])).toBeGreaterThan(0);
   });
 
-  it('is simpler in a line drawing, with one box where there are many fins, and no rails or leaves', () => {
-    const poly = box(200, 124),
-      [full, plain] = [false, true].map((coarse) => dressing(poly, LEVELS, 'fins', { street: true, coarse }));
-    expect(plain.boxes.length).toBeLessThan(full.boxes.length / 5);
-    expect(dressing(poly, LEVELS, 'brick', { street: true, coarse: true }).boxes.some((b) => b.name === 'deckrail')).toBe(false);
-    expect(dressing(poly, LEVELS, 'plants', { street: true, coarse: true }).vines).toEqual([]);
+  it('is simpler in a line drawing, with nothing over the top, no blades and no leaves', () => {
+    const poly = box(200, 124);
+    for (const kind of MADE) {
+      const [full, plain] = [false, true].map((coarse) => dressing(poly, LEVELS, kind, { street: true, roof: true, coarse, gate: DOOR })),
+        high = Math.max(...everything(plain).map((b) => b.y1));
+      expect(high, kind).toBeLessThanOrEqual(LEVELS[2].y1 + 1e-6);
+      expect([plain.vines, plain.blades], kind).toEqual([[], []]);
+      expect(everything(plain).length, kind).toBeLessThan(everything(full).length);
+    }
+    const fins = [false, true].map((coarse) => dressing(poly, LEVELS, 'fins', { street: true, coarse }).boxes.length);
+    expect(fins[1]).toBeLessThan(fins[0] / 5);
   });
 });

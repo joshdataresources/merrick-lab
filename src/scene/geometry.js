@@ -35,13 +35,25 @@ export function pushFlat(A, poly, y, id, side = 1) {
   }
 }
 
+/** The part of a side, from 0 to 1, that is in front of an opening: { line: [from, to], wide: so many ft more on both sides }. */
+function cutOf(a, b, l, { line, wide }) {
+  const [u, v] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l],
+    [p, q] = line.map(([x, z]) => [(x - a[0]) * u + (z - a[1]) * v, (z - a[1]) * u - (x - a[0]) * v]);
+  if (Math.abs(p[1]) > 0.5 || Math.abs(q[1]) > 0.5) return null;
+  const [lo, hi] = [Math.min(p[0], q[0]) - wide, Math.max(p[0], q[0]) + wide].map((s) => Math.max(0, Math.min(1, s / l)));
+  return hi - lo > 1e-4 ? [lo, hi] : null;
+}
+
 /**
  * A polygon raised from y0 to y1. fh is the floor height for the floor lines. E collects its edges.
  * roof: false leaves the top open, for a floor with another floor on it. under: it can be seen from below.
- * windows: the style that says how far apart they are. Its walls then count windows along their length.
+ * windows: the style that says how far apart they are. Its walls then count windows along their length. bare: they have none,
+ * but the wall goes on in the same way: true, or { ft, u } for a shape beside the wall, where u gives the place along it.
+ * gap: an opening in a wall, { line, wide, y }, y ft high. skip: tells by its middle whether to leave a side out.
  */
-export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true, under = false, windows } = {}) {
+export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true, under = false, windows, bare, gap, skip } = {}) {
   const t = fh ? (y1 - y0) / fh : 0.5;
+  if (bare) A.windows = true;
   poly.forEach((ring, h) => {
     // outer ring one way round, holes the other, so every wall faces out
     const r = ringArea(ring) > 0 === (h === 0) ? ring : [...ring].reverse(),
@@ -52,17 +64,26 @@ export function pushPrism(A, poly, y0, y1, { fh, id = -1, E, roof = true, under 
         dx = b[0] - a[0],
         dz = b[1] - a[1],
         l = Math.hypot(dx, dz);
-      if (l < 0.01) return;
+      if (l < 0.01 || skip?.([a[0] + dx / 2, a[1] + dz / 2])) return;
       const n = [dz / l, 0, -dx / l],
-        [u0, u1, ft] = bays ? bays[i] : [0, 1, 0],
-        v = [
-          vertex(A, a[0], y0, a[1], n, u0, 0, ft, fh),
-          vertex(A, b[0], y0, b[1], n, u1, 0, ft, fh),
-          vertex(A, b[0], y1, b[1], n, u1, t, ft, fh),
-          vertex(A, a[0], y1, a[1], n, u0, t, ft, fh),
-        ];
-      A.ix.push(v[0], v[2], v[1], v[0], v[3], v[2]);
-      A.own.push(id, id);
+        [u0, u1, ft] = bare?.u ? [bare.u(a), bare.u(b), bare.ft] : bays ? bays[i] : [0, 1, 0],
+        // a part of the wall, from k0 to k1 along it and from low to the top
+        part = (k0, k1, low, wide) => {
+          if (k1 - k0 < 1e-4) return;
+          const f = low > y0 ? ((low - y0) / (y1 - y0)) * t : 0,
+            // a frame has no floor lines at its ends
+            [e, h] = bare?.u ? [0.5, 0.5] : [f, t],
+            v = [[k0, low, e], [k1, low, e], [k1, y1, h], [k0, y1, h]].map(([k, y, w]) => vertex(A, a[0] + dx * k, y, a[1] + dz * k, n, u0 + (u1 - u0) * k, w, wide, fh)); // prettier-ignore
+          A.ix.push(v[0], v[2], v[1], v[0], v[3], v[2]);
+          A.own.push(id, id);
+        },
+        wide = bare ? -ft : ft,
+        cut = gap && cutOf(a, b, l, gap);
+      if (cut) {
+        part(0, cut[0], y0, wide);
+        part(...cut, gap.y, -ft);
+        part(cut[1], 1, y0, wide);
+      } else part(0, 1, y0, wide);
       if (E) E.push(a[0], y0, a[1], a[0], y1, a[1]);
       if (E && roof) E.push(a[0], y1, a[1], b[0], y1, b[1]);
     });

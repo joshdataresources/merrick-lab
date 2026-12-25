@@ -4,9 +4,10 @@ import THREE from '../three-global.js';
 import { C } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { HOLES } from './holes.js';
+import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf' };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
@@ -191,6 +192,37 @@ uniform vec3 uBlind;`,
     }`,
 };
 
+/** The same openings on a parking floor, with a screen in them and a solid wall up to the height of a headlight. */
+const PARKING = {
+  head: `${WINDOWS.head}${SCREENS}`,
+  body: `
+    if (up < 0.5 && vBay.x > 0.0) {
+      vec2 soft = max(fwidth(vFloor * vBay), vec2(1e-4)), at = vec2((fract(vFloor.x) - 0.5) * vBay.x, vFloor.y * vBay.y);
+      float half_ = min(uWin.x, vBay.x) * 0.5, sill = uWin.y, low = max(sill, uPark.w), high = min(uWin.y + uWin.z, vBay.y - 1.0);
+      float blur = smoothstep(0.3, 0.8, soft.x / vBay.x);
+      float hole = mix(within(at.x, -half_, half_, soft.x), 2.0 * half_ / vBay.x, blur) * within(at.y, sill, high, soft.y);
+      float ledge = within(at.x, -half_ - uBar.w, half_ + uBar.w, soft.x) * within(at.y, sill - 0.4, sill, soft.y) * (1.0 - blur) * step(0.001, uBar.w);
+      c = mix(c, mix(c, joint, 0.6) * 1.12, ledge);
+      vec3 eye = isOrthographic ? inverseTransformDirection(vec3(0.0, 0.0, 1.0), viewMatrix) : normalize(cameraPosition - vAt);
+      vec2 q = at - vec2(dot(eye.xz, along), eye.y) * uWin.w / max(dot(eye, face), 0.2);
+      float in_ = mix(within(q.x, -half_, half_, soft.x), 0.75, blur) * within(q.y, sill, high, soft.y);
+      vec3 side = c * (q.y > high ? 0.3 : q.y < sill ? 1.05 : 0.6);
+      // the frame, with a bar down the middle where the windows have one
+      float pw = 2.0 * half_ / uBar.y, bar = abs(fract((q.x + half_) / pw + 0.5) - 0.5) * pw;
+      float open = within(bar, uBar.x * 0.5, 1e3, soft.x) * within(q.x, -half_ + uBar.x, half_ - uBar.x, soft.x) * within(q.y, sill + uBar.x, high - uBar.x, soft.y) * (1.0 - within(q.y, low - uBar.x * 0.5, low + uBar.x * 0.5, soft.y) * step(sill + 0.1, low));
+      open = mix(open, 0.8, blur);
+      bool glassy = uPark.x > 2.5;
+      vec3 closed = uBars * (glassy ? 0.5 : 0.75);
+      vec3 pan = mix(filling(vec2(q.x, q.y - low), soft), closed, within(q.y, -1.0, low, soft.y));
+      c = mix(c, mix(side, mix(uFrame, pan, open), in_), hole);
+      float show = hole * in_ * open;
+      // frosted glass mirrors no more than a soft shine
+      pane = glassy ? 0.22 * show : 0.0;
+      rough = mix(rough, glassy ? 0.3 : 0.6, show);
+      metal = glassy ? 0.0 : 0.25 * show;
+    }`,
+};
+
 /** Townhouses: every house front has its own color and brick or plaster, in turns, and a line where it meets the next. */
 const FRONTS = (n) => ({
   head: `
@@ -219,7 +251,7 @@ uniform vec4 uShop; // the ledge, the height of a door, the frame, and 1 for doo
 uniform vec3 uDoor;
 uniform vec3 uHandle;`;
 
-function build(kind, color, { joint, side, ghost, windows, shop, fronts, seed = 0 } = {}) {
+function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, seed = 0 } = {}) {
   const m = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color).convertSRGBToLinear(),
     roughness: ROUGH[kind] ?? 0.96,
@@ -247,8 +279,15 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, seed = 
             uPair: { value: w.pair || 1 },
           }),
         },
-    many = fronts && FRONTS(fronts.length);
-  m.customProgramCacheKey = () => `merrick ${kind}${w ? ' with windows' : ''}`;
+    many = fronts && FRONTS(fronts.length),
+    openings = park ? PARKING : WINDOWS;
+  if (park)
+    Object.assign(own, {
+      uPark: { value: new THREE.Vector4(FILL[park.fill], park.every, park.wide, STYLES.common.deck.base) },
+      uBars: { value: lin(PALETTE.screens[park.fill]) },
+      uDark: { value: lin(PALETTE.screens.dark) },
+    });
+  m.customProgramCacheKey = () => `merrick ${kind}${w ? ' with windows' : ''}${park ? ' for cars' : ''}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { uJoint }, own);
     s.vertexShader = `varying vec3 vAt;\nvarying vec2 vFloor;\n${bays ? 'attribute vec2 bay;\nvarying vec2 vBay;\n' : ''}${s.vertexShader}`.replace(
@@ -263,7 +302,7 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, seed = 
       ${bays ? 'vBay = bay;' : ''}`,
     );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}${bays ? 'varying vec2 vBay;' : ''}${w ? WINDOWS.head : ''}${shop ? SHOP : ''}${many ? many.head : ''}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}${bays ? 'varying vec2 vBay;' : ''}${w ? openings.head : ''}${shop ? SHOP : ''}${many ? many.head : ''}`)
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
@@ -281,7 +320,7 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, seed = 
           // the panels of a plaster wall meet every 12 ft, or halfway between windows
           float panel = ${w ? 'vBay.x != 0.0 ? abs(vBay.x) : ' : ''}12.0;
           ${many ? many.body : SKIN[kind]}
-          ${w ? WINDOWS.body : ''}
+          ${w ? openings.body : ''}
           diffuseColor.rgb = c;
           roughnessFactor = rough;
           metalnessFactor = metal;
@@ -316,14 +355,15 @@ let seen = null; // what glass mirrors
 export function skin(name, { side, transparent, opacity = 0.8 } = {}) {
   const key = [name, side || 0, transparent ? opacity : 0].join();
   if (!made.has(key)) {
-    const f = /^face (\w+) (\d)$/.exec(name),
-      style = f && STYLES[f[1]],
+    const [, kind, of, n] = /^(face|park) (\w+) (\d)$/.exec(name) || [],
+      style = kind && STYLES[of],
+      park = kind === 'park' && style.park,
       walls = style && PALETTE[style.colors],
       shop = STYLES[/^glass (\w+)$/.exec(name)?.[1]]?.shop;
     let m;
-    if (style?.colors === 'fronts') m = build('fronts', '#ffffff', { side, ghost: transparent && opacity, windows: style.window, fronts: walls, seed: +f[2] });
-    else if (typeof walls === 'string') m = build('panel', walls, { side, ghost: transparent && opacity, windows: style.window });
-    else if (walls) m = build(walls[f[2]].kind, walls[f[2]].color, { joint: walls[f[2]].joint, side, ghost: transparent && opacity, windows: style.window });
+    if (style?.colors === 'fronts') m = build('fronts', '#ffffff', { side, ghost: transparent && opacity, windows: style.window, fronts: walls, seed: +n, park });
+    else if (typeof walls === 'string') m = build('panel', walls, { side, ghost: transparent && opacity, windows: style.window, park });
+    else if (walls) m = build(walls[n].kind, walls[n].color, { joint: walls[n].joint, side, ghost: transparent && opacity, windows: style.window, park });
     else if (shop) m = build('glass', PALETTE.glass, { side, ghost: transparent && opacity, shop });
     else if (name.startsWith('leaf')) m = build('leaf', PALETTE.leaf[name[4] || 0], { side });
     else if (name === 'trunk') m = build('bark', PALETTE.trunk);
@@ -334,16 +374,18 @@ export function skin(name, { side, transparent, opacity = 0.8 } = {}) {
   }
   return made.get(key);
 }
-/** The face of a building: the windows and the colors of its style, taking turns so it is not the same as its neighbors. */
-export const faceOf = (b, l) => {
-  const s = styleOf(b, l),
-    walls = PALETTE[STYLES[s].colors];
-  return `face ${s} ${Array.isArray(walls) ? b.id % walls.length : 0}`;
+const colorsOf = (style, id) => {
+  const walls = PALETTE[STYLES[style].colors];
+  return `${style} ${Array.isArray(walls) ? id % walls.length : 0}`;
 };
+/** The face of a building: the windows and the colors of its style, taking turns so it is not the same as its neighbors. */
+export const faceOf = (b, l) => `face ${colorsOf(styleOf(b, l), b.id)}`;
+/** The same for a parking floor that looks like the building of that number. */
+export const parkFace = ({ style, seed }) => `park ${colorsOf(style, seed)}`;
 /** The glass of its shops, with their doors. A style without shops of its own has the common ones. */
 export const glassOf = (b, l) => `glass ${STYLES[styleOf(b, l)].shop ? styleOf(b, l) : 'common'}`;
 
-const GLASS = /^(glass|face|pool)/;
+const GLASS = /^(glass|face|park|pool)/;
 /** Every glass surface mirrors this. */
 export function mirror(texture) {
   seen = texture;

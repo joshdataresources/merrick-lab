@@ -34,31 +34,84 @@ const common = {
     frame: 0.22,
     glassDoors: false, // doors of glass, or of wood
   },
+  // what is in the openings of a parking floor in place of glass. every and wide: of its bars, or of its panes and the gaps between them
+  park: { fill: 'grille', every: 0.4, wide: 0.1 },
   deck: {
     slab: 3,
     post: 3.5,
     grid: 36, // between posts
-    wall: 3.5, // the low wall around a level that cars drive up to
+    base: 3.5, // the solid wall around every level, and around the cars on a roof, so no headlight shines out. A look, not a rule
     thick: 0.7,
     curb: 0.98, // how high the edge of its ground is, over the lot
   },
 };
 
+/** Blades that lie one over the other between the base of a level and the next floor. The outer edge is low and the inner one is high, as much as from one blade to the next and a bit over: air gets through, and from the street one sees no more than the ceiling. In ft. */
+export const BLADES = { every: 0.7, deep: 1, thick: 0.06, over: 0.08 };
 /**
- * What parking has around its levels, in the order of the menu. Every deck has the first one until another is picked for it
- * (the user, 2026-12-25), and so has a parking floor in a building. In ft, and a look. The slabs step back by deep to make
- * room, so no deck gets wider, and nothing goes over its top. The ground level stays open, as the plan does not say where cars
- * drive in. Air gets in and exhaust gets out through the gaps: at least 20% of each level is open, which a test checks.
+ * What parking has around its levels. In ft, and a look. The slabs step back by deep to make room, so no deck gets wider. All of
+ * it is there to hide the cars from the sidewalk, on the ground level too, other than at the one opening where they drive in
+ * (layout/gate.js). Air still gets in and exhaust gets out: at least 20% of each level is open, counted at the narrowest gap that
+ * the air passes. Tests check both. frame: what is around the opening.
  */
 export const FACADES = {
-  // like the fronts of the buildings beside it: brick posts from the ground up, and brick over the edge of each floor
-  brick: { name: 'Brick', deep: 1.5, bay: 18, pier: 3.2, back: 0.35, cap: 0.4, rail: { every: 0.7, count: 5, thick: 0.16 } }, // back: how far the brick over a floor is behind the posts. cap: the stone on it
-  fins: { name: 'Wood fins', deep: 1.5, bay: 1.6, wide: 0.36, out: 0.9, under: 0.3, over: 7.2, group: 8 }, // over and under a floor. group: fins of one shade
-  plants: { name: 'Plants', deep: 1.5, bay: 12, box: 0.6, over: 6.6, skip: 3, cables: 7, leaves: 11 }, // box: how far a planter sticks up over the floor. Every third one has no plants
-  panels: { name: 'Metal panels', deep: 1.5, bay: 5, fold: 1.3, gap: 0.12, under: 0.4, over: 6.6, hole: { every: 0.45, size: 0.38, more: 0.11 } }, // hole: how big they are, as a share of the ft from one to the next, and how much that changes along the wall
+  // like the fronts of the buildings beside it: brick posts from the ground up, brick over the edge of each floor, and blades between
+  brick: { name: 'Brick', deep: 1.6, bay: 18, pier: 3, back: 0.35, cap: 0.4, screen: 0.5, frame: 'deckbrick' }, // back: how far the brick over a floor is behind the posts. cap: the stone on it. screen: how far in the blades start
+  // each fin goes in on a slant and back again, so there is no straight way between two of them
+  fins: { name: 'Wood fins', deep: 2.2, bay: 1, thick: 0.18, post: 1.2, joint: 0.15, group: 8, frame: 'deckfin-b' }, // joint: the shadow at each floor line. group: fins of one shade
+  plants: { name: 'Plants', deep: 1.9, bay: 12, box: 0.6, front: 0.6, screen: 0.9, climb: [0, 0.3, 0.45], leaves: 2.1, frame: 'deckplanter' }, // box: how far a planter sticks up over the floor. climb: how much of the blades behind them the plants cover, one bay after another. leaves: for each sq ft
+  // two sheets, one behind the other, and the slots of one are in front of the metal of the other
+  panels: { name: 'Metal panels', deep: 1.6, bay: 5, fold: 1, gap: 0.04, back: 0.3, slot: { every: 0.6, open: 0.49, rim: 0.1 }, turn: [0.5, 0.42], frame: 'deckrail' }, // back: from one sheet to the other. turn: how much of a slot the one behind is moved, on the ground and above it, where one looks up from the street. open: the share of slots in each. rim: metal at both ends of a slot
+  // drawn like a building, floor by floor: the one that the parking is in, or for a deck the closest one on its block
+  match: { name: 'Match building', deep: 0.7, out: 0.35 }, // out: how far the frame around the opening stands out from the wall
+  neighbors: { name: 'Match neighbors' },
 };
-/** The facade of parking. A deck remembers its own while it is a building. */
-export const facadeOf = (b) => (b.deck && Object.hasOwn(FACADES, b.facade ?? '') ? b.facade : 'brick');
+FACADES.plants.grown = FACADES.plants.climb.reduce((a, v) => a + v, 0) / FACADES.plants.climb.length;
+
+/** The blades that fit between two heights: how many, and the ft from one to the next. */
+export const bladesIn = (high) => {
+  const n = Math.max(2, Math.ceil(high / BLADES.every - 0.01));
+  return { n: n - 1, every: high / n }; // the last one is one step under the ceiling, or it would close the gap over it
+};
+/** The share of a band of blades that is open, at the narrowest gap between two of them. */
+function bladesOpen(high) {
+  const { n, every } = bladesIn(high),
+    gap = every - BLADES.thick;
+  return ((n - 1) * gap * (BLADES.deep / Math.hypot(BLADES.deep, every + BLADES.over)) + gap) / high;
+}
+/**
+ * An opening of a parking floor that looks like its building, in ft from its own floor: as wide as the windows of the floors
+ * over it, with the same top, and closed up to the solid base. high: of the floor.
+ */
+export const parkWindow = ({ bay, window: { w, sill, h } }, high) => ({ w: Math.min(w, bay), low: Math.max(common.deck.base, sill), top: Math.min(sill + h, high - 1) });
+/** The share of the outside wall of a level that is open for air, from the slab it stands on to the next one. high: of the level. style: of the building, for one that matches it. */
+export function airOf(kind, high, style) {
+  if (kind === 'match') {
+    const { w, low, top } = parkWindow(style, high);
+    return ((w < style.bay ? w : w - 2 * style.window.frame) * (top - low) * style.park.free) / (style.bay * high);
+  }
+  const { slab, base } = common.deck,
+    band = high - slab - base,
+    { brick, fins, plants, panels } = FACADES,
+    side = fins.bay - fins.thick, // from one fin to the next, along the wall
+    { every, open, rim } = panels.slot,
+    of = {
+      brick: () => (1 - brick.pier / brick.bay) * bladesOpen(band),
+      fins: () => (side * Math.cos(Math.atan2(side, fins.deep / 2))) / fins.bay,
+      plants: () => (1 - plants.grown) * bladesOpen(band),
+      // through one slot, then up or down to one in the other sheet
+      panels: () => (Math.min(open, (2 * panels.back) / every) * (panels.bay - 2 * (panels.gap + rim)) * Math.hypot(1, panels.fold / panels.bay)) / panels.bay,
+    };
+  return (of[kind]() * band) / high;
+}
+/** What a whole deck can have, and what a building can have around its parking floors, in the order of their menus. The first one is the usual one. */
+export const DECK_FACADES = ['brick', 'fins', 'plants', 'panels', 'neighbors'],
+  PARKING_FRONTS = ['match', 'brick', 'fins', 'plants', 'panels'];
+/** The facade of a deck, or the front of the parking floors in a building. A deck remembers its own while it is a building. */
+export const facadeOf = (b) => {
+  const [list, own] = b.deck ? [DECK_FACADES, b.facade] : [PARKING_FRONTS, b.front];
+  return list.includes(own) ? own : list[0];
+};
 
 /**
  * All in ft. A look, not a measurement. One entry for each style, in the order of the menu. Every building has the common
@@ -77,6 +130,7 @@ export const STYLES = {
     window: { w: 3.4, sill: 2.4, h: 7, set: 0.7, frame: 0.3, panes: 1, blinds: 0.35, sills: 0.35, pair: 2 }, // pair: windows on one house front
     balcony: { every: 0, deep: 3, floor: 1 },
     shop: { ...common.shop, every: 2, door: 4.5 }, // a narrower door, as house fronts are narrow
+    park: { fill: 'screen', every: 0.25, wide: 0.07 },
   },
   // after the curved office in the renders: a band of glass on every floor, between thin strips at the floor lines
   office: {
@@ -87,10 +141,16 @@ export const STYLES = {
     window: { w: FULL, sill: 1.3, h: FULL, set: 0.3, frame: 0.2, panes: 2, blinds: 0.15, sills: 0 },
     balcony: { every: 0, deep: 4, floor: 1 },
     shop: { every: 3, pier: 1.2, seat: 0, deep: 0.6, cap: 0, lip: 0, head: 1.6, lintel: 0, door: FULL, tall: 7.6, frame: 0.2, glassDoors: true }, // doors as wide as the glass beside them
+    park: { fill: 'glass', every: 2.3, wide: 1.5 }, // every second pane stands further in, so air gets in between them and nobody sees through
   },
   // the windows and colors of the common style, on the ground floor too
-  apartments: { name: 'Apartments', use: 'homes', colors: 'facades', bay: common.bay, window: common.window, balcony: { every: 1, deep: 4.5, floor: 1 }, shop: null },
+  apartments: { name: 'Apartments', use: 'homes', colors: 'facades', bay: common.bay, window: common.window, balcony: { every: 1, deep: 4.5, floor: 1 }, shop: null, park: { fill: 'louvers', every: BLADES.every, wide: BLADES.thick } },
 };
+// how much of each opening the air can pass: between bars that cross, between blades on a slant, or between panes
+for (const { park } of Object.values(STYLES)) {
+  const gap = 1 - park.wide / park.every;
+  park.free = { grille: gap * gap, screen: gap * gap, louvers: gap * Math.SQRT1_2, glass: gap }[park.fill];
+}
 /** The name of the style of a building, or of one floor of it that has a face of its own. Parking, and a building without a style, have the common one. */
 export const styleOf = (b, l) => {
   const s = l?.face ?? b.style;

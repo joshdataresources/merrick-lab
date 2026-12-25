@@ -4,6 +4,7 @@
 import THREE from '../three-global.js';
 import { frontKind, shopStyle, STYLES, styleOf } from './facade.js';
 import { TOWN } from './palette.js';
+import { FILL, SCREENS } from './screens.js';
 
 const night = { value: 0 }; // 1 with the dark colors of the device: the walls go dim and windows light up
 const lin = (c) => new THREE.Color(c);
@@ -13,18 +14,20 @@ varying vec2 vFloor;
 varying vec2 vBay;
 varying vec3 vAt;
 uniform float uNight;
+#define uFill uPark.x
 uniform vec4 uWin; // width, sill and height of a window, and how many stand on one house front
 uniform vec4 uShop; // the windows of one shop, the ledge, the top of its openings and the wall between two
 uniform vec3 uWall[5];
 uniform float uCount;
 uniform float uSeed;
 uniform float uDoor; // 1 when its shops have doors
-uniform float uKind; // 0 a wall with windows, 1 bands of glass, 2 shops, 3 shops all of glass
+uniform float uKind; // 0 a wall with windows, 1 bands of glass, 2 shops, 3 shops all of glass, 4 parking
 uniform vec3 uRoof;
 uniform vec3 uTrim;
 uniform vec3 uPane;
 float rnd(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }`;
+float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }
+${SCREENS}`;
 
 const BODY = `
   vec3 lit = vec3(0.0);
@@ -47,7 +50,22 @@ const BODY = `
     float w = min(uWin.x, vBay.x - 0.6) * 0.5, lo = uWin.y, hi = min(uWin.y + uWin.z, high - 1.0);
     vec3 c = wall;
     float hole;
-    if (uKind < 0.5) {
+    if (vBay.x < 0.0) {
+      // a wall with nothing in it, around the opening for cars
+      hole = 0.0;
+      if (uFill > 2.5) c = mix(c, uTrim, 0.4);
+    } else if (uKind > 3.5) {
+      bool band = uFill > 2.5; // of frosted glass, between mullions
+      float low = max(lo, uPark.w), edge_ = band ? vBay.x * 0.5 - 0.22 : w;
+      if (band) c = mix(c, uTrim, 0.4);
+      else c *= 1.0 - 0.13 * within(at.y, 0.0, 0.5, soft.y);
+      if (!band) c = mix(c, uTrim, mix(within(at.x, -w - 0.45, w + 0.45, soft.x), 2.0 * w / vBay.x, blur) * within(at.y, lo - 0.45, hi + 0.45, soft.y));
+      hole = mix(within(at.x, -edge_, edge_, soft.x), (band ? 0.95 : 1.7 * w / vBay.x), blur) * within(at.y, lo, band ? high - 0.7 : hi, soft.y);
+      // the townhouses keep the bar in the middle of their windows
+      if (uFill > 0.5 && uFill < 1.5) hole *= mix(1.0 - 0.8 * within(abs(at.x), -0.1, 0.16, soft.x), 0.95, blur);
+      pane = mix(filling(vec2(at.x, at.y - low), soft), uBars * (band ? 0.6 : 0.8), within(at.y, -1.0, low, soft.y));
+      on = 0.0;
+    } else if (uKind < 0.5) {
       c *= 1.0 - 0.13 * within(at.y, 0.0, 0.5, soft.y);
       float frame = mix(within(at.x, -w - 0.45, w + 0.45, soft.x), 2.0 * w / vBay.x, blur) * within(at.y, lo - 0.45, hi + 0.45, soft.y);
       hole = mix(within(at.x, -w, w, soft.x) * (1.0 - 0.8 * within(abs(at.x), -0.1, 0.16, soft.x)), 0.85 * 2.0 * w / vBay.x, blur) * within(at.y, lo, hi, soft.y);
@@ -78,7 +96,8 @@ const BODY = `
   totalEmissiveRadiance += lit + diffuseColor.rgb * (vBay.x == 0.0 ? 0.04 : 0.17) * (1.0 - uNight);`;
 
 function build(kind, style, seed) {
-  const shop = kind !== 'front',
+  const shop = /^(shops|store)$/.test(kind),
+    parking = kind === 'park',
     s = shop ? shopStyle(style) : STYLES[style],
     w = s.window,
     walls = TOWN[s.colors],
@@ -96,10 +115,13 @@ function build(kind, style, seed) {
     uWall: { value: Array.from({ length: 5 }, (_, i) => lin(first[i % first.length])) },
     uCount: { value: first.length },
     uSeed: { value: fronts ? seed : 0 },
-    uKind: { value: shop ? (glassy ? 3 : 2) : glassy ? 1 : 0 },
+    uKind: { value: parking ? 4 : shop ? (glassy ? 3 : 2) : glassy ? 1 : 0 },
     uRoof: { value: lin(TOWN.roofs[seed % TOWN.roofs.length]) },
     uTrim: { value: lin(TOWN.trim) },
     uPane: { value: lin(TOWN.pane) },
+    uPark: { value: new THREE.Vector4(parking || glassy ? FILL[s.park.fill] : 0, s.park.every, s.park.wide, STYLES.common.deck.base) },
+    uBars: { value: lin(TOWN.screens[s.park.fill]) },
+    uDark: { value: lin(TOWN.screens.dark) },
   };
   m.customProgramCacheKey = () => 'merrick town';
   m.onBeforeCompile = (sh) => {
@@ -115,7 +137,7 @@ function build(kind, style, seed) {
 }
 
 const made = new Map();
-/** The material of a floor by its name, "front common 2", "shops common 2", or "store common 2" for shops without doors. */
+/** The material of a floor by its name, "front common 2", "shops common 2", "store common 2" for shops without doors, or "park common 2" for parking. */
 export function town(name) {
   if (!made.has(name)) {
     const [kind, style, seed] = name.split(' ');
@@ -125,5 +147,7 @@ export function town(name) {
 }
 /** The name of the material of a floor. Buildings take turns with the colors. */
 export const frontOf = (b, l) => `${{ shops: 'shops', store: 'store' }[frontKind(b, l)] || 'front'} ${styleOf(b, l)} ${b.id % 8}`;
+/** The same for a parking floor that looks like the building of that number. */
+export const parkFront = ({ style, seed }) => `park ${style} ${seed % 8}`;
 export const setNight = (on) => (night.value = on ? 1 : 0);
 export const isNight = () => night.value > 0.5;

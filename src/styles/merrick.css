@@ -323,6 +323,10 @@ summary:focus-visible {
   line-height: 17px;
   color: var(--mute);
 }
+/* between two rows of a card */
+.note + .row {
+  margin-top: 8px;
+}
 .seg {
   display: grid;
   grid-auto-columns: auto;

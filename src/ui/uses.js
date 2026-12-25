@@ -29,7 +29,7 @@ export function useBoxes(b, more) {
     };
   return `<h3 class="next">Ground floor uses${help(`Shops take the ground floor and parking the next ones, two at most. Without shops, parking starts on the ground. The rest is homes, or offices with the Glass office type. ${more}`, 'ground floor uses')}</h3>
     <div class="boxes" role="group" aria-label="Ground floor uses">${box('useShops', 'Shops', now.shops)}${box('usePark1', 'Parking F1', now.parking > 0)}${box('usePark2', 'Parking F2', now.parking > 1)}</div>
-    ${floorsOf(b).some((l, i) => useOf(b, l) === 'parking' && (i || b.up)) ? '<p class="note">Ramp not drawn. Spaces are approximate.</p>' : ''}`;
+    ${floorsOf(b).some((l) => useOf(b, l) === 'parking') ? '<p class="note">Ramp not drawn. Spaces are approximate.</p>' : ''}`;
 }
 
 /** The floor area of some buildings for each use there is, and all of it, as [name, text]. */
