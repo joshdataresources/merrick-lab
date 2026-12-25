@@ -3,10 +3,11 @@
 import THREE from '../three-global.js';
 import { C } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
+import { HOLES } from './holes.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone' };
-const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55 };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf' };
+const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
 export const shared = {
@@ -107,6 +108,9 @@ const SKIN = {
   panel: `
     if (up > 0.5) { c = uRoof * (0.84 + 0.3 * cloudy(g * 0.09)); }
     else c *= 0.95 + 0.08 * cloudy(w * 0.15);`,
+  // the metal panels of a parking deck
+  holes: `${HOLES}
+    c *= 0.95 + 0.08 * cloudy(w * 0.15);`,
   stone: `
     c *= 0.9 + 0.2 * cloudy((up > 0.5 ? g : w) * 0.5) + (hash(floor((up > 0.5 ? g : w) * 22.0)) - 0.5) * 0.1 * (1.0 - smoothstep(0.02, 0.15, px));`,
   // A shop window or a door. vFloor: ft from its left side and above the sidewalk. vBay: its width, less than 0 for a door,
@@ -228,7 +232,7 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, seed = 
   });
   const uJoint = { value: new THREE.Color(joint || color).convertSRGBToLinear() },
     w = windows,
-    bays = w || shop, // it knows where the windows of its wall are
+    bays = w || shop || kind === 'holes', // it knows where the windows of its wall are, or the edges of a panel
     lin = (c) => new THREE.Color(c).convertSRGBToLinear(),
     own = shop
       ? { uShop: { value: new THREE.Vector4(shop.seat, shop.tall, shop.frame, shop.glassDoors ? 1 : 0) } }
@@ -323,7 +327,7 @@ export function skin(name, { side, transparent, opacity = 0.8 } = {}) {
     else if (shop) m = build('glass', PALETTE.glass, { side, ghost: transparent && opacity, shop });
     else if (name.startsWith('leaf')) m = build('leaf', PALETTE.leaf[name[4] || 0], { side });
     else if (name === 'trunk') m = build('bark', PALETTE.trunk);
-    else if (PALETTE[name]) m = build(KIND[name] || 'plain', PALETTE[name], { side, ghost: transparent && opacity });
+    else if (PALETTE[name]) m = build(KIND[name] || 'plain', PALETTE[name], { joint: PALETTE.joint[name], side, ghost: transparent && opacity });
     else m = build('plain', `#${C[name].getHexString()}`, { side, ghost: transparent && opacity });
     if (GLASS.test(key)) m.envMap = seen;
     made.set(key, m);

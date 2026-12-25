@@ -119,7 +119,7 @@ test('each style paints a building its own way in the Render look', async ({ pag
   }
 });
 
-test('an exported view has the low walls of the decks in its lines, and plain massing in its depth', async ({ page }) => {
+test('an exported view has the facades of the decks in its lines, and plain massing in its depth', async ({ page }) => {
   test.slow(); // two exports, without a graphics card
   await page.setViewportSize({ width: 1000, height: 560 });
   const save = async () => {

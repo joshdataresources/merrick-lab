@@ -1,6 +1,9 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
+import { punched } from '../look/holes.js';
+import { TOWN } from '../look/palette.js';
 import { skin } from '../look/skins.js';
+import { isNight } from '../look/town.js';
 import { renderer } from './renderer.js';
 
 export const C = {};
@@ -17,10 +20,18 @@ export function readColors() {
   probe.remove();
   // the block that is commercial and T5 at once: between the two, with stripes on the lot
   C.zmix = C.zcommercial.clone().lerp(C.zT5, 0.5);
+  // the facades of parking are as bright as the fronts of the buildings, by day and at night
+  for (const n in TOWN.decks) C[n] = new THREE.Color(TOWN.decks[n]).multiplyScalar(isNight() ? 0.45 : 1);
 }
 
 /** The material of a surface, by the name of its color. It is set back a hair, so the lines along its edges always show. */
-export const surface = (name, o) => app.look ? skin(name, o) : new THREE.MeshLambertMaterial({ color: C[name], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...o });
+export function surface(name, o) {
+  // leaves and thin metal show from behind too
+  if (/^deck(leaf|panel)/.test(name)) o = { ...o, side: THREE.DoubleSide };
+  if (app.look) return skin(name, o);
+  const m = new THREE.MeshLambertMaterial({ color: C[name], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...(TOWN.decks[name] && { emissive: C[name].clone().multiplyScalar(0.15) }), ...o });
+  return name === 'deckpanel' && !app.drawing ? punched(m) : m;
+}
 
 export let floorTex;
 export function init() {

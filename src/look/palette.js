@@ -11,6 +11,8 @@ export const TOWN = {
   roofs: ['#cfc8bd', '#c2c3c0', '#d8cfc2'],
   trim: '#fbf8f2',
   pane: '#5f8596',
+  // the facades of parking
+  decks: { deckbrick: '#c66d52', deckstone: '#efe7da', deckrail: '#4b4e53', deckfin: '#c08a58', 'deckfin-b': '#8f6440', deckplanter: '#b98d62', deckpanel: '#e9e2d2', deckleaf0: '#6fa352', deckleaf1: '#83b85f', deckleaf2: '#5d9447' },
   awnings: ['#c8452f', '#2f7a5c', '#e0a12c', '#2f5f9a', '#7d3f6d', '#d9733a'],
   signs: ['#22384f', '#7a2e26', '#2c5a45', '#b7791f', '#4b3a63', '#1f5f6b', '#8a4a1f', '#3b3b3b'],
 };
@@ -54,6 +56,19 @@ export const PALETTE = {
   frame: '#3a3c3e', // and what holds the glass
   blind: '#c9c4b8', // blinds behind the windows
   concrete: '#b4b0a8', // parking decks
+  // the facades of parking
+  deckbrick: '#8c5f4d',
+  deckfloor: '#7f8182', // darker than the concrete, so the lines of the spaces show
+  joint: { deckbrick: '#b9ac9e' },
+  deckstone: '#cfc8ba',
+  deckrail: '#3a3c3e',
+  deckfin: '#a9764a',
+  'deckfin-b': '#7d5638',
+  deckplanter: '#8a6a4c',
+  deckpanel: '#d9d1c0',
+  deckleaf0: '#5f7a35',
+  deckleaf1: '#7a9a45',
+  deckleaf2: '#4d6a2c',
   inside: '#3b3a38', // the floor and the ceiling of a parking floor in a building
 
   // what is there already

@@ -40,8 +40,25 @@ const common = {
     grid: 36, // between posts
     wall: 3.5, // the low wall around a level that cars drive up to
     thick: 0.7,
+    curb: 0.98, // how high the edge of its ground is, over the lot
   },
 };
+
+/**
+ * What parking has around its levels, in the order of the menu. Every deck has the first one until another is picked for it
+ * (the user, 2026-12-25), and so has a parking floor in a building. In ft, and a look. The slabs step back by deep to make
+ * room, so no deck gets wider, and nothing goes over its top. The ground level stays open, as the plan does not say where cars
+ * drive in. Air gets in and exhaust gets out through the gaps: at least 20% of each level is open, which a test checks.
+ */
+export const FACADES = {
+  // like the fronts of the buildings beside it: brick posts from the ground up, and brick over the edge of each floor
+  brick: { name: 'Brick', deep: 1.5, bay: 18, pier: 3.2, back: 0.35, cap: 0.4, rail: { every: 0.7, count: 5, thick: 0.16 } }, // back: how far the brick over a floor is behind the posts. cap: the stone on it
+  fins: { name: 'Wood fins', deep: 1.5, bay: 1.6, wide: 0.36, out: 0.9, under: 0.3, over: 7.2, group: 8 }, // over and under a floor. group: fins of one shade
+  plants: { name: 'Plants', deep: 1.5, bay: 12, box: 0.6, over: 6.6, skip: 3, cables: 7, leaves: 11 }, // box: how far a planter sticks up over the floor. Every third one has no plants
+  panels: { name: 'Metal panels', deep: 1.5, bay: 5, fold: 1.3, gap: 0.12, under: 0.4, over: 6.6, hole: { every: 0.45, size: 0.38, more: 0.11 } }, // hole: how big they are, as a share of the ft from one to the next, and how much that changes along the wall
+};
+/** The facade of parking. A deck remembers its own while it is a building. */
+export const facadeOf = (b) => (b.deck && Object.hasOwn(FACADES, b.facade ?? '') ? b.facade : 'brick');
 
 /**
  * All in ft. A look, not a measurement. One entry for each style, in the order of the menu. Every building has the common
@@ -163,8 +180,10 @@ const along = (ring, { sides, long }) => (s, d) => {
     [u, v] = ring[(sides[i] + 1) % ring.length].map((c, j) => (c - ring[sides[i]][j]) / long[i]);
   return [x + u * s - v * d, y + v * s + u * d];
 };
-/** The straight walls of an outline with room for windows: their length l, the count and the ft of the windows, and at(s, d). */
-export const wallsWith = (ring, style) => wallsOf(ring, style).filter((w) => w.count).map((w) => ({ ...w, at: along(ring, w) }));
+/** The straight walls of an outline: their length l, the count and the ft of the windows, how the outline turns at their start, and at(s, d). */
+export const wallsAround = (ring, style) => wallsOf(ring, style).map((w) => ({ ...w, at: along(ring, w) }));
+/** The ones with room for windows. */
+export const wallsWith = (ring, style) => wallsAround(ring, style).filter((w) => w.count);
 
 const LEAST = 3; // ft. Nothing narrower is worth a window
 /** Whether the way from p to q crosses a side of an outline. */
@@ -211,8 +230,8 @@ export function shopsOf(ring, style, leads = true) {
   });
 }
 
-/** The low walls along the edges of a level: one outline for each side, thick ft deep, inside the level's own outline. */
-export function rimOf(poly, thick) {
+/** What runs along the edges of a level, such as its low walls: one outline for each side, from so many ft inside the level's own outline to thick ft. */
+export function rimOf(poly, thick, from = 0) {
   return poly.flatMap((ring, h) => {
     const n = ring.length,
       turn = ring.reduce((a, [x, y], i) => a + x * ring[(i + 1) % n][1] - ring[(i + 1) % n][0] * y, 0),
@@ -223,13 +242,15 @@ export function rimOf(poly, thick) {
           l = Math.hypot(a - x, b - y) || 1;
         return [(-(b - y) / l) * s, ((a - x) / l) * s];
       }),
-      // the corner of the inner edge, where the two sides at a point meet
-      inner = ring.map(([x, y], i) => {
-        const [a, b] = into[(i + n - 1) % n],
-          [c, d] = into[i],
-          k = thick / Math.max(0.3, 1 + a * c + b * d);
-        return [x + (a + c) * k, y + (b + d) * k];
-      });
-    return ring.map((p, i) => [p, ring[(i + 1) % n], inner[(i + 1) % n], inner[i]]);
+      // the corners of the same edge further in, where the two sides at a point meet
+      edge = (ft) =>
+        ring.map(([x, y], i) => {
+          const [a, b] = into[(i + n - 1) % n],
+            [c, d] = into[i],
+            k = ft / Math.max(0.3, 1 + a * c + b * d);
+          return [x + (a + c) * k, y + (b + d) * k];
+        }),
+      [outer, inner] = [from ? edge(from) : ring, edge(thick)];
+    return ring.map((p, i) => [outer[i], outer[(i + 1) % n], inner[(i + 1) % n], inner[i]]);
   });
 }

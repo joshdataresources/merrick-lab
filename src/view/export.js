@@ -108,6 +108,7 @@ function linesAndDepth(w, h) {
     [kind, face, line] = [t(), t(), t()],
     made = [],
     solid = (o) => o.isMesh && !o.isLineSegments2 && o.material.visible !== false && !o.material.isShaderMaterial,
+    inLines = (o) => solid(o) && !o.userData.mass, // a deck with a facade has its plain slabs in the depth only
     // every material gets a color of its own. Crowns of trees are the ones with full green
     flat = new Map(),
     one = (m) => ((made.push(m), m)),
@@ -131,9 +132,9 @@ function linesAndDepth(w, h) {
     };
   kind.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType);
   cam.updateMatrixWorld();
-  shot(kind, (o) => (solid(o) ? kindOf(o) : null));
-  shot(face, (o) => (solid(o) ? normal : null));
-  shot(line, (o) => (solid(o) ? blank : o.isLineSegments && !o.isMesh ? pen : null));
+  shot(kind, (o) => (inLines(o) ? kindOf(o) : null));
+  shot(face, (o) => (inLines(o) ? normal : null));
+  shot(line, (o) => (inLines(o) ? blank : o.isLineSegments && !o.isMesh ? pen : null));
   renderer.setPixelRatio(fine);
   renderer.setSize(app.VW, app.VH, false);
   const u = ink.u;
@@ -151,7 +152,7 @@ function linesAndDepth(w, h) {
   const small = new THREE.WebGLRenderTarget(256, 160, { ...near, type: THREE.FloatType }),
     px = new Float32Array(256 * 160 * 4),
     ends = [Infinity, -Infinity];
-  // the depth is of the massing alone, without the low walls of the parking decks
+  // the depth is of the massing alone, without the facades of the parking decks
   shot(kind, (o) => (solid(o) && !o.userData.rim ? kindOf(o) : null));
   gray.u.raw.value = 1;
   gray.draw(small);

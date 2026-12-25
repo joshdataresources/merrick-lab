@@ -4,7 +4,7 @@ import { app } from './app.js';
 import { onMap } from './scene/design.js';
 import { minus, polyArea } from './layout/clip.js';
 import { groundOf, inside } from './layout/edits.js';
-import { renderer } from './scene/renderer.js';
+import { renderer, scene } from './scene/renderer.js';
 import { progress } from './look/render.js';
 import { underfoot } from './view/street.js';
 import { stats } from './life/life.js';
@@ -57,6 +57,12 @@ export function init() {
     fills: (id) => app.pick.filter((m) => m.material.visible && m.userData.own.includes(id)).map((m) => `#${m.material.color.getHexString()}`),
     /** The names of the surfaces a building is drawn with, such as face common 2 or glass office. */
     skins: (id) => [...new Set(app.pick.filter((m) => m.material.visible && m.userData.own.includes(id)).map((m) => m.name))],
+    /** The same for the facade of a parking deck and the lines of its spaces, which are not there to be tapped. */
+    trim(id) {
+      const names = new Set();
+      scene.traverse((m) => m.userData.rim && m.userData.own?.includes(id) && names.add(m.name));
+      return [...names].sort();
+    },
     /** The trees on the board: [x, y, ground height, crown radius, height]. */
     get trees() {
       return app.treesNow;

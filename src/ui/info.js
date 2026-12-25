@@ -13,7 +13,7 @@ import { isPark } from '../layout/garden.js';
 import { sizeText } from '../layout/shape.js';
 import { addressOn, facing, readStreets } from '../layout/streets.js';
 import known from '../data/streets.json';
-import { styleOf, STYLES } from '../look/facade.js';
+import { FACADES, facadeOf, styleOf, STYLES } from '../look/facade.js';
 import { ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
 import { setCount } from './handles.js';
@@ -95,11 +95,13 @@ export const coverage = (b) => {
   return cover(['shapeLot', 'shapeBox'], b.made ? fit : '', off);
 };
 
+const menu = (id, list, on) => `<select id="${id}">${Object.entries(list).map(([k, v]) => `<option value="${k}" ${k === on ? 'selected' : ''}>${v.name}</option>`).join('')}</select>`;
 /** The look of a building. The plain looks do not show it. */
 const style = (b) =>
-  `${labeled('style', 'Building type', 'The windows, colors, shops and balconies, and whether the floors are homes or offices. A type never changes a height or a footprint.', `<select id="style">${Object.entries(STYLES)
-    .map(([k, v]) => `<option value="${k}" ${k === styleOf(b) ? 'selected' : ''}>${v.name}</option>`)
-    .join('')}</select>`)}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no building type.</p>' : ''}`;
+  `${labeled('style', 'Building type', 'The windows, colors, shops and balconies, and whether the floors are homes or offices. A type never changes a height or a footprint.', menu('style', STYLES, styleOf(b)))}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no building type.</p>' : ''}`;
+/** What a deck has around its levels. A paved lot has nothing there. */
+const facade = (b) =>
+  `${labeled('facade', 'Facade', 'What goes around the levels. Every one has gaps that let air in and exhaust out, and the ground level stays open for cars. A facade never changes a height or a footprint.', menu('facade', FACADES, facadeOf(b)))}${app.S.colors || app.S.white || app.S.uses ? '<p class="note">White mass and the colors of zones and floor uses show no facade.</p>' : ''}`;
 
 /** How many floors or levels. */
 const counter = (b, parking, tip) => {
@@ -180,7 +182,7 @@ function builtInfo(b) {
     facts = (list) => list.map(([t, d]) => row(t, d)).join('');
   return `<div class="inner">${tabs(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
-    ${parking ? '' : style(b)}
+    ${b.deck ? facade(b) : parking ? '' : style(b)}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
     ${off ? `<p class="note">${says}${help(free, 'the rule')}</p>` : ''}
     ${parking ? `${coverage(b)}${buttons(CLEAR)}` : useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}</div>
@@ -255,7 +257,7 @@ export function info() {
   }
   for (const box of ['useShops', 'usePark1', 'usePark2']) if ($(box)) $(box).onchange = (e) => change(boxed(box, e.target.checked, b)) || info();
   if ($('zone')) $('zone').onchange = () => change({ do: 'zone', ids: b.cell ? [b.id] : b.cells, to: $('zone').value });
-  if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value });
+  for (const look of ['style', 'facade']) if ($(look)) $(look).onchange = () => change({ do: look, id: b.id, to: $(look).value });
   // pressing what it already is changes nothing. What is new gets picked, and that is a building again
   for (const tab of ['putB', 'putD', 'putP']) on(tab, () => tab !== kindOf(b) && change(turnInto(b, tab), { pick: true }) && tab !== 'putP' && setLayer('mass'));
   for (const [id, fit] of [['fitLot', 'lot'], ['fitBox', 'box']]) on(id, () => ((app.S.fit = fit), hint()));

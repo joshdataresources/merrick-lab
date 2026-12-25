@@ -4,14 +4,14 @@
  * Changes that make no sense are skipped. In ft, in the design's own axes.
  *
  * It opens with a plain block on every lot that has a rule: the lot's own shape, at the zone's starting floors. fill is
- * true for such a block for as long as nobody changes it, and it goes along with its lot. Its style is only a look, so it
- * keeps going along when that is all that changed, and the block that takes its place keeps the style. The masses of the Blender model
- * are off the board until they are asked for.
+ * true for such a block for as long as nobody changes it, and it goes along with its lot. Its style, or the facade of a
+ * deck, is only a look, so it keeps going along when that is all that changed, and the block that takes its place keeps the
+ * look. The masses of the Blender model are off the board until they are asked for.
  *
  * Every lot and mass has one number: first the masses in the Blender model, then the lots in the plan, then whatever is
  * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
-import { STYLES } from '../look/facade.js';
+import { FACADES, facadeOf, STYLES } from '../look/facade.js';
 import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
 import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
@@ -243,9 +243,8 @@ function follow(S, was, wants = (c) => was.things[c.id]?.zone !== c.zone || !rul
     for (const c of todo) {
       const b = mine.get(c.id);
       if (!(b || wants(c)) || !filling(S, c) || overlap(hand, c.foot) > SLIVER) continue;
-      const
-        id = b ? b.id : things.length;
-      things[id] = b?.style ? { ...block(S, id, c), style: b.style } : block(S, id, c);
+      const id = b ? b.id : things.length;
+      things[id] = { ...block(S, id, c), ...(b?.style && { style: b.style }), ...(b?.facade && { facade: b.facade }) };
     }
     S = { ...S, things };
   }
@@ -748,6 +747,7 @@ export function step(S, o) {
     if (isParking(b) || !Object.hasOwn(STYLES, o.to) || style === to) return S;
     return { ...S, things: S.things.map((x) => (x === b ? (to ? { ...plain, style: to } : plain) : x)), made: [b.id] };
   }
+  if (o.do === 'facade') return b.deck && Object.hasOwn(FACADES, o.to) && facadeOf(b) !== o.to ? { ...S, things: S.things.map((x) => (x === b ? faced(b, o.to) : x)), made: [b.id] } : S;
   if (o.do === 'erase') return next(S, [{ ...b, into: null }]);
   if (o.do === 'more') return to(b.floors + 1) > b.floors ? keep(addFloor(b, usual), byHand) : S;
   if (o.do === 'less') return b.floors - 1 >= least && to(b.floors - 1) < b.floors ? keep(removeFloor(b, usual), byHand) : S;
@@ -771,6 +771,14 @@ export function step(S, o) {
   if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(useOn(b, o.from, o.to, o.use ?? undefined, usual)) : S;
   if (o.do === 'stack') return stackFits(b, o) ? keep(stacked(b, o, usual)) : S;
   return S;
+}
+
+/** A deck with another facade. What it goes back to when a level is taken out, or when it was a building, gets it too. The first one is what a deck has without one of its own. */
+function faced(b, to) {
+  const { facade, ...c } = b;
+  if (to !== Object.keys(FACADES)[0]) c.facade = to;
+  for (const k of ['was', 'base', 'turned']) if (c[k]) c[k] = faced(c[k], to);
+  return c;
 }
 
 /** A lot without what it got when it was made a park. */
