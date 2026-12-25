@@ -65,6 +65,12 @@ export const tap = async (page, what) => {
 };
 /** A point of the board on the screen, h ft up. */
 export const spot = (page, x, y, h = 0) => page.evaluate(([x, y, h]) => window.__merrick.at([x, y], h), [x, y, h]);
+/** Looks straight down with the streets up, and so many steps further away: two show the houses in the west beside the card, three the open lots there. */
+export const flat = async (page, out = 2) => {
+  await page.locator('#look').click();
+  await page.locator('#compass').click();
+  for (let i = 0; i < out; i++) await page.locator('#zout').click();
+};
 export const tool = (page, name) => page.locator('#blocks').getByRole('button', { name, exact: true });
 export const tab = (page, name) => page.getByRole('tab', { name, exact: true }).click();
 /** What the tools work on: 'Edit buildings' or 'Edit lots', on the Build tab. */

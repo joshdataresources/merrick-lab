@@ -254,7 +254,7 @@ test('the camera file from the street has the eye height, the way it looks and t
   await page.locator('#render').uncheck();
   const { text } = await exported(page);
   expect(text).toContain('Height above the ground: 5.4 ft');
-  expect(text).toMatch(/Direction: 34\d(\.\d)? degrees from north, north/); // up Merrick Ave
+  expect(text).toMatch(/Direction: (0|360|359)(\.\d)? degrees from north, north/); // as the view from above
   expect(text).toMatch(/Lens: 3\d\.\d degrees from top to bottom, \d\d\.\d from side to side/);
   await expect(button(page, 'Go up')).toBeVisible();
 });

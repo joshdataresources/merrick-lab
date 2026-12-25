@@ -8,6 +8,7 @@ import { LEVEL, onMap } from '../scene/design.js';
 import { parkGround } from '../scene/garden.js';
 import { pcam, stage } from '../scene/renderer.js';
 import { headUp } from './front.js';
+import { headingOf, stepTo } from './north.js';
 
 const KEY = 'merrick-lab-eye',
   NEAR = [20, 1], // ft in front of the camera where the view starts, from above and on the street
@@ -92,6 +93,14 @@ export function look([x, y], h, foot = 0) {
     up = (y) => (Math.atan2(y - pcam.position.y, Math.hypot(dx, dz)) * 180) / Math.PI;
   app.street.way = Math.atan2(-dx, -dz);
   app.street.up = (headUp(up(h), up(foot), pcam.fov) * Math.PI) / 180;
+  turn(0, 0);
+}
+/** The way one looks, in degrees clockwise from true north. */
+export const facing = () => headingOf([-Math.sin(app.street.way), -Math.cos(app.street.way)]);
+/** Turns one to a heading. How far up or down one looks stays. */
+export function face(heading) {
+  const [x, z] = stepTo(heading);
+  app.street.way = Math.atan2(-x, -z);
   turn(0, 0);
 }
 /** Going up ends at another view than the one it started from. */

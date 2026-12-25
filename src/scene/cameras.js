@@ -1,11 +1,12 @@
 import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
 import { onMap } from './design.js';
+import { apart, headingOf, stepTo } from '../view/north.js';
 import { ocam, pcam, renderer, stage } from './renderer.js';
 
 const TAN = Math.tan((pcam.fov / 2) * (Math.PI / 180));
-/** From the southwest, the usual isometric angle. The station is in front, downtown behind it. */
-export const FROM = new THREE.Vector3(-1, 0.816, 1).normalize();
+/** From the south and 30 degrees down, so true north is up. The station is in front, downtown behind it. */
+export const FROM = new THREE.Vector3(0, 0.577, 1).normalize();
 /** The middle of the design, in its own axes. The long buildings along the tracks run far past it. */
 const CORE = 760;
 const UNDER = 1.35; // how much wider than the room between the columns downtown opens
@@ -14,14 +15,15 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Screen width the two columns cover, the tools on the left and the panel on the right, so the view centers between them. */
 export const covered = () => (app.VW > 1100 ? [349, 355] : app.VW > 760 ? [313, 319] : [0, 0]);
 
-/** Screen height that is covered: by the tools at the top and the time at the bottom, or on a phone by the tools at the bottom, under the colors' key. */
+/** Screen height that is covered: by the tools at the top, and by the time and the colors' key at the bottom, or on a phone by the tools at the bottom, under that key. */
 function bars() {
   const bar = document.getElementById('blocks').getBoundingClientRect(),
     v = stage.getBoundingClientRect(),
-    time = document.getElementById('time').getBoundingClientRect();
-  if (app.VW > 760) return [bar.height && bar.bottom - v.top, time.height && v.bottom - time.top];
+    time = document.getElementById('time').getBoundingClientRect(),
+    key = document.getElementById('legend').getBoundingClientRect();
+  if (app.VW > 760) return [bar.height && bar.bottom - v.top, time.height && v.bottom - (key.height ? key.top : time.top)];
   if (!bar.height) return [0, 0];
-  return [document.getElementById('legend').getBoundingClientRect().bottom - v.top, v.bottom - bar.top];
+  return [key.bottom - v.top, v.bottom - bar.top];
 }
 let [over, under] = [0, 0];
 
@@ -72,10 +74,11 @@ export function size() {
 
 /** 'downtown' frames the new buildings and the station, 'all' the whole model. */
 export function fit(what) {
+  arrive();
   settle();
   [over, under] = bars();
   const H = app.half,
-    way = isTop() ? down() : FROM, // looking straight down stays that way
+    way = isTop() ? DOWN : FROM, // looking straight down stays that way
     [l, r] = covered(),
     // downtown is what counts, and its ends may run on under the columns
     free = Math.max(200, l && 0.42 * app.VW, (app.VW - l - r) * (what === 'downtown' && l ? UNDER : 1)) / app.VH,
@@ -119,25 +122,48 @@ export function fit(what) {
 
 // ---- Closer to one building, and back
 
-let going = null; // a flight that is under way: { t0, ms, from, to }
+let going = null; // a flight that is under way: { t0, ms, from, to }, and for a turn { spin: [heading, how far], at, flat, y }
 const now_ = () => ({ pos: app.cam.position.clone(), at: app.ctl.target.clone(), zoom: app.cam.zoom });
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Moves the view there, in a moment, or at once where the device asks for less motion. */
 function fly(to, ms = 650) {
   settle();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+  if (still()) ms = 0;
   going = { t0: performance.now(), ms, from: now_(), to };
   if (!ms) flight();
 }
 function flight() {
   if (!going) return;
-  const { t0, ms, from, to } = going,
+  const { t0, ms, from, to, spin } = going,
     k = ms ? Math.min(1, (performance.now() - t0) / ms) : 1,
     e = k * k * (3 - 2 * k);
+  if (spin) {
+    const [x, z] = stepTo(spin[0] + spin[1] * e);
+    app.cam.position.copy(app.ctl.target).add(new THREE.Vector3(-x * going.flat, going.y, -z * going.flat));
+    app.ctl.update();
+    if (k === 1) going = null;
+    return;
+  }
   app.cam.position.lerpVectors(from.pos, to.pos, e);
   app.ctl.target.lerpVectors(from.at, to.at, e);
   app.cam.zoom = from.zoom * Math.pow(to.zoom / from.zoom, e);
   app.cam.updateProjectionMatrix();
   if (k === 1) going = null;
+}
+/** Turns the view around its middle until that heading is up. How far it looks down stays. */
+export function turnTo(to) {
+  arrive();
+  settle();
+  const v = app.cam.position.clone().sub(app.ctl.target),
+    now = heading();
+  going = { t0: performance.now(), ms: still() ? 0 : 450, spin: [now, apart(now, to)], flat: Math.hypot(v.x, v.z), y: v.y };
+  if (!going.ms) flight();
+}
+/** Ends a flight right away, before a button moves the view on from there. */
+function arrive() {
+  if (!going) return;
+  going.ms = 0;
+  flight();
 }
 /** Stops a flight where it is, for a hand on the view. */
 export const land = () => (going = null);
@@ -160,6 +186,7 @@ export function closeUp(polys, high) {
 
 /** Switches between isometric and perspective and keeps what is on screen about the same size. */
 export function toggleCamera() {
+  arrive();
   const t = app.ctl.target,
     dir = app.cam.position.clone().sub(t).normalize();
   if (app.cam === ocam) {
@@ -176,6 +203,7 @@ export function toggleCamera() {
 }
 
 export function zoomBy(k) {
+  arrive();
   if (app.cam === ocam) {
     ocam.zoom = clamp(ocam.zoom * k, 0.3, 40);
     ocam.updateProjectionMatrix();
@@ -190,21 +218,20 @@ export function zoomBy(k) {
 export const isIso = () => app.cam === ocam;
 
 let from = null; // the way the view looked before it went straight down
-/** Straight down, a hair to the south so the design's north is up. */
-const down = () => {
-  const [x0, z0] = onMap([0, 0]),
-    [x1, z1] = onMap([0, -1]);
-  return new THREE.Vector3((x1 - x0) * 0.001, 1, (z1 - z0) * 0.001).normalize();
-};
+/** Straight down, a hair from the south so true north is up. */
+const DOWN = new THREE.Vector3(0, 1, 0.001).normalize();
+/** What is up in the view from above, in degrees clockwise from true north. */
+export const heading = () => headingOf([app.ctl.target.x - app.cam.position.x, app.ctl.target.z - app.cam.position.z]);
 export const isTop = () => app.cam.position.clone().sub(app.ctl.target).normalize().y > 0.999;
-/** Looks straight down with the design's north up, or goes back to the view from before. */
+/** Looks straight down with true north up, or goes back to the view from before. */
 export function lookDown(on) {
+  arrive();
   if (on === isTop()) return;
   settle();
   const t = app.ctl.target,
     v = app.cam.position.clone().sub(t);
   if (on) from = v.clone().normalize();
-  const dir = on ? down() : from || FROM;
+  const dir = on ? DOWN : from || FROM;
   app.cam.position.copy(t).addScaledVector(dir, v.length());
   app.ctl.update();
 }

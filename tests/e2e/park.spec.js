@@ -1,4 +1,4 @@
-import { blockAt, button, expect, HOUSE, lotAt, more, PARK, places, ready, reload, spot, tab, tapId, test, tool } from './helpers.js';
+import { blockAt, button, expect, HOUSE, lotAt, more, PARK, places, ready, reload, spot, tab, tapId, test, tool, flat } from './helpers.js';
 
 const AVE = [-90, 540]; // a building on Merrick Ave, on the plan's plain board
 const cam = (page) => page.evaluate(() => window.__merrick.cam());
@@ -71,7 +71,7 @@ test('the square west of the station has the fountain it is drawn with, and can 
   await ready(page);
   const own = () => page.evaluate(() => window.__merrick.fountains.filter((f) => f.own).map((f) => f.id)),
     [id] = await own();
-  await page.locator('#look').click();
+  await flat(page, 1);
   await tapAt(page, [-160, -262], 1);
   await button(page, 'Modify park design details').click();
   expect(await page.evaluate(() => window.__merrick.detail.id)).toBe(id);

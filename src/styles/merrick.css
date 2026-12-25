@@ -1079,8 +1079,15 @@ input[aria-invalid='true'] {
     gap: 0;
   }
   .ri {
-    width: 44px;
+    width: 42px;
     min-height: 48px;
+  }
+  .rail:not(.one) .rcol:last-child {
+    flex: none;
+  }
+  #rail #compass,
+  #rail #compass svg {
+    width: 38px;
   }
 }
 /* Phone: the model on top with the tools and the view over its lower end, and the card and the panel below */
@@ -1127,10 +1134,18 @@ input[aria-invalid='true'] {
     flex-direction: row;
     justify-content: space-around;
   }
+  .rcol:last-child {
+    flex: none;
+    padding-left: 4px;
+  }
   .ri {
-    width: 52px;
+    width: 46px;
     min-height: 48px;
     gap: 2px;
+  }
+  #rail #compass svg {
+    width: 44px;
+    height: 44px;
   }
   .blocks {
     top: calc(var(--high) - 72px);

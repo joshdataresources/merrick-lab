@@ -1,4 +1,4 @@
-import { BIG, block, blockAt, button, center, covers, DECK, drag, expect, HOUSE, is, layer, look, lotAt, masses, more, overEdge, PARK, PINK, places, ready, reload, roof, SINGLE, SLANTED, spot, tab, tap, tapId, test, tool, turnInto } from './helpers.js';
+import { BIG, block, blockAt, button, center, covers, DECK, drag, expect, HOUSE, is, layer, look, lotAt, masses, more, overEdge, PARK, PINK, places, ready, reload, roof, SINGLE, SLANTED, spot, tab, tap, tapId, test, tool, turnInto, flat } from './helpers.js';
 
 const FILL = 'Override changes, apply core zone rules';
 
@@ -168,6 +168,7 @@ test('sets the floors on the model: typed, stepped, or by pulling the roof', asy
   await page.mouse.up();
   await is(page, 'Building', 1);
   // an open lot has no roof to pull
+  await flat(page, 3);
   await tap(page, SINGLE);
   await expect(box).toBeHidden();
   await expect(up).toBeHidden();
@@ -291,15 +292,20 @@ test('a dragged block keeps the view still, stays inside the street edge and mov
     view = await cam(),
     id = await blockAt(page, HOUSE);
   // leave it the only one in its row, so it has somewhere to go
-  await page.locator('#look').click();
+  await flat(page);
   const row = await page.evaluate((i) => { const { P } = window.__merrick, x = P[i]; return P.filter((b) => !b.cell && b.into === undefined && b.id !== i && Math.abs(b.layers[0].polys[0][0][0][1] - x.layers[0].polys[0][0][0][1]) < 130 && Math.abs(b.layers[0].polys[0][0][0][0] - x.layers[0].polys[0][0][0][0]) < 400).map((b) => b.id); }, id);
   await tool(page, 'Erase').click();
   for (const k of row) await tapId(page, k);
   await page.keyboard.press('Escape');
   const was = await places(page),
     p = await roof(page, id);
+  /** So many ft east and north of a point on the screen. */
+  const over = async (from, x, y) => {
+    const [a, b] = [await spot(page, 0, 0), await spot(page, x, y)];
+    return { x: from.x + b.x - a.x, y: from.y + b.y - a.y };
+  };
   // far over the street: it stops at the last place with room
-  await drag(page, p, { x: p.x - 40, y: p.y + 260 }, 12);
+  await drag(page, p, await over(p, -97, -630), 12);
   expect(await places(page)).toEqual(was); // the board changes when it is let go
   await page.mouse.up();
   expect(await overEdge(page, id)).toBeLessThan(5);
@@ -307,7 +313,7 @@ test('a dragged block keeps the view still, stays inside the street edge and mov
   expect(now.filter((b, k) => b !== was[k]).length).toBeLessThanOrEqual(1);
   // along the row it goes where there is room
   const q = await roof(page, id);
-  await drag(page, q, { x: q.x + 60, y: q.y + 5 }, 8);
+  await drag(page, q, await over(q, 145, -12), 8);
   await expect(page.locator('#tag')).toContainText(/\d+ by \d+ ft\nMoved \d+ ft/);
   await page.mouse.up();
   expect(await overEdge(page, id)).toBeLessThan(5);

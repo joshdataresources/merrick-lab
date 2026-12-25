@@ -17,6 +17,10 @@ There is one board and one camera. The tabs of the panel never change what is on
 
 Looking straight down is the **Top** button, not a view of its own. **All** shows the whole model, and turns into **Center**, which goes back to downtown.
 
+**True north is up** when the map opens, and with Top, All and Center (the user, 2026-12-25). The board is drawn with straight lines, but on the real map it lies turned by about 17 degrees, so Sunrise Hwy goes up toward the east. Only the camera turned. The lots, the streets and saved boards are as they were.
+
+**The compass** is with the view buttons, on the map and on the street. Its needle points to true north, and it turns with the view. A tap puts true north up, and the next tap lines the view up with the streets, for building. On the street, a tap turns one to face north. The orange dot on its ring shows where the sun is at the time that is set, and hides while the sun is down.
+
 ## The tools
 
 The two cards have the same tools in every tab but Today. They are on **Select** unless another tool is picked, and Escape goes back to it. Dropping a block goes back to it too, so what was dropped can be moved and stretched right away. What a tool does shows when the mouse is over it, and other explanations are behind a small "?", with the mouse, the keyboard or a tap.
@@ -231,7 +235,7 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 | Average size of a home | not set | the user types it on the Build tab. Without it no homes are counted |
 | Parking near the train today | 1,600 spaces | the user's count (2026-12-16). Compared with all parking on the board |
 | What a new building on the parks starts with | 3 floors | the plan has no height for parks, so this is the start for its house lots (T3). Any number can be set |
-| Where the design sits on the real map | turned 17.08 degrees, not stretched | best fit between its houses and the same houses in the Rhino model. 582 of 790 land within 15 ft |
+| Where the design sits on the real map | turned 17.08 degrees, not stretched | best fit between its houses and the same houses in the Rhino model. 582 of 790 land within 15 ft. On OpenStreetMap, Sunrise Hwy is turned 16.7 degrees, so true north on the compass is right to within about half a degree |
 
 ## Choices made
 
@@ -276,5 +280,5 @@ Undo steps back one change at a time. Changes are kept in this browser and never
 - `src/look/` is the Render look: `palette.js` the colors, `facade.js` the windows, the shops and the facades of decks, `decks.js` where each part of those goes, `holes.js` the slots in their metal panels, `match.js` which building the parking looks like, `screens.js` what is in its windows in place of glass, `skins.js` the materials, `sky.js` and `sun.js` the light, `time.js` the day and the time for the whole app, `night.js` how dark it is, `trees.js`, and `render.js` the pictures laid over each other. It runs on three.js 0.128, which already has what it needs.
 - `src/look/town.js` paints the fronts of the usual view, `src/scene/props.js` has the balconies, signs, awnings and roofs, `src/scene/trees.js` the trees from above, and `src/scene/garden.js` the fountains.
 - `src/life/` is the town life. `roads.js`, `traffic.js`, `crowd.js`, `parked.js` and `water.js` work out what goes where, without any drawing. `models.js` has the shapes, `life.js` puts them on the board and `sound.js` makes the sound.
-- `src/view/` has the street camera (`street.js`), the best place to see a building from (`front.js`), Export view (`export.js`), places on the real map (`place.js`) and the zip file (`zip.js`).
+- `src/view/` has which way north is (`north.js`), the street camera (`street.js`), the best place to see a building from (`front.js`), Export view (`export.js`), places on the real map (`place.js`) and the zip file (`zip.js`).
 - `src/ui/panel.js` is the panel with its tabs, `blocks.js` the cards with the tools, `icons.js` the user's icons from `src/icons/`, `pointer.js` what each tool does on the board, `labels.js` the names the user puts on it, `limits.js` how many floors are allowed, `rail.js` the view, `timebar.js` the time of day, `theme.js` light or dark panels, `info.js` the card, `card.js` how a card scrolls under its header, `detail.js` the shaping of floors, `park.js` the design of a park, `uses.js` the uses in words, `handles.js` the handles of a block, `walls.js` the ones on lot lines and floors, and `tip.js` the explanations.

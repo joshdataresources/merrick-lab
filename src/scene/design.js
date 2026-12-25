@@ -2,6 +2,7 @@
 // real map.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
+import { toMap } from '../view/north.js';
 import { common, minus, pairs } from '../layout/clip.js';
 import { groundOf, housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
 import { round, WALK } from '../layout/garden.js';
@@ -54,9 +55,8 @@ export function placed() {
 }
 
 /** A point in the design's axes to the scene's [x, z]. */
-export function onMap([px, py]) {
-  const { a, x, y } = app.design.turn;
-  return ground([Math.cos(a) * px - Math.sin(a) * py + x, Math.sin(a) * px + Math.cos(a) * py + y]);
+export function onMap(p) {
+  return ground(toMap(app.design.turn, p));
 }
 
 /** A step in the scene, as [x, z], to one in the design's axes. */

@@ -1,7 +1,10 @@
-// The view, at the bottom left: closer and further, how it looks at the board, and where from.
+// The view, at the bottom left: closer and further, how it looks at the board, where from, and a compass.
 import { app } from '../app.js';
+import { lightNow } from '../look/render.js';
 import { goDown, goUp } from './panel.js';
-import { fit, isIso, isTop, lookDown, toggleCamera, zoomBy } from '../scene/cameras.js';
+import { fit, heading, isIso, isTop, lookDown, toggleCamera, turnTo, zoomBy } from '../scene/cameras.js';
+import { apart, nextUp, onRing, streetsUp } from '../view/north.js';
+import { face, facing } from '../view/street.js';
 
 const ICON = {
   in: '<circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M16 16l5 5"/>',
@@ -16,14 +19,44 @@ const ICON = {
 };
 const btn = (id, icon, label, title) =>
   `<button class="ri" id="${id}" title="${title}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg><span>${label}</span></button>`;
+// a ring, a needle whose dark half points to true north, its N, and the sun where it stands now
+const COMPASS = `<button class="ri" id="compass"><svg viewBox="0 0 48 48" aria-hidden="true">
+  <circle class="ring" cx="24" cy="24" r="14.500"/>
+  <g class="turns"><path class="to" d="M24 12.500l3.400 11.500h-6.800z"/><path class="fro" d="M24 35.500l3.400-11.500h-6.800z"/><text class="n" x="24" y="5">N</text></g>
+  <circle class="sun" cx="24" cy="9.500" r="3"/></svg></button>`;
 const pair = (...b) => `<div class="rcol">${b.join('')}</div>`;
 
 export function init() {
   const el = document.getElementById('rail');
   let whole = false; // the whole model was asked for last, so the same button goes back to downtown
+  let shown = '';
+  /** Turns the needle with the view, and moves the sun on the ring. */
+  const point = () => {
+    const b = document.getElementById('compass'),
+      now = app.street ? facing() : heading(),
+      { up, from } = lightNow(),
+      n = onRing(0, now),
+      s = onRing(from, now),
+      north = Math.abs(apart(now, 0)) < 0.5,
+      is = [n.toFixed(1), s.toFixed(1), up > 0, north, !!app.street].join();
+    if (!b || is === shown) return;
+    shown = is;
+    b.querySelector('.turns').setAttribute('transform', `rotate(${n.toFixed(1)} 24 24)`);
+    // the letter goes around with the needle and stays upright
+    b.querySelector('.n').setAttribute('transform', `rotate(${(-n).toFixed(1)} 24 5)`);
+    const sun = b.querySelector('.sun');
+    sun.setAttribute('transform', `rotate(${s.toFixed(1)} 24 24)`);
+    sun.style.display = up > 0 ? '' : 'none';
+    b.title = app.street ? 'Face true north' : north ? 'True north is up. Line the view up with the streets' : 'Put true north up';
+    b.setAttribute('aria-label', `Compass. ${b.title}`);
+  };
   const draw = () => {
     el.classList.toggle('one', !!app.street);
-    if (app.street) return void (el.innerHTML = btn('leave', 'leave', 'Go up', 'Back to the view from above'));
+    shown = '';
+    if (app.street) {
+      el.innerHTML = btn('leave', 'leave', 'Go up', 'Back to the view from above') + COMPASS;
+      return point();
+    }
     el.innerHTML =
       pair(btn('zin', 'in', 'In', 'Zoom in'), btn('zout', 'out', 'Out', 'Zoom out')) +
       pair(
@@ -33,7 +66,9 @@ export function init() {
       pair(
         whole ? btn('all', 'town', 'Center', 'Show downtown') : btn('all', 'all', 'All', 'Show the whole model'),
         app.S.today ? '' : btn('street', 'street', 'Street', 'Stand on the sidewalk'),
-      );
+      ) +
+      pair(COMPASS);
+    point();
   };
   draw();
   const again = (id) => {
@@ -56,12 +91,14 @@ export function init() {
       lookDown(!isTop());
       again('look');
     }
+    if (b.id === 'compass') app.street ? face(0) : turnTo(nextUp(heading(), streetsUp(app.design.turn)));
     if (b.id === 'cam') {
       toggleCamera();
       again('cam');
     }
   });
   app.drawRail = draw;
+  app.frames.push(point);
   // turning the view by hand leaves the one from above
   let top = isTop();
   app.frames.push(() => !app.street && isTop() !== top && ((top = isTop()), document.activeElement?.id !== 'look' && draw()));

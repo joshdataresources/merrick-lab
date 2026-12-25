@@ -1,4 +1,4 @@
-import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, PARK, places, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool } from './helpers.js';
+import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, PARK, places, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool, flat } from './helpers.js';
 
 const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave
 /** The way a handle points on the screen, in radians. */
@@ -25,7 +25,7 @@ test('the Build tab says whether buildings or lots are worked on, and the same p
   await expect(tool(page, 'Erase')).toBeDisabled();
   await expect(button(page, 'Pull the roof up or down')).toBeHidden();
   // a cut goes through the lot, and its plain block is cut with it
-  await page.locator('#look').click();
+  await flat(page);
   await tool(page, 'Cut').click();
   const p = await roof(page, id);
   await page.mouse.move(p.x, p.y);
@@ -116,8 +116,7 @@ test('the whole school is on its lot, which can be edited: its lines move, and s
   await ready(page);
   const school = await page.evaluate(() => window.__merrick.P.find((b) => b.cell && b.into === undefined && b.name === 'School' && b.zone === 'public').id),
     size = () => page.evaluate((i) => { const r = window.__merrick.P[i].foot[0][0]; return Math.abs(r.reduce((a, [x, y], k) => { const [u, v] = r[(k + 1) % r.length]; return a + x * v - u * y; }, 0)) / 2; }, school);
-  await page.locator('#look').click();
-  for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the bar with the tools
+  await flat(page); // clear of the bar with the tools
   await layer(page, 'Edit lots');
   const p = await spot(page, 200, 980);
   await page.mouse.click(p.x, p.y);
