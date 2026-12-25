@@ -5,7 +5,7 @@ import { pairs } from '../layout/clip.js';
 import { scaleNow } from '../life/life.js';
 import { LEVEL, mark, onMap, placed, tint } from '../scene/design.js';
 import { C, follow } from '../scene/materials.js';
-import { footing } from './street.js';
+import { footing, start } from './street.js';
 
 const SIZE = 19; // px, from the middle of the target to its edge
 
@@ -42,8 +42,9 @@ export function lightStreets(on) {
   mark('streets', on ? streets() : null);
   if (!on) aimAt(null);
 }
-/** Puts the target on a point of the board, in the design's axes. It is away where one can't stand. Returns whether it shows. */
+/** Puts the target where one would stand for a point of the board, in the design's axes. It is away where one can't. Returns whether it shows. */
 export function aimAt(at) {
+  at = at && footing(at) !== null ? start(at) : null;
   const h = at && footing(at);
   if (h == null) {
     if (app.marks?.target) mark('target', null);

@@ -1,8 +1,10 @@
-/* Pure: people who walk along the sidewalks and cross at the corners. Moved a little at a time with step(dt). */
+/* Pure: people who walk along the sidewalks and cross at the corners, and around whoever stands there. Moved a little at a time with step(dt, you). */
 import { along, beside, green, greenLeft, track, trimmed } from './roads.js';
 
 /** The user's walking speed for the times on the cards is 3 mph, 4.4 ft in a second. People go a little faster or slower. */
-const PACE = 4.4;
+const PACE = 4.4,
+  CLEAR = 3, // ft from the middle of someone to the middle of whoever walks around them
+  SEES = 16; // ft ahead, where they start to step aside
 
 /**
  * The sidewalks: a path along each side of each street that has one, the widest where there are two. walk(p): true where a point
@@ -48,11 +50,36 @@ export function crowd(paths, n, rnd, draw) {
   let time = 0;
   for (let i = 0; i < n && paths.length; i++) {
     const on = pick(paths, (p) => p.len * draw(p));
-    people.push({ id: i, on, s: rnd() * on.len, way: rnd() < 0.5 ? 1 : -1, pace: PACE * (0.75 + 0.45 * rnd()), aside: rnd() - 0.5, gone: rnd() * 9, wait: 0, tall: 0.9 + 0.2 * rnd() });
+    people.push({ id: i, on, s: rnd() * on.len, way: rnd() < 0.5 ? 1 : -1, pace: PACE * (0.75 + 0.45 * rnd()), aside: rnd() - 0.5, dodge: 0, gone: rnd() * 9, wait: 0, tall: 0.9 + 0.2 * rnd() });
   }
-  function step(dt) {
+  /** How far to the right of the middle of the path someone walks when nobody is in the way. */
+  const offset = (p) => p.aside * (p.on.wide || 4) * (p.link || p.next ? 0.25 : 1);
+  /** Steps aside for someone who stands there. True while it has to wait for that. */
+  function around(p, you, dt) {
+    let to = 0,
+      wait = false;
+    if (you) {
+      const [x, y, dx, dy] = along(p.on, p.s),
+        [rx, ry] = [you[0] - x, you[1] - y],
+        ahead = (rx * dx + ry * dy) * p.way,
+        side = rx * dy - ry * dx,
+        off = offset(p);
+      if (ahead > -CLEAR && ahead < SEES && Math.abs(side - off) < CLEAR) {
+        // on the closer side, if the sidewalk goes that far
+        const half = (p.on.wide || 4) / 2 + 0.5,
+          cost = (t) => Math.abs(t - off) + 4 * Math.max(0, Math.abs(t) - half);
+        to = (cost(side - CLEAR) < cost(side + CLEAR) ? side - CLEAR : side + CLEAR) - off;
+      }
+      wait = ahead > 0 && ahead < 2.4 && Math.abs(side - off - p.dodge) < 2;
+    }
+    p.dodge += Math.max(-CLEAR * dt, Math.min(CLEAR * dt, to - p.dodge));
+    return wait;
+  }
+  /** you: where someone stands, as [x, y], or nothing. */
+  function step(dt, you = null) {
     time += dt;
     for (const p of people) {
+      if ((you || p.dodge) && around(p, you, dt)) continue;
       if (p.wait > 0) {
         p.wait -= dt;
         continue;
@@ -91,8 +118,7 @@ export function crowd(paths, n, rnd, draw) {
   /** Where someone is, and the way they face. */
   function at(p) {
     const [x, y, dx, dy] = along(p.on, p.s),
-      k = p.link || p.next ? 0.25 : 1,
-      off = p.aside * (p.on.wide || 4) * k;
+      off = offset(p) + p.dodge;
     return [x + dy * off, y - dx * off, dx * p.way, dy * p.way];
   }
   return { people, step, at };

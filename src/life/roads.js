@@ -22,6 +22,18 @@ export function along({ pts, at, len }, s) {
     [[x0, y0], [x1, y1]] = [pts[i - 1], pts[i]];
   return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, (x1 - x0) / l, (y1 - y0) / l];
 }
+/** The place on a track that is closest to a point: [how far along it is, ft from there to the point]. */
+export function closest({ pts, at }, [x, y]) {
+  let best = [0, Infinity];
+  for (let i = 1; i < pts.length; i++) {
+    const [[x0, y0], [x1, y1]] = [pts[i - 1], pts[i]],
+      l = at[i] - at[i - 1] || 1,
+      s = Math.max(0, Math.min(l, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / l)),
+      d = Math.hypot(x - x0 - ((x1 - x0) * s) / l, y - y0 - ((y1 - y0) * s) / l);
+    if (d < best[1]) best = [at[i - 1] + s, d];
+  }
+  return best;
+}
 /** A line moved d ft to its right. */
 export function beside(pts, d) {
   const dirs = pts.slice(1).map((p, i) => {

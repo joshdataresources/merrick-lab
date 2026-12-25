@@ -451,7 +451,7 @@ function ahead() {
 /** What the picture depends on. While this is the same, nothing moved. */
 function sign() {
   const c = app.cam;
-  let s = `${version} ${app.VW} ${app.VH} ${c.matrixWorld.elements.map((v) => v.toFixed(4)).join()} ${c.zoom} ${c.view?.offsetX}`;
+  let s = `${version} ${app.VW} ${app.VH} ${c.matrixWorld.elements.map((v) => v.toFixed(4)).join()} ${c.zoom} ${c.fov} ${c.view?.offsetX}`;
   for (const o of scene.children) if (o !== group && o.name !== 'life') s += ` ${o.id}${o.visible ? '' : 'h'}${o.position.x},${o.position.y},${o.position.z}`;
   return s;
 }

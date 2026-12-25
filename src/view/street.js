@@ -1,12 +1,16 @@
-// Standing on the sidewalk: where one can stand, looking around from there, and going back up.
+// Standing on the street: where one can stand, looking around from there, and going back up. One starts on a sidewalk or a
+// crosswalk, and can walk into the road from there. The cars stop.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
+import { carAt } from '../life/life.js';
+import { ground as area } from '../life/roads.js';
 import { size } from '../scene/cameras.js';
 import { LEVEL, onMap } from '../scene/design.js';
 import { parkGround } from '../scene/garden.js';
 import { pcam, stage } from '../scene/renderer.js';
+import { crosswalks, offRoad } from './curb.js';
 import { headUp } from './front.js';
 import { headingOf, stepTo } from './north.js';
 
@@ -15,6 +19,7 @@ const KEY = 'merrick-lab-eye',
   UP = 1.2, // radians that one can look up or down
   TURN = (5 * Math.PI) / 180, // for each press of an arrow key
   STEP = 5, // ft, the same
+  ROOM = 30, // ft around a tap to look for a place beside a car
   CLIMB = 5; // ft up or down that one step can go. Stairs are less, and the wall of the main park is more
 
 /** ft. The user's eye height for everyone (2026-12-20). A height typed on the Display tab is kept in that browser. */
@@ -38,18 +43,39 @@ export function setEye(ft) {
   if (app.street && ft) place(app.street.at);
 }
 
-let ground; // [[polygon, box, height], …]
-/** How high the sidewalk or the street is at a point of the board, or nothing where there is neither. */
-export function footing([x, y]) {
+let ground, // [[polygon, box, height, what it is], …]
+  safe; // whether a point is on a sidewalk or a crosswalk
+function under([x, y]) {
   ground = ground || ['brick', 'walk', 'bike', 'road'].flatMap((k) =>
-    app.design.land[k].map((p) => p.map(pairs)).map((p) => [p, [0, 1].flatMap((i) => [Math.min(...p[0].map((c) => c[i])), Math.max(...p[0].map((c) => c[i]))]), LEVEL[k]]));
-  const g = ground.find(([p, b]) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inside(p, [x, y]));
-  return g ? g[2] : null;
+    app.design.land[k].map((p) => p.map(pairs)).map((p) => [p, [0, 1].flatMap((i) => [Math.min(...p[0].map((c) => c[i])), Math.max(...p[0].map((c) => c[i]))]), LEVEL[k], k]));
+  return ground.find(([p, b]) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inside(p, [x, y]));
 }
-
+/** How high the sidewalk or the street is at a point of the board, or nothing where there is neither. */
+export const footing = (at) => under(at)?.[2] ?? null;
 /** The same, and the ground of a park: once on the street, one can walk into it. */
 export const underfoot = (at) => footing(at) ?? parkGround(at);
 
+/** Where one starts from a point of the board: there, or on the nearest sidewalk or crosswalk when it is in the road. */
+export function start(at) {
+  if (!safe) {
+    const walks = area(['brick', 'walk'].flatMap((k) => app.design.land[k].map((p) => p.map(pairs)))),
+      crossing = crosswalks(app.design.paint.white);
+    safe = (p) => walks(p) || crossing(p);
+  }
+  return ['road', 'bike'].includes(under(at)?.[3]) ? offRoad(at, safe) : at;
+}
+
+/** The closest place to a point where no car is, or nothing. */
+function clear(at) {
+  if (!carAt(at)) return at;
+  for (let d = 1; d <= ROOM; d++)
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * 2 * Math.PI,
+        to = [at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d];
+      if (underfoot(to) !== null && !carAt(to)) return to;
+    }
+  return null;
+}
 /** Puts the camera at a point, at eye height. False when one can't stand there. */
 function place(at) {
   const h = underfoot(at);
@@ -71,7 +97,8 @@ function turn(right, up) {
 
 /** Stands at a point of the board, in the design's axes. The way to look is the way the view from above looked. */
 export function stand(at) {
-  if (underfoot(at) === null) return false;
+  at = underfoot(at) === null ? null : clear(at);
+  if (!at) return false;
   if (!app.street) {
     const cam = app.cam,
       d = cam.getWorldDirection(new THREE.Vector3());
@@ -152,7 +179,7 @@ export function key(k) {
       n = k === 'ArrowUp' ? STEP : -STEP,
       [e, f] = [-Math.sin(s.way) * n, Math.cos(s.way) * n]; // east and north
     const to = [s.at[0] + Math.cos(a) * e + Math.sin(a) * f, s.at[1] - Math.sin(a) * e + Math.cos(a) * f];
-    if (Math.abs((underfoot(to) ?? Infinity) - underfoot(s.at)) <= CLIMB) place(to);
+    if (!carAt(to) && Math.abs((underfoot(to) ?? Infinity) - underfoot(s.at)) <= CLIMB) place(to);
   } else return false;
   return true;
 }

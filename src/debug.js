@@ -10,7 +10,8 @@ import { night } from './look/night.js';
 import { progress } from './look/render.js';
 import { facing, underfoot } from './view/street.js';
 import { heading } from './scene/cameras.js';
-import { stats } from './life/life.js';
+import { driving, stats } from './life/life.js';
+import { voices } from './life/sound.js';
 
 function onScreen(x, y, z) {
   app.cam.updateMatrixWorld(); // the camera may have moved since the last picture
@@ -49,6 +50,18 @@ export function init() {
     mark: (name) => !!app.marks?.[name],
     /** The cars and the people. */
     life: stats,
+    /** Where every car is: { id, at: [x, y, and the way it goes], v in ft in a second, long, big }. */
+    cars: driving,
+    /** The cars that are heard now, how loud and on which side. */
+    voices,
+    /** Where one stands on the street, in the design's axes. */
+    get here() {
+      return app.street?.at;
+    },
+    /** How high the ground is that one can stand on at a point, in ft, or nothing. */
+    ground: underfoot,
+    /** The lens, in degrees from top to bottom. */
+    lens: () => app.cam.fov,
     get detail() {
       return app.detail;
     },

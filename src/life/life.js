@@ -289,8 +289,9 @@ export function tick() {
   hear(parts.rumble);
   if (!alive() || !G.visible || document.hidden) return;
   time += dt;
-  cars.step(dt);
-  if (parts.folk.mesh.visible || app.street) people.step(dt);
+  const you = app.street?.at;
+  cars.step(dt, you);
+  if (parts.folk.mesh.visible || app.street) people.step(dt, you);
   place();
 }
 
@@ -301,7 +302,7 @@ export function init() {
   roads = roadsFrom(app.design.ways, app.design.base.map((v) => v / 10), land('road'));
   paths = sidewalks(roads, at.walk);
   posts = { lamps: lamps(roads.streets, paths, at, Array.from({ length: app.design.trees.length / 5 }, (_, i) => app.design.trees.slice(i * 5, i * 5 + 2))), signs: signs(roads, at, NAMED) };
-  cars = traffic(roads, COUNT.cars, rnd, CARS);
+  cars = traffic(roads, COUNT.cars, rnd, CARS, at.drive);
   // more people on the wider streets and near the station
   const [sx, sy] = [518, -330];
   people = crowd(paths, COUNT.people, rnd, (p) => {
@@ -316,5 +317,9 @@ export function init() {
   board();
   last = performance.now() / 1000;
 }
+/** The car that is where someone wants to stand, or nothing. */
+export const carAt = (at) => (present() ? cars.inside(at, 1.5) : undefined);
+/** The cars that move: { id, at, v, big }, in ft and s. */
+export const driving = () => (alive() && G.visible ? cars.cars.map((c) => ({ id: c.id, at: cars.at(c), v: c.v, big: c.big, long: c.long })) : []);
 /** For the tests. */
 export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, drops: G?.visible && parts.water.mesh.visible ? parts.water.mesh.count : 0, close: !!parts?.folk.mesh.visible, time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });

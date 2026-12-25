@@ -1,11 +1,14 @@
 // The sound of the town, made in the browser from noise and a few tones: wind and birds from above, and the street, steps and
-// the train for whoever stands on it. Off until it is switched on.
+// the train for whoever stands on it. There, the closest cars are heard one by one, on the side they come from. Off until it is
+// switched on.
 import { app } from '../app.js';
-import { scaleNow } from './life.js';
+import { heard } from './ears.js';
+import { driving, scaleNow } from './life.js';
 
 let ctx = null,
   mix = null,
-  next = 0;
+  next = 0,
+  nextCar = 0;
 
 function noise(seconds, soft) {
   const b = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate),
@@ -25,14 +28,14 @@ function noise(seconds, soft) {
   s.start();
   return s;
 }
-function band(source, type, hz, q = 0.7) {
+function band(source, type, hz, q = 0.7, to = mix.out) {
   const f = ctx.createBiquadFilter(),
     g = ctx.createGain();
   f.type = type;
   f.frequency.value = hz;
   f.Q.value = q;
   g.gain.value = 0;
-  source.connect(f).connect(g).connect(mix.out);
+  source.connect(f).connect(g).connect(to);
   return g;
 }
 function start() {
@@ -46,7 +49,34 @@ function start() {
   mix.street = band(white, 'bandpass', 620, 0.6);
   mix.talk = band(white, 'bandpass', 480, 5);
   mix.train = band(brown, 'lowpass', 95);
+  // tires and an engine for each of the cars one hears
+  mix.cars = [0, 1, 2].map(() => {
+    const side = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    side.connect(mix.out);
+    return { id: null, side, tires: band(white, 'bandpass', 900, 0.5, side), engine: band(brown, 'lowpass', 150, 0.7, side), loud: 0, pan: 0 };
+  });
 }
+/** Gives each car that is heard its own sound, and keeps it as long as it is heard. */
+function mixCars(now) {
+  const { street, design } = app,
+    { a } = design.turn,
+    [e, n] = street ? [-Math.sin(street.way), Math.cos(street.way)] : [0, 1], // the way one looks: east and north
+    list = street ? heard(driving(), street.at, [Math.cos(a) * e + Math.sin(a) * n, Math.cos(a) * n - Math.sin(a) * e]) : [],
+    fresh = list.filter((c) => !mix.cars.some((v) => v.id === c.id));
+  for (const v of mix.cars) {
+    let c = list.find((o) => o.id === v.id);
+    // one that is not heard any more fades out before its sound goes to another car
+    if (!c && v.loud === 0 && (c = fresh.shift())) v.side.pan?.setValueAtTime(c.pan, now);
+    v.id = c ? c.id : null;
+    v.loud = c ? c.loud : 0;
+    v.pan = c ? c.pan : v.pan;
+    v.side.pan?.setTargetAtTime(v.pan, now, 0.08);
+    v.tires.gain.setTargetAtTime(0.22 * v.loud, now, 0.1);
+    v.engine.gain.setTargetAtTime(0.7 * v.loud, now, 0.1);
+  }
+}
+/** For the tests: the cars that are heard, how loud, and from -1 on the left to 1 on the right. */
+export const voices = () => (mix ? mix.cars.filter((v) => v.loud).map(({ id, loud, pan }) => ({ id, loud, pan })) : []);
 
 /** Two or three quick falling notes, like a small bird. */
 function chirp(loud) {
@@ -98,6 +128,10 @@ export function setSound(on) {
 export function hear(train) {
   if (!ctx || !app.S.sound) return;
   const now = ctx.currentTime;
+  if (now >= nextCar) {
+    nextCar = now + 0.06;
+    mixCars(now);
+  }
   if (now < next) return;
   next = now + 0.25;
   const near = app.street ? 1 : Math.max(0, Math.min(0.7, (scaleNow() - 0.4) / 3)),

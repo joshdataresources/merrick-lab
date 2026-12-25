@@ -1,10 +1,12 @@
 import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
 import { onMap } from './design.js';
+import { lensFor } from '../view/front.js';
 import { apart, headingOf, stepTo } from '../view/north.js';
 import { ocam, pcam, renderer, stage } from './renderer.js';
 
-const TAN = Math.tan((pcam.fov / 2) * (Math.PI / 180));
+const LENS = pcam.fov, // degrees from top to bottom, from above. The street has its own
+  TAN = Math.tan((LENS / 2) * (Math.PI / 180));
 /** From the south and 30 degrees down, so true north is up. The station is in front, downtown behind it. */
 export const FROM = new THREE.Vector3(0, 0.577, 1).normalize();
 /** The middle of the design, in its own axes. The long buildings along the tracks run far past it. */
@@ -65,6 +67,7 @@ export function size() {
   ocam.top = f;
   ocam.bottom = -f;
   pcam.aspect = w / h;
+  pcam.fov = app.street ? lensFor(w / h) : LENS;
   for (const c of [ocam, pcam]) {
     c.setViewOffset(w, h, (r - l) / 2, (under - over) / 2, w, h);
     c.updateProjectionMatrix();

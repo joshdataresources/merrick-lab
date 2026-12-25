@@ -394,7 +394,7 @@ function up(e) {
 function stand(e) {
   const { id, point, at } = hit(e);
   aimAt(null);
-  if (isMass(id) || !point || street.footing(at) === null || !street.stand(at)) return say('There is no sidewalk or street there. Tap one to stand on it.');
+  if (isMass(id) || !point || street.footing(at) === null || !street.stand(street.start(at))) return say('There is no sidewalk or street there. Tap one to stand on it.');
   select(null);
   setTool('select');
   walked();

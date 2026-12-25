@@ -5,7 +5,7 @@ import { wallsIn } from '../layout/form.js';
 const FAR = [24, 130], // ft from the wall
   STEP = 7,
   CURB = 0.5, // ft. Lower ground than this is the street itself
-  CARS = 20, // as many ft closer or further away it goes to stay off the street
+  CARS = 1000, // the same as so many ft: one only stands in the street where nothing else is in front
   HIDDEN = 25, // the same, for each end of the wall that something stands in front of
   SIDE = 60; // the same, for a wall that has no street in front of it
 
@@ -24,6 +24,11 @@ function off([x, y], [ax, ay], [bx, by]) {
     t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
+
+const LENS = 55, // degrees from top to bottom, picked by eye from 50, 55 and 60 (2026-12-25)
+  WIDEST = 90; // from side to side. Past that, what is at the sides of a very wide window would stretch
+/** The lens on the street, in degrees from top to bottom. aspect: how many times as wide as high the window is. */
+export const lensFor = (aspect) => Math.min(LENS, (Math.atan(Math.tan((WIDEST * Math.PI) / 360) / aspect) * 360) / Math.PI);
 
 /** How far the head goes up, in degrees, to see something from its foot to its top, which are that far up or down from the eye. fov: how much is in view. */
 export function headUp(top, foot, fov) {
