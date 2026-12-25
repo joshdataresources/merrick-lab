@@ -5,7 +5,8 @@ import { app } from './app.js';
 import { onMap } from './scene/design.js';
 import { minus, polyArea } from './layout/clip.js';
 import { groundOf, inside } from './layout/edits.js';
-import { renderer, scene } from './scene/renderer.js';
+import { renderer, scene, sun } from './scene/renderer.js';
+import { night } from './look/night.js';
 import { progress } from './look/render.js';
 import { underfoot } from './view/street.js';
 import { stats } from './life/life.js';
@@ -53,6 +54,8 @@ export function init() {
     /** How far the still picture of the Render look is, 0 to 1. */
     still: progress,
     info: () => ({ ...renderer.info.render }),
+    /** The time that is set, how dark it is, and the sun on the map: how strong, and the way to it. */
+    light: () => ({ day: app.S.day, hour: app.S.hour, night: night.value, sun: sun.intensity, toSun: sun.position.clone().normalize().toArray() }),
     cam: () => ({ iso: app.cam.isOrthographicCamera === true, pos: app.cam.position.toArray(), target: app.ctl.target.toArray(), zoom: app.cam.zoom, eye: app.street ? app.cam.position.y - underfoot(app.street.at) : null }),
     /** The colors a building is drawn in. */
     fills: (id) => app.pick.filter((m) => m.material.visible && m.userData.own.includes(id)).map((m) => `#${m.material.color.getHexString()}`),

@@ -157,21 +157,31 @@ test('does not stand on a roof or on a lot', async ({ page }) => {
 test('the render look has daylight that follows the day and the time', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await tab(page, 'Display');
-  await expect(page.locator('#hour')).toBeDisabled();
   await page.getByLabel('Daylight and real materials', { exact: true }).check();
-  await expect(page.locator('#hour')).toBeEnabled();
   await expect(page.locator('#legend')).toBeHidden();
   // pictures pile up while the view holds still, and start over when the light changes
   await expect.poll(() => page.evaluate(() => window.__merrick.still()), { timeout: 60_000 }).toBeGreaterThan(0.01);
   const id = await page.evaluate(() => window.__merrick.P.find((b) => b.deck && b.into === undefined).id);
   expect(await page.evaluate((i) => window.__merrick.fills(i), id)).toHaveLength(1);
   await expect(page.locator('#clock')).toHaveText('3:00 pm');
-  await page.locator('#hour').fill('9.5');
+  // the same part of the town: light at 9:30 am, dark at 6:30 pm in December
+  const tone = async () => {
+      await expect.poll(() => page.evaluate(() => window.__merrick.still()), { timeout: 60_000 }).toBeGreaterThan(0.01);
+      const shot = (await page.screenshot({ clip: { x: 340, y: 230, width: 130, height: 200 } })).toString('base64');
+      return page.evaluate(async (s) => {
+        const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()),
+          g = new OffscreenCanvas(i.width, i.height).getContext('2d');
+        g.drawImage(i, 0, 0);
+        return g.getImageData(0, 0, i.width, i.height).data.reduce((a, v, k) => (k % 4 === 3 ? a : a + v), 0) / (i.width * i.height * 3);
+      }, shot);
+    };
+  await page.locator('#hour').fill(`${9.5 * 60}`);
   await expect(page.locator('#clock')).toHaveText('9:30 am');
-  // in December the sun is down by 4:30, so the time stops there
-  await page.locator('#hour').fill('18.5');
+  const morning = await tone();
+  await page.locator('#hour').fill(`${18.5 * 60}`);
   await page.locator('#day').selectOption('dec');
-  await expect(page.locator('#clock')).toHaveText('4:15 pm');
+  await expect(page.locator('#clock')).toHaveText('6:30 pm');
+  expect(await tone()).toBeLessThan(0.5 * morning);
   await page.getByLabel('Daylight and real materials', { exact: true }).uncheck();
   await expect(page.locator('#legend')).toBeVisible();
 });

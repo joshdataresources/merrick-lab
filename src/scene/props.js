@@ -10,9 +10,9 @@ import { bounds, inset } from '../layout/shape.js';
 import { balconiesOf, frontKind, shopStyle, styleOf, wallsWith } from '../look/facade.js';
 import { TOWN } from '../look/palette.js';
 import { skin } from '../look/skins.js';
-import { isNight } from '../look/town.js';
+import { glow, night } from '../look/night.js';
 import { acc, ground, mesh, pushFlat, pushPrism } from './geometry.js';
-import { C } from './materials.js';
+import { C, follow } from './materials.js';
 
 const RAIL = 3.4, // ft, the railing of a balcony
   AWNING = { out: 3.8, drop: 1.7, edge: 0.7 },
@@ -84,28 +84,34 @@ function railing() {
 const own = new Map();
 /** The materials of the usual view and of the Render look. */
 function dressed(name) {
-  const key = `${name} ${!!app.look} ${isNight()}`;
-  if (own.has(key)) return own.get(key);
+  const key = `${name} ${!!app.look}`;
+  if (own.has(key)) {
+    const m = own.get(key);
+    // it may have been off the board while it got dark
+    m.userData.follow?.(m, night.value);
+    return m;
+  }
   let m;
   if (app.look) {
     if (name === 'signs') {
       const map = atlas().clone();
       map.encoding = THREE.sRGBEncoding;
       map.needsUpdate = true;
-      m = new THREE.MeshStandardMaterial({ map, roughness: 0.75 });
+      m = follow(new THREE.MeshStandardMaterial({ map, roughness: 0.75, emissiveMap: map }), (s) => s.emissive.setScalar(0.4 * glow.value));
     } else if (name === 'rail') m = Object.assign(skin('rail', { side: THREE.DoubleSide }), { alphaMap: railing(), alphaTest: 0.4 });
     else m = skin(name);
   } else {
-    const dim = isNight() ? 0.5 : 1,
-      color = (c) => new THREE.Color(c).multiplyScalar(dim);
+    const color = (c) => new THREE.Color(c),
+      lambert = (c, o) => follow(new THREE.MeshLambertMaterial(o), (l, n) => l.color.set(c).multiplyScalar(1 - 0.5 * n)),
+      lit = color('#8a7650');
     m =
       name === 'signs'
-        ? new THREE.MeshLambertMaterial({ map: atlas(), color: color('#ffffff'), ...(isNight() && { emissive: 0x8a7650, emissiveMap: atlas() }) })
+        ? follow(new THREE.MeshLambertMaterial({ map: atlas(), emissiveMap: atlas() }), (l, n) => (l.color.setScalar(1 - 0.5 * n), l.emissive.copy(lit).multiplyScalar(n)))
         : name === 'rail'
-          ? new THREE.MeshLambertMaterial({ color: color('#4a4f55'), alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide })
+          ? lambert('#4a4f55', { alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide })
           : name === 'grass'
-            ? new THREE.MeshLambertMaterial({ color: C.grass })
-            : new THREE.MeshLambertMaterial({ color: color(name === 'unit' ? '#a9adb0' : TOWN.trim) });
+            ? follow(new THREE.MeshLambertMaterial(), (l) => l.color.copy(C.grass))
+            : lambert(name === 'unit' ? '#a9adb0' : TOWN.trim);
   }
   m.userData.keep = true;
   own.set(key, m);
@@ -317,6 +323,3 @@ export function props(list, all) {
   G.traverse((o) => (o.userData.rim = true));
   return G;
 }
-/** The colors change with light and dark. */
-export const forget = () => own.clear();
-

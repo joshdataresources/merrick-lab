@@ -15,7 +15,7 @@ import { frontOf, parkFront, town } from '../look/town.js';
 import { behind, gateNow, parkingLook, pushFacade, pushLines, pushMatch } from './decks.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { allPaths, cleared, drawFountains, drawPaths, fountains, pathsOf } from './garden.js';
-import { C, floorTex, surface } from './materials.js';
+import { C, floorTex, follow, surface } from './materials.js';
 import { props } from './props.js';
 import { scene } from './renderer.js';
 import * as life from '../life/life.js';
@@ -568,7 +568,7 @@ export function tint(polys, color, opacity = 0.28, y = TILE_Y + 0.55) {
   const T = placed(),
     A = acc();
   for (const p of polys) pushFlat(A, inScene(p), y, -1);
-  const m = mesh(A, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false }));
+  const m = mesh(A, follow(new THREE.MeshBasicMaterial({ transparent: true, opacity, depthTest: false, depthWrite: false }), (m) => m.color.set(color)));
   m.renderOrder = 6;
   T.add(m);
   return T;
@@ -613,7 +613,7 @@ export function floorsMark(floors, up = 0, fill = true) {
     A = acc(),
     T = placed();
   for (const l of floors) for (const p of l.polys) (pushPrism(acc(), inScene(p), up + l.y0, up + l.y1, { E, roof: true }), pushPrism(A, inScene(p), up + l.y0, up + l.y1));
-  const m = mesh(A, new THREE.MeshBasicMaterial({ color: C.meas, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const m = mesh(A, follow(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), (m) => m.color.copy(C.meas)));
   if (fill) T.add(m);
   T.add(fatLines(E, C.meas, fill ? 2.5 : 1.6));
   return T;

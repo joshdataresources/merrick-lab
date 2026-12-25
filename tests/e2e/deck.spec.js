@@ -55,7 +55,7 @@ test('plain massing shows no facade and no lines, and says so on the card', asyn
   expect(await trim(page, id)).toEqual(HAS.brick);
 });
 
-test('the Render look and dark mode show the same facades', async ({ page }) => {
+test('the Render look and the night show the same facades', async ({ page }) => {
   test.slow();
   const id = await tap(page, DECK),
     menu = page.locator('#facade');
@@ -67,7 +67,7 @@ test('the Render look and dark mode show the same facades', async ({ page }) => 
     await expect.poll(() => page.evaluate(() => window.__merrick.still())).toBeGreaterThan(0.01); // it draws without an error
   }
   await page.locator('#render').uncheck();
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.locator('[data-pick="night"]').click();
   await expect.poll(() => trim(page, id)).toEqual(HAS.panels);
 });
 

@@ -1,9 +1,10 @@
 // What surfaces are made of in the Render look: asphalt, concrete, grass, brick, plaster and glass. The patterns are drawn
 // by the graphics card from where a point is, so they keep their real size on every building and fade out far away.
 import THREE from '../three-global.js';
-import { C } from '../scene/materials.js';
+import { DAY } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { HOLES } from './holes.js';
+import { glow } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
 
@@ -21,6 +22,7 @@ export const shared = {
   uBlind: { value: new THREE.Color() },
   uDoor: { value: new THREE.Color() },
   uHandle: { value: new THREE.Color() },
+  uGlow: glow,
 };
 
 const COMMON = `
@@ -32,6 +34,7 @@ uniform float uHaze;
 uniform vec3 uRoof;
 uniform vec3 uFrame;
 uniform vec3 uJoint;
+uniform float uGlow;
 float hash(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -143,7 +146,9 @@ const SKIN = {
     }
     c = mix(frame, c * (0.26 + 0.3 * vFloor.y / top), pane);
     rough = mix(mix(0.6, 0.35, metal_), rough, pane);
-    metal = 0.62 * pane;`,
+    metal = 0.62 * pane;
+    // at night the shops are lit
+    totalEmissiveRadiance += vec3(1.0, 0.74, 0.42) * uGlow * pane * (0.55 + 0.35 * vFloor.y / top);`,
 };
 
 // parking is dark inside: its ceilings are too, or the light from the ground would make them bright
@@ -189,6 +194,9 @@ uniform vec3 uBlind;`,
       pane = hole * glass * open;
       rough = mix(rough, 0.08, pane);
       metal = 0.55 * pane * (1.0 - 0.6 * blind);
+      // at night about half of them are lit.
+      float on = mix(step(0.45, hash(which + 7.7)), 0.55, blur);
+      totalEmissiveRadiance += vec3(1.0, 0.7, 0.38) * uGlow * pane * on * (0.35 + 0.4 * a) * (1.0 - 0.45 * blind);
     }`,
 };
 
@@ -368,7 +376,7 @@ export function skin(name, { side, transparent, opacity = 0.8 } = {}) {
     else if (name.startsWith('leaf')) m = build('leaf', PALETTE.leaf[name[4] || 0], { side });
     else if (name === 'trunk') m = build('bark', PALETTE.trunk);
     else if (PALETTE[name]) m = build(KIND[name] || 'plain', PALETTE[name], { joint: PALETTE.joint[name], side, ghost: transparent && opacity });
-    else m = build('plain', `#${C[name].getHexString()}`, { side, ghost: transparent && opacity });
+    else m = build('plain', `#${DAY[name].getHexString()}`, { side, ghost: transparent && opacity });
     if (GLASS.test(key)) m.envMap = seen;
     made.set(key, m);
   }
@@ -390,11 +398,4 @@ const GLASS = /^(glass|face|park|pool)/;
 export function mirror(texture) {
   seen = texture;
   for (const [k, m] of made) if (GLASS.test(k)) ((m.envMap = texture), (m.needsUpdate = true));
-}
-/** Colors that come from the styles change with light and dark. */
-export function restyle() {
-  for (const [k, m] of made) {
-    const name = k.split(',')[0];
-    if (C[name] && !PALETTE[name]) m.color.copy(C[name]).convertSRGBToLinear();
-  }
 }

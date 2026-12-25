@@ -70,6 +70,13 @@
   --meas: light-dark(#2563eb, #60a5fa);
   --acc: #437efc;
 }
+/* panels let less through where the town behind them is not as light or as dark as they are, so text stays easy to read */
+:root[data-sky='day'] {
+  --surface: light-dark(rgba(255, 255, 255, 0.72), rgba(26, 26, 26, 0.92));
+}
+:root[data-sky='night'] {
+  --surface: light-dark(rgba(255, 255, 255, 0.92), rgba(30, 30, 30, 0.75));
+}
 :root[data-theme='light'] {
   color-scheme: light;
 }

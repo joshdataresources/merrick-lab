@@ -50,7 +50,7 @@ export function cameraText({ made, size, at, height, way, tilt, lens, perPixel, 
     lens
       ? `Lens: ${lens.high.toFixed(1)} degrees from top to bottom, ${lens.wide.toFixed(1)} from side to side. The same height of view as a ${(12 / Math.tan((lens.high / 2) * RAD)).toFixed(1)} mm lens on a full frame camera`
       : `Lens: none. Lines that are parallel stay parallel. One pixel is ${perPixel.toFixed(2)} ft.`,
-    ...(light ? ['', 'LIGHT', `Day and time: ${light.day}, ${light.time}`, `Sun: ${light.up.toFixed(1)} degrees over the horizon, ${light.from.toFixed(1)} degrees from north`] : []),
+    ...(light ? ['', 'LIGHT', `Day and time: ${light.day}, ${light.time}`, `Sun: ${Math.abs(light.up).toFixed(1)} degrees ${light.up < 0 ? 'under' : 'over'} the horizon, ${light.from.toFixed(1)} degrees from north`] : []),
     '',
     'FILES',
     'render.png: the massing with plain materials',

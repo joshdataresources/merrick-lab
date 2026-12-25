@@ -3,9 +3,11 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { finish, lightNow, pass, setLook } from '../look/render.js';
+import { night } from '../look/night.js';
 import { clock } from '../look/sun.js';
 import { show as showLife } from '../life/life.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
+import { C, fade } from '../scene/materials.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
 import { say, setTool } from '../ui/blocks.js';
 import { clear } from '../ui/pointer.js';
@@ -68,14 +70,14 @@ const gray = pass(
 );
 
 const bytes = (canvas) => new Promise((ok, no) => canvas.toBlob((b) => (b ? b.arrayBuffer().then((a) => ok(new Uint8Array(a))) : no(new Error('no picture'))), 'image/png'));
-/** Takes what is on the screen's canvas now, at the size of the pictures. */
-function copy(w, h) {
+/** Takes what is on the screen's canvas now, at the size of the pictures. behind: the color where nothing is drawn. */
+function copy(w, h, behind = '#fff') {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
-  g.fillStyle = '#fff';
+  g.fillStyle = behind;
   g.fillRect(0, 0, w, h);
   g.drawImage(renderer.domElement, 0, 0, w, h);
   return c;
@@ -222,12 +224,13 @@ export async function exportView() {
       waves.visible = false;
       renderer.setRenderTarget(null);
       renderer.render(scene, app.cam);
-      render = copy(w, h);
+      render = copy(w, h, `#${new THREE.Color('#fff').lerp(C['wave-a'], night.value).getHexString()}`);
       waves.visible = true;
     }
-    const light = app.look ? lightNow() : null;
+    const light = lightNow();
     app.drawing = app.look ? 'slim' : 'round'; // the trees as they are in the render
     setLook(false);
+    fade(0); // the lines go by the colors of the day, so they are the same at any time
     redraw();
     app.context.visible = app.S.today;
     app.designG.visible = !app.S.today;
@@ -235,7 +238,7 @@ export async function exportView() {
     const { drawing, depth, ends } = linesAndDepth(w, h),
       two = (n) => String(n).padStart(2, '0'),
       day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
-      text = cameraText({ ...cam, made: `${day} ${two(now.getHours())}:${two(now.getMinutes())}`, size: [w, h], depth: ends, light: light && { ...light, time: clock(app.S.hour) } }),
+      text = cameraText({ ...cam, made: `${day} ${two(now.getHours())}:${two(now.getMinutes())}`, size: [w, h], depth: ends, light: { ...light, time: clock(app.S.hour) } }),
       files = { 'render.png': await bytes(render), 'lines.png': await bytes(drawing), 'depth.png': await bytes(depth), 'camera.txt': new TextEncoder().encode(text) },
       a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([zip(files, now)], { type: 'application/zip' }));
@@ -253,6 +256,7 @@ export async function exportView() {
     app.S.uses = had.uses;
     renderer.setRenderTarget(null);
     setLook(had.look);
+    fade(night.value);
     redraw();
     app.after?.();
     drawSelection();

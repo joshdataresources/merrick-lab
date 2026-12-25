@@ -4,7 +4,7 @@ import { app } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { scaleNow } from '../life/life.js';
 import { LEVEL, mark, onMap, placed, tint } from '../scene/design.js';
-import { C } from '../scene/materials.js';
+import { C, follow } from '../scene/materials.js';
 import { footing } from './street.js';
 
 const SIZE = 19; // px, from the middle of the target to its edge
@@ -24,7 +24,7 @@ function streets() {
 function rings() {
   const g = placed(),
     flat = (s, color, order) => {
-      const m = new THREE.Mesh(s.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false }));
+      const m = new THREE.Mesh(s.rotateX(-Math.PI / 2), follow(new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }), (m) => m.color.set(color)));
       m.renderOrder = order;
       g.add(m);
     };

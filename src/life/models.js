@@ -1,7 +1,7 @@
 // The shapes of what moves: cars, people, the train and birds. Each is one small mesh, drawn many times with other colors.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { isNight } from '../look/town.js';
+import { glow, night } from '../look/night.js';
 
 /** Collects boxes and wheels. tone: which color a face has. 0 to 2 are the ones of its own, the others are the same for all. */
 function maker() {
@@ -199,15 +199,14 @@ const FIXED = ['#2b3a45', '#26272a', '#fff3cf', '#c8322a', '#e9ebea', '#3a322e']
  * A material that colors faces by their tone, swings limbs, and in the Render look hides what is behind the still picture.
  * wing: limbs flap up and down instead. ends: the board from west to east, past which nothing of a train shows.
  */
-export function moving({ wing = false, ends = null, night = isNight() } = {}) {
+export function moving({ wing = false, ends = null } = {}) {
   const real = app.look,
     c = (h) => (real ? new THREE.Color(h).convertSRGBToLinear() : new THREE.Color(h)),
     m = real ? new THREE.MeshStandardMaterial({ roughness: 0.55, side: wing ? THREE.DoubleSide : THREE.FrontSide }) : new THREE.MeshLambertMaterial({ side: wing ? THREE.DoubleSide : THREE.FrontSide }),
-    fixed = { value: FIXED.map(c) },
-    dim = { value: night && !real ? 0.45 : 1 };
+    fixed = { value: FIXED.map(c) };
   m.customProgramCacheKey = () => `merrick life ${real} ${wing} ${!!ends}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, over, { uFixed: fixed, uDim: dim, uGlow: { value: night && !real ? 1 : 0 }, ...(ends && { uEnds: { value: new THREE.Vector2(...ends) } }) });
+    Object.assign(s.uniforms, over, { uFixed: fixed, uNight: night, uGlow: real ? glow : night, ...(ends && { uEnds: { value: new THREE.Vector2(...ends) } }) });
     s.vertexShader = `
       attribute float tone;
       attribute vec2 limb;
@@ -236,7 +235,7 @@ export function moving({ wing = false, ends = null, night = isNight() } = {}) {
       uniform float uMask;
       uniform sampler2D tStill;
       uniform vec2 uOne;
-      uniform float uDim;
+      uniform float uNight;
       uniform float uGlow;
       ${ends ? 'uniform vec2 uEnds;' : ''}
       varying vec3 vTint;
@@ -247,11 +246,11 @@ export function moving({ wing = false, ends = null, night = isNight() } = {}) {
         ${ends ? 'if (vAlong < uEnds.x || vAlong > uEnds.y) discard;' : ''}
         if (uMask > 0.5 && gl_FragCoord.z > texture2D(tStill, gl_FragCoord.xy * uOne).r + 0.000002) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb = vTint * uDim;`)
+        diffuseColor.rgb = vTint${real ? '' : ' * (1.0 - 0.55 * uNight)'};`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (vTone > 8.5) totalEmissiveRadiance += vTint;
-        if (vTone > 4.5 && vTone < 6.5) totalEmissiveRadiance += vTint * (uGlow > 0.5 ? 0.9 : 0.25);
-        if (uGlow > 0.5 && vTone > 2.5 && vTone < 3.5) totalEmissiveRadiance += vec3(0.5, 0.38, 0.2) * ${ends ? '1.0' : '0.0'};`);
+        if (vTone > 8.5) totalEmissiveRadiance += vTint * max(1.0, uGlow);
+        if (vTone > 4.5 && vTone < 6.5) totalEmissiveRadiance += vTint * max(0.25, 0.9 * uGlow);
+        ${ends ? 'if (vTone > 2.5 && vTone < 3.5) totalEmissiveRadiance += vec3(0.5, 0.38, 0.2) * uGlow; // the windows of a train' : ''}`);
   };
   return m;
 }

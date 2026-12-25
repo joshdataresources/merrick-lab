@@ -7,9 +7,10 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
 import { PALETTE } from './palette.js';
-import { mirror, restyle, shared, skin } from './skins.js';
-import { bright, H, light, read, spread, W } from './sky.js';
-import { DAYS, sunAt, towardSun } from './sun.js';
+import { mirror, shared, skin } from './skins.js';
+import { glow } from './night.js';
+import { between, bright, dark, H, light, read, spread, W } from './sky.js';
+import { DAYS, nightAt, sunAt, sunShare, towardSun } from './sun.js';
 import { alive, LAYER } from '../life/life.js';
 import { over } from '../life/models.js';
 
@@ -36,6 +37,9 @@ const group = new THREE.Group(),
   calm = (c) => c.map((v) => v + (bright(c) - v) * CALM);
 
 let sky, // the light at this time of day
+  fresh = false, // whether it is the light for the time that is set now
+  rough = 0, // a timer, while the light is a rough one because the time moves
+  lit = 0, // when it was worked out last
   sunDir = [0, 1, 0],
   ready = false,
   on = false,
@@ -213,33 +217,56 @@ function street({ sky: s, up, ground }) {
   return out;
 }
 
-/** Works out the light for the day and the time that are set. */
+const SOON = 250; // ms. When the time changes again within this, it moves
+/**
+ * Works out the light for the day and the time that are set. While the look is off, that waits until it is on. While the time
+ * moves it is a rough one, which is quick. A moment after it stops comes the exact one.
+ */
 export function setLight() {
-  if (!ready) return;
-  const s = sunAt(app.S.day, app.S.hour);
+  fresh = false;
+  clearTimeout(rough);
+  rough = 0;
+  if (!ready || !on) return;
+  fresh = true;
+  const now = performance.now(),
+    moves = now - lit < SOON;
+  lit = now;
+  if (moves) rough = setTimeout(exact, SOON);
+  const s = sunAt(app.S.day, app.S.hour),
+    n = nightAt(s.up),
+    land = color(PALETTE.bounce).toArray();
   sunDir = towardSun({ from: s.from, up: Math.max(s.up, 0.5) });
-  sky = light(sunDir, color(PALETTE.bounce).toArray());
+  // it is as bright as eyes that got used to the last of the day see it, so the night is dark
+  const day = light(sunDir, land, moves ? 4 : 1);
+  exposure = EXPOSE / (bright(day.sun) * SUN_LESS * Math.max(sunDir[1], 0.32) + bright(day.up));
+  sky = between(day, dark(land, 1 / exposure), n, sunShare(s.up));
+  glow.value = n / exposure;
   const table = (data) => new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType, THREE.EquirectangularReflectionMapping, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping);
   const map = table(sky.sky);
   // smooth between the directions where the card can do that for such numbers
   map.magFilter = map.minFilter = renderer.extensions.has('OES_texture_float_linear') ? THREE.LinearFilter : THREE.NearestFilter;
   shared.uSky.value?.dispose();
   shared.uSky.value = map;
-  const maker = new THREE.PMREMGenerator(renderer),
-    seen = table(street(sky)),
-    mirrored = maker.fromEquirectangular(seen);
-  maker.dispose();
-  seen.dispose();
-  app.mirrored?.dispose();
-  app.mirrored = mirrored;
-  mirror(mirrored.texture);
+  if (!moves) {
+    const maker = new THREE.PMREMGenerator(renderer),
+      seen = table(street(sky)),
+      mirrored = maker.fromEquirectangular(seen);
+    maker.dispose();
+    seen.dispose();
+    app.mirrored?.dispose();
+    app.mirrored = mirrored;
+    mirror(mirrored.texture);
+  }
   const u = backdrop.material.uniforms;
   u.sunDir.value.set(...sunDir);
   u.sunCol.value.setRGB(...sky.sun);
   u.upCol.value.setRGB(...sky.up);
   sun.color.setRGB(...sky.sun.map((v) => v * SUN_LESS));
-  exposure = EXPOSE / (bright(sky.sun) * SUN_LESS * Math.max(sunDir[1], 0.32) + bright(sky.up));
   touch();
+}
+function exact() {
+  lit = 0;
+  setLight();
 }
 export const lightNow = () => ({ ...sunAt(app.S.day, app.S.hour), day: DAYS[app.S.day].name });
 
@@ -451,6 +478,7 @@ export function draw() {
 
 /** The finished picture, for an export. It is on the screen's canvas when this is done. */
 export async function finish(n = STILL, step = () => {}) {
+  if (rough) exact();
   targets();
   moving();
   for (let i = 0; i < n; i++) {
@@ -473,12 +501,9 @@ export function setLook(v) {
   group.visible = v;
   for (const o of app.plainScene) o.visible = !v;
   renderer.setRenderTarget(null); // back to the screen, whatever was being worked on
-  if (v && !sky) setLight();
+  if (v && !fresh) setLight();
   renderer.shadowMap.needsUpdate = true;
   last = '';
   whole = '';
   return true;
-}
-export function recolor() {
-  if (ready) restyle();
 }

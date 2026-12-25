@@ -75,18 +75,36 @@ export const bright = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 /**
  * All the light for one place of the sun: { sky, sun, up, ground }. sky: W by H directions, red, green, blue and 1, from
  * straight down to straight up. sun: the sunlight on a surface that faces it. up: the light of the whole sky on flat
- * ground. ground: the light that comes back from the ground, whose color is land.
+ * ground. ground: the light that comes back from the ground, whose color is land. every: works out each so many directions
+ * only, and what is between them from those. That is for a sky that changes with each picture.
  */
-export function light(sunDir, land) {
+export function light(sunDir, land, every = 1) {
   const sky = new Float32Array(W * H * 4),
     sun = left(through(10, Math.max(sunDir[1], 0.01), 16)).map((v) => (v * SUN) / Math.PI),
     up = [0, 0, 0];
   let sum = 0;
+  const way = (i, j) => {
+      const el = ((j + 0.5) / H - 0.5) * Math.PI,
+        az = ((i + 0.5) / W - 0.5) * 2 * Math.PI;
+      return skyAt([Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], sunDir);
+    },
+    wide = W / every,
+    // more rows close to the horizon, where the sky changes the most
+    rows = every === 1 ? null : [0, 1, 2, 4, 7, 11, 16, 24, 34, 48, 63].map((r) => [r, Array.from({ length: wide }, (_, i) => way(i * every, H / 2 + r))]),
+    mix = (p, q, k) => p.map((v, n) => v + (q[n] - v) * k),
+    between = (i, j) => {
+      const n = rows.findIndex(([r]) => r >= j - H / 2),
+        [hi, b] = rows[n],
+        [lo, a] = rows[Math.max(0, n - 1)],
+        u = Math.floor(i / every),
+        v = (u + 1) % wide,
+        k = (i % every) / every;
+      return mix(mix(a[u], a[v], k), mix(b[u], b[v], k), hi === lo ? 0 : (j - H / 2 - lo) / (hi - lo));
+    };
   for (let j = H / 2; j < H; j++) {
     const el = ((j + 0.5) / H - 0.5) * Math.PI;
     for (let i = 0; i < W; i++) {
-      const az = ((i + 0.5) / W - 0.5) * 2 * Math.PI,
-        c = skyAt([Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], sunDir),
+      const c = rows ? between(i, j) : way(i, j),
         w = Math.cos(el) * Math.sin(el);
       sky.set([...c, 1], (j * W + i) * 4);
       for (let k = 0; k < 3; k++) up[k] += c[k] * w;
@@ -97,6 +115,26 @@ export function light(sunDir, land) {
   const ground = land.map((v, k) => v * (sun[k] * Math.max(sunDir[1], 0) + up[k]));
   for (let j = 0; j < H / 2; j++) for (let i = 0; i < W; i++) sky.set([...ground, 1], (j * W + i) * 4);
   return { sky, sun, up, ground };
+}
+
+// A clear night over a town, for the light that a screen shows as white. A look, not a measurement: bright enough to see the streets
+const DARK = { up: [0.014, 0.023, 0.058], low: [0.085, 0.1, 0.165], on: [0.17, 0.195, 0.28] };
+/** The same light at night: a sky without a sun, blue and a little brighter over the horizon. white: how much light a screen shows as white. */
+export function dark(land, white) {
+  const sky = new Float32Array(W * H * 4),
+    up = DARK.on.map((v) => v * white),
+    ground = land.map((v, k) => v * up[k]);
+  for (let j = 0; j < H; j++) {
+    const k = Math.pow(1 - Math.max(0, (j + 0.5) / H - 0.5) * 2, 3),
+      c = j < H / 2 ? ground : DARK.up.map((v, i) => (v + (DARK.low[i] - v) * k) * white);
+    for (let i = 0; i < W; i++) sky.set([...c, 1], (j * W + i) * 4);
+  }
+  return { sky, sun: [0, 0, 0], up, ground };
+}
+/** Between two lights: k of b, and the sun of a at the share that is over the horizon. */
+export function between(a, b, k, share = 1) {
+  const mix = (p, q) => p.map((v, i) => v + (q[i] - v) * k);
+  return { sky: k ? mix(a.sky, b.sky) : a.sky, sun: mix(a.sun, b.sun).map((v) => v * share), up: mix(a.up, b.up), ground: mix(a.ground, b.ground) };
 }
 
 /** The sky in a direction, out of a table that is already made. */

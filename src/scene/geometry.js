@@ -4,7 +4,7 @@ import { ringArea } from '../layout/clip.js';
 import { baysOf } from '../look/facade.js';
 import { leafyTrees } from '../look/trees.js';
 import { facing } from './facing.js';
-import { C } from './materials.js';
+import { C, follow } from './materials.js';
 import { mapTrees } from './trees.js';
 
 /** Triangles being collected for one mesh. own: which lot each triangle belongs to, for tapping. */
@@ -140,14 +140,14 @@ export function mesh(A, mat, { cast = false, receive = true } = {}) {
 export function lines(arr, color, opacity) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
-  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+  return new THREE.LineSegments(g, follow(new THREE.LineBasicMaterial({ transparent: true, opacity }), (m) => m.color.set(color)));
 }
 
 /** Lines a set number of pixels wide, pulled slightly forward so they sit on the walls they outline. */
 export function fatLines(arr, color, px) {
   const g = new THREE.LineSegmentsGeometry();
   g.setPositions(arr);
-  const m = new THREE.LineMaterial({ color: color.getHex(), linewidth: px });
+  const m = follow(new THREE.LineMaterial({ linewidth: px }), (m) => m.color.set(color));
   m.polygonOffset = true;
   m.polygonOffsetFactor = m.polygonOffsetUnits = -8;
   m.resolution.set(app.VW, app.VH);
@@ -162,7 +162,7 @@ export function treeGroup(list) {
   // a line drawing has the plain ones: one shape each, so only their outline shows
   if (!app.drawing) return mapTrees(list);
   const n = list.length,
-    lambert = (color) => new THREE.MeshLambertMaterial({ color }),
+    lambert = (color) => follow(new THREE.MeshLambertMaterial(), (m) => m.color.copy(color)),
     crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), lambert(C.crown), n),
     trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lambert(C.trunk), n),
     o = new THREE.Object3D();

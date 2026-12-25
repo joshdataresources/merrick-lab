@@ -3,10 +3,10 @@
 // ones of the Render look, in facade.js. The white look and the zone colors stay plain massing.
 import THREE from '../three-global.js';
 import { frontKind, shopStyle, STYLES, styleOf } from './facade.js';
+import { night } from './night.js';
 import { TOWN } from './palette.js';
 import { FILL, SCREENS } from './screens.js';
 
-const night = { value: 0 }; // 1 with the dark colors of the device: the walls go dim and windows light up
 const lin = (c) => new THREE.Color(c);
 
 const HEAD = `
@@ -108,7 +108,7 @@ function build(kind, style, seed) {
     first = fronts ? list : [list[seed % list.length]],
     m = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const own = {
-    uNight: night,
+    uNight: night, // at night the walls go dim and windows light up
     uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, fronts ? w.pair || 1 : 1e4) },
     uDoor: { value: kind === 'shops' ? 1 : 0 },
     uShop: { value: shop ? new THREE.Vector4(s.shop.every, s.shop.seat, s.shop.head, s.shop.pier) : new THREE.Vector4() },
@@ -149,5 +149,3 @@ export function town(name) {
 export const frontOf = (b, l) => `${{ shops: 'shops', store: 'store' }[frontKind(b, l)] || 'front'} ${styleOf(b, l)} ${b.id % 8}`;
 /** The same for a parking floor that looks like the building of that number. */
 export const parkFront = ({ style, seed }) => `park ${style} ${seed % 8}`;
-export const setNight = (on) => (night.value = on ? 1 : 0);
-export const isNight = () => night.value > 0.5;

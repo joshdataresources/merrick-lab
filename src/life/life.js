@@ -11,7 +11,6 @@ import { FROM } from '../scene/cameras.js';
 import { fromMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
 import { scene } from '../scene/renderer.js';
 import { dice } from '../scene/dice.js';
-import { isNight } from '../look/town.js';
 import { crowd, sidewalks } from './crowd.js';
 import { lampMesh, playground, signMesh } from './furniture.js';
 import { CARS, many, moving, shade } from './models.js';
@@ -180,8 +179,8 @@ export function rebuild() {
     dots.set(COUNT.people + i, at, h + 0.06, 2.4, 2.4);
   });
   water.mesh.count = app.fountains.length * WET.length;
-  for (let i = 0; i < water.mesh.count; i++) water.paint(i, app.look ? '#93aab4' : isNight() ? '#8cc3d8' : '#dff1f8');
-  for (let i = 0; i < COUNT.birds; i++) birds.paint(i, isNight() ? '#8d98a5' : '#f7f7f4');
+  for (let i = 0; i < water.mesh.count; i++) water.paint(i, app.look ? '#93aab4' : '#dff1f8');
+  for (let i = 0; i < COUNT.birds; i++) birds.paint(i, '#f7f7f4');
   for (let i = 0; i < TRAIN.cars * 2; i++) train.paint(i, '#c4c9cc', '#1f5aa8');
   for (const [l, m] of parked) {
     m.mesh.count = l.length;

@@ -1,7 +1,7 @@
 // Trees for the view from above: a soft crown of a few rounded puffs, darker under, on a short trunk. Lighter than the trees of
 // the Render look, which are made of leaves, and the same size.
 import THREE from '../three-global.js';
-import { C } from './materials.js';
+import { C, DAY, follow } from './materials.js';
 
 const dice = (seed) => () => {
   seed = (seed * 16807) % 2147483647;
@@ -61,6 +61,8 @@ function crown({ ring, out, puff, top, seed }, few) {
 }
 
 const shapes = {};
+/** Each tree has its own green for the day. At night all of them get darker alike. */
+const darker = (m) => m.color.setRGB(...['r', 'g', 'b'].map((k) => C.crown[k] / DAY.crown[k]));
 /** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
 export function mapTrees(list) {
   const few = list.length > 2500,
@@ -68,12 +70,12 @@ export function mapTrees(list) {
     G = new THREE.Group(),
     o = new THREE.Object3D(),
     tint = new THREE.Color(),
-    greens = [C.crown, C['crown-b'], C['crown-c']],
+    greens = [DAY.crown, DAY['crown-b'], DAY['crown-c']],
     sets = crowns.map(() => []);
   list.forEach((t, i) => sets[(i * 7) % sets.length].push([...t, i]));
   sets.forEach((set, k) => {
     if (!set.length) return;
-    const m = new THREE.InstancedMesh(crowns[k].clone(), new THREE.MeshLambertMaterial({ vertexColors: true }), set.length);
+    const m = new THREE.InstancedMesh(crowns[k].clone(), follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), set.length);
     set.forEach(([x, y, z, r, t, i], j) => {
       const a = (i * 0.618034) % 1,
         b = (i * 0.754877) % 1;
@@ -88,7 +90,7 @@ export function mapTrees(list) {
     m.castShadow = m.receiveShadow = true;
     G.add(m);
   });
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1.15, 1, 6), new THREE.MeshLambertMaterial({ color: C.trunk }), list.length);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1.15, 1, 6), follow(new THREE.MeshLambertMaterial(), (m) => m.color.copy(C.trunk)), list.length);
   o.rotation.set(0, 0, 0);
   list.forEach(([x, y, z, r, t], i) => {
     const w = r * 0.075;

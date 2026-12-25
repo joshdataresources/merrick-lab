@@ -79,13 +79,14 @@ input:focus-visible {
   --edge: 13px;
   --side: 320px; /* the width of both columns */
   --gap: 16px;
+  --foot: 26px; /* room under both columns */
 }
 .left {
   position: absolute;
   z-index: 6;
   top: calc(14px + env(safe-area-inset-top, 0px));
   left: max(var(--edge), env(safe-area-inset-left, 0px));
-  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--foot) + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -115,7 +116,7 @@ input:focus-visible {
   top: calc(16px + env(safe-area-inset-top, 0px));
   right: max(19px, env(safe-area-inset-right, 0px));
   width: var(--side);
-  max-height: calc(100% - 42px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 16px - var(--foot) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 #info {
   flex: 0 1 auto;
@@ -414,8 +415,7 @@ summary:focus-visible {
   left: 16px;
 }
 .row input[type='checkbox']:disabled,
-.row select:disabled,
-.slide input:disabled {
+.row select:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -635,7 +635,8 @@ input[aria-invalid='true'] {
   position: absolute;
   /* between the two columns */
   left: calc(50% + 5px);
-  bottom: calc(38px + env(safe-area-inset-bottom, 0px));
+  /* over the time */
+  bottom: calc(36px + var(--time, 52px) + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 2 * var(--side) - 64px);
@@ -725,19 +726,6 @@ input[aria-invalid='true'] {
 .blocks button[aria-pressed='true'] {
   background: var(--brand);
   color: #fff;
-}
-/* a name, its value, and the slider under both */
-.slide {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  row-gap: 6px;
-  margin-top: 10px;
-  font-size: 13px;
-}
-.slide input {
-  grid-column: 1 / -1;
-  width: 100%;
-  accent-color: var(--brand);
 }
 /* a swatch of a zone to paint with */
 .paints {
@@ -1067,6 +1055,7 @@ input[aria-invalid='true'] {
 /* hardly any room between the columns: the legend in one row that scrolls */
 @media (max-width: 960px) and (min-width: 761px) {
   .legend {
+    bottom: calc(10px + var(--foot) + env(safe-area-inset-bottom, 0px));
     max-width: calc(100% - 2 * var(--side) - 48px);
     flex-wrap: nowrap;
     justify-content: flex-start;

@@ -2,7 +2,8 @@
 // is part of the town life, so it goes with its switch and is never in an export.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { isNight } from '../look/town.js';
+import { glow as bright } from '../look/night.js';
+import { follow } from '../scene/materials.js';
 import { ROAD_Y, WALK_Y } from '../scene/design.js';
 import { many } from './models.js';
 import { shows } from './posts.js';
@@ -39,7 +40,8 @@ export function lampMesh(list) {
   const g = new THREE.Group(),
     dark = paint('#3c444b'),
     at = list.map(([x, y, dx, dy]) => [x, y, WALK_Y, [dx, dy]]),
-    glow = paint('#fff1cf', { emissive: tone('#ffd98a'), emissiveIntensity: isNight() && !real() ? 1 : 0.35 });
+    in_ = real(),
+    glow = follow(paint('#fff1cf', { emissive: tone('#ffd98a') }), (m, n) => (m.emissiveIntensity = Math.max(0.35, in_ ? 1.6 * bright.value : n)));
   g.add(
     put(pole(0.3, HIGH.lamp), dark, at),
     put(new THREE.CylinderGeometry(0.42, 0.55, 1.6, 8).translate(0, 0.8, 0), dark, at),
@@ -117,7 +119,8 @@ export function signMesh({ lights, stops }, moving) {
     metal = paint('#8e979d'),
     black = paint('#1d2126'),
     map = faces();
-  const print = paint('#ffffff', { map, ...(isNight() && !real() && { emissive: new THREE.Color('#777777'), emissiveMap: map }) }),
+  const in_ = real(),
+    print = follow(paint('#ffffff', { map, emissiveMap: map }), (m, n) => m.emissive.setScalar(in_ ? 0.35 * bright.value : 0.47 * n)),
     posts = lights.map((l) => [...l.at, ROAD_Y, left(l.way)]),
     arms = lights.map((l) => [...l.at, HIGH.arm, left(l.way), Math.max(l.arm + 1.5, l.name ? nameAt(l) + 3.4 : 0)]),
     // each head hangs from the arm, and one more is on the post for who stands at the corner

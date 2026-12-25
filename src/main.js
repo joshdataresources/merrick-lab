@@ -15,7 +15,6 @@ import * as loop from './scene/loop.js';
 import { ground } from './scene/geometry.js';
 import { onMap } from './scene/design.js';
 import { redraw } from './scene/downtown.js';
-import * as look from './look/render.js';
 import * as panel from './ui/panel.js';
 import * as pointer from './ui/pointer.js';
 import * as blocks from './ui/blocks.js';
@@ -26,8 +25,9 @@ import * as walls from './ui/walls.js';
 import * as labels from './ui/labels.js';
 import * as detail from './ui/detail.js';
 import * as life from './life/life.js';
-import { setNight } from './look/town.js';
-import { forget as freshProps } from './scene/props.js';
+import * as theme from './ui/theme.js';
+import * as time from './look/time.js';
+import * as timebar from './ui/timebar.js';
 import * as rail from './ui/rail.js';
 import * as changes from './changes.js';
 import * as debug from './debug.js';
@@ -59,21 +59,21 @@ const [merrick, sunrise] = NAMED.map(([, p]) => onMap(p));
 app.designNames = { sunrise, merrick };
 app.shadows = () => (renderer.renderer.shadowMap.needsUpdate = true);
 
-const dark = matchMedia('(prefers-color-scheme: dark)');
-setNight(dark.matches);
-
+theme.init();
 changes.init();
 renderer.init();
 materials.init();
 cameras.init();
 background.init();
 redraw();
+time.init();
 loop.initNames();
 blocks.init();
 panel.init();
 panel.show();
 rail.init();
-cameras.fit('downtown'); // again, now that the bar with the tools is there
+timebar.init();
+cameras.fit('downtown'); // again, now that the bars with the tools and the time are there
 pointer.init();
 handles.init();
 walls.init();
@@ -85,13 +85,3 @@ life.init();
 document.getElementById('load').hidden = true;
 loop.init();
 debug.init();
-
-// light and dark follow the device
-dark.addEventListener('change', () => {
-  setNight(dark.matches);
-  freshProps();
-  materials.readColors();
-  look.recolor();
-  redraw();
-  panel.show();
-});

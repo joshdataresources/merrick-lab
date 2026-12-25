@@ -5,9 +5,9 @@ const RAD = Math.PI / 180;
 
 /** The days to choose from: the longest, one with equal day and night, and the shortest. utc: hours from the clock to UTC. */
 export const DAYS = {
-  jun: { name: 'June 21', day: 172, utc: 4 },
-  sep: { name: 'September 22', day: 265, utc: 4 },
-  dec: { name: 'December 21', day: 355, utc: 5 },
+  jun: { name: 'June 21', short: 'Jun 21', day: 172, utc: 4 },
+  sep: { name: 'September 22', short: 'Sep 22', day: 265, utc: 4 },
+  dec: { name: 'December 21', short: 'Dec 21', day: 355, utc: 5 },
 };
 
 /** The sun's height over the horizon and the direction it stands in, clockwise from north, both in degrees. hour: on the clock, 0 to 24. */
@@ -36,6 +36,40 @@ export function daylight(key) {
     return (lo + hi) / 2;
   };
   return { rise: cross(3, 12), set: cross(13, 22.5) };
+}
+
+/** Whether it is night, 0 to 1. It gets dark from sunset until the sun is 6 degrees under the horizon, where street lamps are needed. */
+export function nightAt(up) {
+  const k = Math.max(0, Math.min(1, -up / 6));
+  return k * k * (3 - 2 * k) + 0;
+}
+
+/** Times to jump to on a day: the sun at its highest, 6 degrees over the horizon before it sets, 3 under it, and dark for good. */
+export function picks(key) {
+  const all = Array.from({ length: 288 }, (_, i) => i / 12), // each 5 minutes, one step of the slider
+    high = all.reduce((a, h) => (sunAt(key, h).up > sunAt(key, a).up ? h : a)),
+    /** The time after midday that comes closest to so many degrees. */
+    at = (up) => all.filter((h) => h > high).reduce((a, h) => (Math.abs(sunAt(key, h).up - up) < Math.abs(sunAt(key, a).up - up) ? h : a));
+  return { day: high, golden: at(6), dusk: at(-3), night: at(-18) };
+}
+
+/** How much of the sun is in the shadows, 0 to 1. It goes as the sun comes down to the horizon, and at night there is none. */
+export function sunShare(up) {
+  const k = Math.max(0, Math.min(1, up / 2.5));
+  return k * k * (3 - 2 * k);
+}
+
+/** The time everyone starts with. */
+export const START = { day: 'sep', hour: 15 };
+/** The time that was kept as text, or the one to start with. */
+export function timeFrom(text) {
+  try {
+    const { day, hour } = JSON.parse(text);
+    if (Object.hasOwn(DAYS, day) && typeof hour === 'number' && hour >= 0 && hour <= 24) return { day, hour };
+  } catch {
+    // nothing that was kept can be read
+  }
+  return { ...START };
 }
 
 /** The way to the sun in the scene, where x is east, y is up and z is south. */

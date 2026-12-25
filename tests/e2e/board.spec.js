@@ -733,7 +733,7 @@ test('the parking lot west of Merrick Ave can be cut as a lot and built as homes
     x = PINK[0] + 10;
   await tab(page, 'Zones');
   await page.locator('#look').click();
-  await page.locator('#zout').click(); // clear of the bar with the tools
+  for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the bar with the tools
   await layer(page, 'Edit lots');
   await tool(page, 'Cut').click();
   for (const k of [0.3, 0.75]) {
@@ -776,7 +776,8 @@ test('orbit, zoom, perspective and framing work', async ({ page }) => {
   const start = await cam();
   expect(start.iso).toBe(true);
   // a drag that starts on the street turns the view
-  await drag(page, { x: 480, y: 760 }, { x: 600, y: 720 }, 4);
+  const street = await spot(page, -300, -495);
+  await drag(page, street, { x: street.x + 120, y: street.y - 40 }, 4);
   await page.mouse.up();
   await expect.poll(async () => Math.abs((await cam()).pos[0] - start.pos[0])).toBeGreaterThan(100);
   expect(await page.evaluate(() => window.__merrick.sel)).toBeNull();

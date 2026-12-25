@@ -8,8 +8,7 @@ import { isPark } from '../layout/garden.js';
 import { usesIn } from '../layout/uses.js';
 import { BUILT, ruleIn, T1, TODAY_SPACES, USUAL, ZONES } from '../rules/zones.js';
 import { asText, earlier } from '../saved.js';
-import { setLight, setLook } from '../look/render.js';
-import { clock, DAYS, daylight } from '../look/sun.js';
+import { setLook } from '../look/render.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { fountainIn, hasOwnPaths } from '../scene/garden.js';
 import { placeNames } from '../scene/loop.js';
@@ -24,6 +23,7 @@ import { draw as drawLabels } from './labels.js';
 import { clear } from './pointer.js';
 import { againstToday, spacesText } from './spaces.js';
 import { help, row } from './tip.js';
+import { setTheme, theme, THEMES } from './theme.js';
 import { USE_KEYS, useAreas, useCounts } from './uses.js';
 import { setSound } from '../life/sound.js';
 import { TOWN } from '../look/palette.js';
@@ -154,23 +154,18 @@ const zones = () =>
 
 const looking = () => (app.street ? app.street.render : app.S.render);
 const styleNow = () => (app.S.uses ? 'uses' : app.S.colors ? 'zones' : app.S.white ? 'white' : 'materials');
-const hours = () => {
-  const { rise, set } = daylight(app.S.day);
-  return [Math.ceil(rise * 4) / 4, Math.floor(set * 4) / 4];
-};
 const light = () =>
   section(`<h3>Render look</h3>
     <label class="row"><span>Camera eye height in ft</span><span class="step"><input type="number" inputmode="decimal" id="eye" min="1" max="20" step="0.1" value="${eye()}" placeholder="${EYE}" /></span></label>
-    ${row('render', 'Daylight and real materials', 'The sun stands where it does over Merrick at that time. The view gets sharper and softer while it holds still.', '<input type="checkbox" id="render" />')}
-    <label class="row"><span>Day</span><select id="day">${Object.entries(DAYS).map(([k, d]) => `<option value="${k}" ${k === app.S.day ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
-    <label class="slide"><span>Time of day</span><output id="clock" for="hour"></output><input type="range" id="hour" min="${hours()[0]}" max="${hours()[1]}" step="0.25" value="${app.S.hour}" /></label>`) +
+    ${row('render', 'Daylight and real materials', 'Shows the day and the time that are set at the bottom with real materials. The view gets sharper and softer while it holds still.', '<input type="checkbox" id="render" />')}`) +
   section(`<h3>Export view${help("Saves this view as a render, a line drawing and a depth picture of the same size, with the camera's place on the map.", 'exporting')}</h3>
     <div class="btns">${btn('export', 'Export view')}</div>`);
 const display = () =>
   section(`<h3>Styles for buildings</h3>${tabs('Styles for buildings', 'look', LOOKS, styleNow())}<div class="rows">${check('uses', 'Color floors by use', 'Every floor in the color of what it is for. Picking a style above goes back. An export does not have these colors.')}</div>`) +
   section(`<h3>Visualization</h3><div class="cols">${row('mainPark', 'Main park', 'Off clears it, so its lot can be built on. On brings it back as it is drawn.', '<input type="checkbox" id="mainPark" />')}${check('trees', 'Trees')}${check('lots', 'Lot lines')}${check('names', 'Street names')}</div>`) +
   section(`<h3>Town life</h3>${check('life', 'Cars, people and trains', 'Zoom in to see people on the sidewalks. They are only for looks, and are not in an export.')}${check('sound', 'Sound', 'Quiet wind and birds from above, and the street when you stand on it.')}`) +
-  light();
+  light() +
+  section(`<h3>Interface${help('Panels, text and buttons. The town goes by the time of day.', 'the interface')}</h3>${tabs('Interface', 'theme', THEMES, theme())}`);
 /** Downtown as it is now. It can only be looked at. */
 const today = () =>
   section(`<h3>Downtown today</h3><p class="fact" id="now"></p><p class="note">Nothing here can be changed. Your board is kept, and comes back with the other tabs.</p>`) +
@@ -205,7 +200,7 @@ function legend() {
     keys.splice(used.filter((z) => TRANSECT.includes(z)).length, 0, key('zT1', T1.short));
     return keys.join('') + '<span><i class="line thick" style="background:var(--plan)"></i>Edge of the transect</span>';
   }
-  const mixed = `<span><i style="background:linear-gradient(90deg,${TOWN.facades[1]} 0 34%,${TOWN.facades[0]} 34% 67%,${TOWN.facades[5]} 67%)"></i>Buildings</span>`;
+  const mixed = `<span><i style="filter:brightness(var(--shade));background:linear-gradient(90deg,${TOWN.facades[1]} 0 34%,${TOWN.facades[0]} 34% 67%,${TOWN.facades[5]} 67%)"></i>Buildings</span>`;
   return (S.white ? key('white', 'Buildings and parking decks') : (app.look ? key('g0', 'Buildings') : mixed) + key('deck', 'Parking decks')) + key('open', 'Open lots') + key('now', 'Stays as it is') + key('roof', 'Houses');
 }
 
@@ -262,8 +257,6 @@ function readouts() {
   }
   if ($('render')) {
     $('render').checked = looking();
-    for (const k of ['day', 'hour']) $(k).disabled = !looking();
-    $('clock').textContent = clock(S.hour);
   }
   // with real materials there is nothing to explain, unless the colors of the zones are on
   $('legend').innerHTML = legend();
@@ -378,26 +371,12 @@ export function init() {
       dress();
       readouts();
     }
-    if (e.target.id === 'day') {
-      app.S.day = e.target.value;
-      const [lo, hi] = hours();
-      app.S.hour = Math.max(lo, Math.min(hi, app.S.hour));
-      draw();
-      setLight();
-      $('day').focus();
-    }
-  });
-  el.addEventListener('input', (e) => {
-    if (e.target.id !== 'hour') return;
-    app.S.hour = +e.target.value;
-    $('clock').textContent = clock(app.S.hour);
-    setLight();
   });
   const DO = { fill: 'fill', empty: 'empty', reset: 'reset', replan: 'plan', blender: 'blender' };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    const { tab, zone, layer, look } = b.dataset;
+    const { tab, zone, layer, look, theme: to } = b.dataset;
     if (tab && tab !== app.S.tab) {
       app.S.tab = tab;
       // painting belongs to the zones
@@ -411,6 +390,10 @@ export function init() {
     if (zone) blocks.paintWith(zone);
     if (layer) blocks.setLayer(layer);
     if (look) restyle(look);
+    if (to) {
+      setTheme(to);
+      for (const t of b.parentNode.children) t.setAttribute('aria-pressed', t === b);
+    }
     if (b.id === 'split' || b.id === 'splitTurn') divide(b.id === 'splitTurn');
     if (b.id === 'paths' || b.id === 'spray') feature(b.id);
     if (DO[b.id]) {
