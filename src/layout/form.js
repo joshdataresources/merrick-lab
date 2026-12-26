@@ -10,15 +10,21 @@ const area = (polys) => sum(polys.map(polyArea));
 const SHORT = 8; // ft. A shorter side is a jog, not a wall to take hold of
 const ON = 0.6; // ft. A floor has a wall when one of its sides runs this close to it
 
-/** The floors of a building from the ground up: [{ y0, y1, polys, roof, face, balcony, use }, …], one layer for each. */
+/** Where the floors are: [[bottom, top], …]. A deck of more levels that is drawn as one tall one has them all, at the same height. */
+function heights(b) {
+  const list = stack(b);
+  if (!b.deck || list.length !== 1 || b.floors < 2) return list;
+  return Array.from({ length: b.floors }, (_, i) => [0, 1].map((k) => (b.H * (i + k)) / b.floors));
+}
+/** The floors of a building, or the levels of a deck, from the ground up: [{ y0, y1, polys, roof, face, balcony, use }, …], one layer for each. */
 export function floorsOf(b) {
-  const list = stack(b).map(([y0, y1]) => {
+  const list = heights(b).map(([y0, y1]) => {
     const mid = (y0 + y1) / 2,
       on = b.layers.filter((l) => l.y0 < mid && l.y1 > mid);
     // the plain ones are a layer each already, and stay the same object
     if (on.length === 1 && Math.abs(on[0].y0 - y0) < 0.01 && Math.abs(on[0].y1 - y1) < 0.01) return on[0];
     const { face, balcony, use, high } = on[0] || {};
-    return { y0, y1, polys: join(on.flatMap((l) => l.polys)), face, balcony, ...(use && { use }), ...(high && { high }) };
+    return { y0, y1, polys: b.deck && on.length === 1 ? on[0].polys : join(on.flatMap((l) => l.polys)), face, balcony, ...(use && { use }), ...(high && { high }) };
   });
   return list.map((l, i) => {
     const over = i + 1 < list.length ? overlap(l.polys, list[i + 1].polys) : 0,
@@ -87,7 +93,8 @@ export function moveWall(b, from, to, wall, by, room) {
     if (next[i] !== floors[i] && (area(next[i].polys) < LEAST || next[i].polys.length > floors[i].polys.length)) return b;
     if (i && overlap(next[i].polys, next[i - 1].polys) < Math.min(LEAST, 0.2 * area(next[i].polys))) return b;
   }
-  const c = recount({ ...b, layers: next, box: undefined, was: undefined, base: undefined, turned: undefined, pulled: true });
+  // the spaces in the model were counted at its old size
+  const c = recount({ ...b, layers: next, box: undefined, was: undefined, base: undefined, turned: undefined, stalls: undefined, pulled: true });
   return { ...c, foot: from === 0 && b.foot ? next[0].polys : b.foot };
 }
 

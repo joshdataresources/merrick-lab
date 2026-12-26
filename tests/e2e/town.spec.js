@@ -1,15 +1,6 @@
-import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, PARK, places, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool, flat } from './helpers.js';
+import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, PARK, places, pull, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool, flat, way } from './helpers.js';
 
 const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave
-/** The way a handle points on the screen, in radians. */
-const way = async (handle) => parseFloat((await handle.evaluate((e) => e.firstElementChild.style.transform)).match(/rotate\((.*)rad/)[1]);
-/** Pulls a handle on a lot line or a wall by some px along the way it points. */
-const pull = async (page, handle, px) => {
-  const b = await handle.boundingBox(),
-    a = await way(handle),
-    [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
-  await drag(page, { x, y }, { x: x + Math.cos(a) * px, y: y + Math.sin(a) * px });
-};
 
 test('the Build tab says whether buildings or lots are worked on, and the same place stays picked', async ({ page }) => {
   const id = await tap(page, HOUSE),

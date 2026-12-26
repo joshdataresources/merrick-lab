@@ -1,5 +1,6 @@
 // Pure: where the parked cars stand: between the lines that are painted there. A look, not a count.
-import { groundOf, inside } from '../layout/edits.js';
+import { overlap, polyArea } from '../layout/clip.js';
+import { groundOf, inside, roofOf } from '../layout/edits.js';
 import { bounds } from '../layout/shape.js';
 import { stallsOf } from '../layout/stalls.js';
 import { dice } from '../scene/dice.js';
@@ -46,17 +47,25 @@ export function parkedCars(P, view = null) {
     const h = b.lot ? 1.1 : (b.up || 0) + b.H + 0.1,
       // a building on the roof of a deck takes the place of the cars there
       built = here.filter((o) => o.under === b.id).flatMap(groundOf),
-      others = roofs.filter((o) => o.id !== b.id && o.top > h),
-      r = dice(b.id * 13 + 5);
-    for (const poly of b.lot ? b.foot : groundOf(b))
-      for (const { at, nose } of stallsOf(poly, { ramp: b.ramp, built })) {
-        if (r() < 0.45 || spots.length >= MOST) continue;
-        // most drive in nose first, and some back in
-        const s = r() < 0.8 ? 1 : -1,
-          car = { at: [...at, nose[0] * s, nose[1] * s], h, kind: r() < 0.55 ? 0 : 1, c: r() };
-        // left out last, so the other cars stay where they are
-        if (!(view && halfHidden(car, others, view))) spots.push(car);
-      }
+      r = dice(b.id * 13 + 5),
+      park = (polys, y, built, others) => {
+        for (const poly of polys)
+          for (const { at, nose } of stallsOf(poly, { ramp: b.ramp, built })) {
+            if (r() < 0.45 || spots.length >= MOST) continue;
+            // most drive in nose first, and some back in
+            const s = r() < 0.8 ? 1 : -1,
+              car = { at: [...at, nose[0] * s, nose[1] * s], h: y, kind: r() < 0.55 ? 0 : 1, c: r() };
+            // left out last, so the other cars stay where they are
+            if (!(view && halfHidden(car, others, view))) spots.push(car);
+          }
+      };
+    park(roofOf(b), h, built, roofs.filter((o) => o.id !== b.id && o.top > h));
+    // and on what is open of a level that the next one steps back from
+    for (const l of b.deck ? b.layers : []) {
+      const over = b.layers.filter((m) => Math.abs(m.y0 - l.y1) < 0.01).flatMap((m) => m.polys),
+        y = (b.up || 0) + l.y1 + 0.1;
+      for (const p of over.length ? l.polys : []) if (overlap([p], over) < polyArea(p) - 25) park([p], y, over, roofs.filter((o) => o.top > y));
+    }
   }
   return spots;
 }

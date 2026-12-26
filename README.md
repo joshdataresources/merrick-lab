@@ -71,11 +71,12 @@ The two cards have the same tools in every tab but Today. **Select** is on unles
 - **Stretch it** with the handles on its sides. The orange line shows how far that side can go. A straight box stays a straight box.
 - **Move it.** The ground it leaves opens up. Put it back returns it to where it was.
 - **Drag it over one of the same type** and the two become one. The label says so before it is let go. Side by side, they join where they stand.
-- **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes along when the deck is moved, and up and down with its levels. While something stands on it, the deck can't become a building, lose its last level, or be pulled in from under it.
+- **A building dragged onto a parking deck stands on its roof** when at least half of it is over the deck. It goes along when the deck is moved, and up and down with its levels. While something stands on it, the deck can't become a building, lose its last level, or be pulled in from under it. It stands on the highest level, not on a step beside it.
 - **Set the floors** over the roof, on the card, or by pulling the handle on the roof.
 - **Switch what it is** between Building, Parking and Park, with the tabs on the card. A building and parking stay on the same ground, each remembers its floors or levels, and a deck its ramp opening.
 - **Cut it in halves** from the Build tab, either way, or at the lot lines under it from its card. A lot can be cut into more equal parts.
 - **Modify building design details**, a button on its card, goes up close to one building. See below.
+- **Modify parking design details**, the same button on the card of a deck, goes up close to its levels. See below.
 - **How floors are added.** The floor copied or removed is the highest full floor, so a stepped top keeps its shape.
 - **Modify park design details** is the button on the card of a park. See below.
 
@@ -92,6 +93,17 @@ The two cards have the same tools in every tab but Today. **Select** is on unles
 - **Straight floors** makes every floor as big as the ground floor again. Undo works for every step.
 - Every floor stays in one piece, at least 400 sq ft, and on the floor under it. Setbacks here are shapes made by hand. The plan has none.
 - **See it from the street** goes down in front of the building while it is being shaped, in the Render look (the user, 2026-12-22). Every change shows there right away: floors, uses, windows, balconies and the style. A tap on the building picks a floor. Walls are moved from above. **Go back up** returns to the close view, and **Done** stays on the street. The place to stand is picked for its view: across from a wall with a street in front of it, with few trees in the way and no neighbor in front of an end of the wall, and far enough back to see it from the shops to the roof. Where the street is too narrow for that, it is further along the street, and what still does not fit is cut off as much at the sidewalk as at the roof (2026-12-23). On the street, the same button on a card starts right where one stands.
+
+### A parking deck, level by level
+
+**Modify parking design details** on the card of a deck does the same for its levels (the user, 2026-12-25).
+
+- **Pick levels, pull a wall, add a level or take one out**, in the same way as the floors of a building. A deck keeps at least one level here. With none it is a paved lot, on its card.
+- **The number of spaces follows** in the panel and beside the handle while a side is pulled, by the same rate as before: the parking area of all levels over 681 sq ft, or over the deck's own rate when the model has a count for it.
+- **Where a level steps back**, the part that is open has its own spaces, cars and wall. Where one is pushed out, it has a slab under it.
+- **What stands on the roof stays there.** A side stops before it would go out from under a building.
+- **The ramp** goes through all levels, so it is only drawn where there is room for it on each of them.
+- The two-level deck of the Blender model is drawn as one tall level. Once a level of it is changed it has two, at the same height.
 
 ## What the floors are for
 

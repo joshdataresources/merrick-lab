@@ -14,7 +14,7 @@
 import { DECK_FACADES, PARKING_FRONTS, STYLES } from '../look/facade.js';
 import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
-import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, setFloors, shift, spacesIn } from './edits.js';
+import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, roofOf, setFloors, shift, spacesIn } from './edits.js';
 import { fits, nudge } from './fit.js';
 import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { isPark } from './garden.js';
@@ -531,9 +531,9 @@ export function spot(S, id, by) {
   const own = groundOf(b),
     at = shift(own, by);
   if (!isParking(b)) {
-    const deck = masses(S).filter((d) => d.deck && overlap(at, d.foot) > area(own) / 2).sort((p, q) => q.H - p.H)[0];
+    const deck = masses(S).filter((d) => d.deck && overlap(at, roofOf(d)) > area(own) / 2).sort((p, q) => q.H - p.H)[0];
     if (deck) {
-      const to = nudge(own, deck.foot, onRoof(S, deck.id).filter((m) => m.id !== id).flatMap(groundOf), by);
+      const to = nudge(own, roofOf(deck), onRoof(S, deck.id).filter((m) => m.id !== id).flatMap(groundOf), by);
       return to && { by: to, under: deck.id };
     }
   }
@@ -571,18 +571,19 @@ function without(b, polys) {
   return area(groundOf(c)) < LEAST || (!isParking(c) && !c.layers.length) ? null : c;
 }
 
+/** Whether a deck still has a roof under everything that stands on it. */
+const carries = (S, c) => onRoof(S, c.id).every((m) => overlap(groundOf(m), shift(roofOf(c), c.at || [0, 0])) >= 0.98 * area(groundOf(m)));
+
 /** One side moved. Nothing else moves, and it stays off the streets and off what stands beside it. */
 function stretch(S, id, side, by) {
   const b = S.things[id],
     w = find(S, id),
     deck = w.under !== undefined && find(S, w.under),
     away = (b.at || [0, 0]).map((v) => -v),
-    room = deck ? deck.foot : landOf(S),
+    room = deck ? roofOf(deck) : landOf(S),
     others = deck ? masses(S).flatMap((m) => (m.under === w.under && m.id !== id ? groundOf(m) : [])) : grounds(S, [id]),
     c = pull(b, side, by, shift(room, away), shift(others, away));
-  // what stands on the roof has to stay on it
-  if (c === b || onRoof(S, id).some((m) => overlap(groundOf(m), shift(c.foot, b.at || [0, 0])) < 0.98 * area(groundOf(m)))) return S;
-  return next(S, [c]);
+  return c === b || !carries(S, c) ? S : next(S, [c]);
 }
 
 /** The whole lot under a mass, or the biggest straight box in it. */
@@ -604,7 +605,7 @@ export function envelopeOf(S, id) {
     own = groundOf(b),
     deck = b.under !== undefined && find(S, b.under),
     list = under(S, b).filter(([c, a]) => buildable(S, c) && a > ON_LOT * Math.min(area(own), areaOf(c.foot))).map(([c]) => c),
-    land = deck ? deck.foot : list.length ? common(join([...list.flatMap((c) => c.foot), ...gaps(S, list.map((c) => c.foot)), ...own]), landOf(S)) : own,
+    land = deck ? roofOf(deck) : list.length ? common(join([...list.flatMap((c) => c.foot), ...gaps(S, list.map((c) => c.foot)), ...own]), landOf(S)) : own,
     others = deck ? masses(S).flatMap((m) => (m.under === b.under && m.id !== id ? groundOf(m) : [])) : grounds(S, [id]),
     // what stands over a line already is part of it, so it never has to go back
     foot = join([...minus(land, others, true), ...b.layers.flatMap((l) => l.polys)]).filter((p) => overlap([p], own) > 1),
@@ -617,7 +618,7 @@ export function envelopeOf(S, id) {
   return { foot, least: rule.least, most: rule.most > MOST_FLOORS - 1 ? undefined : rule.most, H: rule.most > MOST_FLOORS - 1 ? undefined : H(rule.most), low: H(rule.least) };
 }
 
-/** A wall of a building moved on some of its floors, inside the envelope. */
+/** A wall of a building or a deck moved on some of its floors, inside the envelope. */
 function wall(S, b, { from, to, wall: line, by }) {
   const away = (b.at || [0, 0]).map((v) => -v),
     own = shift([[line]], away)[0][0],
@@ -738,7 +739,8 @@ export function step(S, o) {
   if (o.do === 'line') return b.cell && isLine(o.wall) && Number.isFinite(o.by) ? line(S, b, o) : S;
   if (b.cell) return S;
   const byHand = b.made && { auto: false },
-    keep = (c, more) => (c === b ? S : next(S, [more ? { ...c, ...more } : c])),
+    // no level goes out from under what stands on the roof
+    keep = (c, more) => (c === b || (b.deck && c.deck && !carries(S, c)) ? S : next(S, [more ? { ...c, ...more } : c])),
     // parking with something on its roof stays a deck
     least = onRoof(S, o.id).length ? 1 : 0,
     to = (n) => floorsAllowed({ ...b, rule: ruleOn(S, { ...b, ...place(S, find(S, b.id)) }) }, n, S.hold);
@@ -766,13 +768,14 @@ export function step(S, o) {
   if (o.do === 'back') return b.at ? back(S, b) : S;
   if (o.do === 'pull') return Number.isFinite(o.by) && o.by ? stretch(S, o.id, o.side, o.by) : S;
   if (o.do === 'shape') return reshape(S, o.id, o.fit);
-  if (isParking(b)) return S;
-  // floor by floor. from and to are counted from the ground, which is 0
+  if (b.lot) return S;
+  // floor by floor, or level by level. from and to are counted from the ground, which is 0
   const floors = Number.isInteger(o.from) && Number.isInteger(o.to) && o.from >= 0 && o.to >= o.from;
   if (o.do === 'wall') return floors && isLine(o.wall) && Number.isFinite(o.by) && o.by ? keep(wall(S, b, o)) : S;
+  if (o.do === 'plain') return keep(plain(S, b));
+  if (b.deck) return S;
   if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(dress(b, o.from, o.to, { face: o.style ?? undefined })) : S;
   if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
-  if (o.do === 'plain') return keep(plain(S, b));
   // what the floors are for: some of them, or shops and parking from the ground up
   if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(useOn(b, o.from, o.to, o.use ?? undefined, usual)) : S;
   if (o.do === 'stack') return stackFits(b, o) ? keep(stacked(b, o, usual)) : S;
@@ -856,7 +859,7 @@ function garden(S, b, { trees, fountain, paths }) {
   return next(S, [c]);
 }
 
-/** The building with full floors on the ground it covers, and no floor with a look of its own. */
+/** The building or the deck with full floors on the ground it covers, and no floor with a look of its own. */
 function plain(S, b) {
   const list = floorsOf(b),
     foot = list[0].polys;

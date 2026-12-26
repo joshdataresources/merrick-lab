@@ -150,9 +150,9 @@ export function pushMatch(to, poly, floors, { wall, style, id, up = 0, street = 
   for (const ring of rimOf(poly, thick, 0.02)) for (const [r] of built.length ? minus([[ring]], built, true) : [[ring]]) pushPrism(to('deckstone'), [r.map(ground)], top, top + base + 0.02, { id });
 }
 
-/** The lines of the parking spaces on one level, y ft high. roof: this is the open one, where a building can stand in the way. gate: the opening on this one, which stays free. */
-export function pushLines(A, b, poly, y, { roof, gate } = {}) {
-  const built = roof ? app.P.filter((o) => !o.cell && o.into === undefined && o.under === b.id).flatMap(groundOf) : gate && gateIn(poly, gate) ? [wayIn(poly, gate)] : [];
+/** The lines of the parking spaces on one level, y ft high. roof: this is the open one, where a building can stand in the way. gate: the opening on this one, which stays free. over: the next level where it steps back from this one, which has lines of its own. */
+export function pushLines(A, b, poly, y, { roof, gate, over = [] } = {}) {
+  const built = roof ? app.P.filter((o) => !o.cell && o.into === undefined && o.under === b.id).flatMap(groundOf) : gate && gateIn(poly, gate) ? [wayIn(poly, gate)] : over;
   for (const [p, q] of stallLines(stallsOf(poly, { ramp: b.ramp, built }))) {
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]),
       [u, v] = [((q[0] - p[0]) / l) * (LINE / 2), ((q[1] - p[1]) / l) * (LINE / 2)];

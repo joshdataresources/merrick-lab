@@ -1,5 +1,5 @@
 // What is around parking, picked on the card, the opening where cars drive in, and the lines of the spaces.
-import { block, button, DECK, drag, expect, look, reload, roof, spot, tab, tap, tapId, test } from './helpers.js';
+import { block, button, DECK, drag, expect, look, places, pull, reload, roof, spot, tab, tap, tapId, test, way } from './helpers.js';
 
 const trim = (page, id) => page.evaluate((i) => window.__merrick.trim(i), id);
 const LEAVES = [0, 1, 2].map((i) => `deckleaf${i}`),
@@ -191,4 +191,119 @@ test('a building with parking on the ground says from which street cars drive in
   await page.locator('#usePark1').uncheck();
   await expect(button(page, 'Move the opening for cars')).toBeHidden();
   await expect(page.locator('#info dl')).not.toContainText('Cars drive in');
+});
+
+test('shapes a deck level by level, and its number of spaces follows while a side is pulled', async ({ page }) => {
+  const id = await tap(page, DECK),
+    info = page.locator('#info'),
+    was = await places(page),
+    levels = () => info.locator('.stack [role=option]').allInnerTexts().then((l) => l.map((t) => +t.split('\n').pop().replace(/[^\d]/g, '')).reverse()),
+    now = (what) => info.locator(`[data-now="${what}"]`).innerText().then((t) => +t.replace(/[^\d]/g, ''));
+  await expect(info).not.toContainText('Lot coverage');
+  await button(page, 'Modify parking design details').click();
+  await expect(info.locator('.ihead h2')).toHaveText('Shape the levels');
+  await expect(info).toContainText('Lot coverage');
+  // a deck has no uses, windows or balconies
+  for (const no of ['Ground floor uses', 'Windows', 'Balconies', 'Envelope used']) await expect(info).not.toContainText(no);
+  const start = await now('spaces');
+  for (let i = 0; i < 2; i++) await button(page, '+ Level').click();
+  const full = await levels();
+  expect(full).toHaveLength(4);
+  expect(await now('parking')).toBeCloseTo(full.reduce((a, v) => a + v, 0), -1);
+  expect(Math.abs((await now('spaces')) - 2 * start)).toBeLessThan(11);
+  expect((await block(page, id)).floors).toBe(4);
+  // the top two levels go in, and every number goes along before the button is let go
+  await info.locator('[data-floor="2"]').click();
+  const walls = page.locator('#walls button:visible'),
+    handle = walls.first(),
+    angle = await way(handle),
+    all = await now('spaces');
+  await pull(page, handle, -60);
+  const end = await handle.boundingBox().then((b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }));
+  await expect(page.locator('#tag')).toContainText(/Levels 3 to 4\n.*\n[\d,]+ sq ft \(−[\d,]+\)\nabout [\d,]+ spaces/);
+  const held = await now('spaces');
+  expect(held).toBeLessThan(all);
+  expect((await levels())[3]).toBeLessThan(full[3] - 100);
+  await page.mouse.up();
+  const stepped = await levels();
+  expect(stepped.slice(0, 2)).toEqual(full.slice(0, 2));
+  expect(stepped[2]).toBe(stepped[3]);
+  expect(await now('spaces')).toBe(held);
+  // the same side out again, as far as its lots go. Its handle is where the mouse let go
+  const at = await Promise.all((await walls.all()).map(async (h) => ({ h, b: await h.boundingBox(), a: await way(h) }))),
+    far = ({ b }) => Math.hypot(b.x + b.width / 2 - end.x, b.y + b.height / 2 - end.y);
+  await pull(page, at.filter((w) => Math.abs(w.a - angle) < 0.02).sort((p, q) => far(p) - far(q))[0].h, 400);
+  await page.mouse.up();
+  for (const [i, v] of (await levels()).entries()) {
+    expect(v).toBeLessThan(full[i] + 60);
+    if (i > 1) expect(v).toBeGreaterThan(stepped[i] + 100);
+  }
+  await button(page, 'Undo').click();
+  expect(await levels()).toEqual(stepped);
+  // the card and the panel say the same, and it is all there after a reload
+  await button(page, 'Done').click();
+  await expect(info).toContainText(`About ${held} spaces`);
+  await expect(page.locator('#count')).toHaveValue('4');
+  const kept = await places(page);
+  await reload(page);
+  expect(await places(page)).toEqual(kept);
+  expect(await tap(page, DECK)).toBe(id);
+  await button(page, 'Modify parking design details').click();
+  await button(page, 'Straight levels').click();
+  const straight = await levels();
+  for (const v of straight) expect(Math.abs(v - full[0])).toBeLessThan(2);
+  // down to one level here. A paved lot is on the card
+  for (let i = 0; i < 3; i++) await button(page, '− Level').click();
+  await expect(button(page, '− Level')).toBeDisabled();
+  await button(page, 'Done').click();
+  while (await button(page, 'Undo').isEnabled()) await button(page, 'Undo').click();
+  expect(await places(page)).toEqual(was);
+});
+
+test('a level is not pulled out from under a building on the roof', async ({ page }) => {
+  const id = await tap(page, DECK),
+    // the middle of the deck, a corner of it, and the buildings beside it
+    { mid, corner, near } = await page.evaluate((i) => {
+      const { P } = window.__merrick,
+        ring = (b) => (b.foot ? b.foot : b.layers[0].polys)[0][0],
+        middle = (r) => [0, 1].map((k) => (Math.min(...r.map((c) => c[k])) + Math.max(...r.map((c) => c[k]))) / 2),
+        mid = middle(ring(P[i])),
+        far = (b) => Math.hypot(...middle(ring(b)).map((v, k) => v - mid[k]));
+      return {
+        mid,
+        corner: ring(P[i]).map((c) => c.map((v, k) => v + (mid[k] - v) * 0.12)),
+        near: P.filter((b) => !b.cell && b.into === undefined && !b.deck && !b.lot).sort((a, b) => far(a) - far(b)).slice(0, 8).map((b) => b.id),
+      };
+    }, id),
+    sel = () => page.evaluate(() => window.__merrick.sel);
+  let on = null;
+  for (const n of near) {
+    const from = await tapId(page, n);
+    if ((await sel()) !== n) continue;
+    await drag(page, from, await spot(page, ...mid, (await block(page, n)).H), 8);
+    await page.mouse.up();
+    if ((await block(page, n)).up) {
+      on = n;
+      break;
+    }
+  }
+  expect(on).not.toBeNull();
+  const { up } = await block(page, on),
+    { H } = await block(page, id);
+  expect(up).toBe(H);
+  for (const c of corner) {
+    if ((await sel()) === id) break;
+    const p = await spot(page, ...c, H);
+    await page.mouse.click(p.x, p.y);
+  }
+  expect(await sel()).toBe(id);
+  await button(page, 'Modify parking design details').click();
+  await page.locator('#info [data-floor="1"]').click();
+  // however far a side is pulled in, the building still stands on the roof
+  const walls = page.locator('#walls button:visible');
+  for (let i = 0; i < Math.min(3, await walls.count()); i++) {
+    await pull(page, walls.nth(i), -260);
+    await page.mouse.up();
+    expect((await block(page, on)).up).toBe(up);
+  }
 });

@@ -3,7 +3,7 @@
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { toMap } from '../view/north.js';
-import { common, minus, pairs } from '../layout/clip.js';
+import { common, minus, overlap, pairs, polyArea } from '../layout/clip.js';
 import { groundOf, housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
 import { round, WALK } from '../layout/garden.js';
 import { grove, parkTrees } from '../layout/grove.js';
@@ -464,9 +464,12 @@ function masses(list, ghost = false, faint = 1) {
     if (look)
       for (const { poly, floors } of runsOf(b.layers)) {
         const top = floors[floors.length - 1].y1,
+          over = b.layers.filter((l) => Math.abs(l.y0 - top) < 0.01).flatMap((l) => l.polys),
+          // cars park on the part that the next level steps back from too
+          open = top > b.H - 0.5 || overlap([poly], over) < polyArea(poly) - 25,
           // what stands on it: its own next level where that is smaller, and a building on the roof
-          built = [...b.layers.filter((l) => Math.abs(l.y0 - top) < 0.01).flatMap((l) => l.polys), ...(top > b.H - 0.5 ? app.P.filter((o) => !o.cell && o.into === undefined && o.under === b.id).flatMap(groundOf) : [])];
-        clad(rim, poly, floors, look, { id: b.id, street: floors[0].y0 === 0, gate, roof: top > b.H - 0.5, built, wall: 'deck' });
+          built = [...over, ...(top > b.H - 0.5 ? app.P.filter((o) => !o.cell && o.into === undefined && o.under === b.id).flatMap(groundOf) : [])];
+        clad(rim, poly, floors, look, { id: b.id, street: floors[0].y0 === 0, gate, roof: open, built, wall: 'deck' });
       }
     for (const l of b.layers)
       for (const p of l.polys) {
@@ -489,7 +492,14 @@ function masses(list, ghost = false, faint = 1) {
         }
         // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
         const top = l.y1 > b.H - 0.5,
-          plate = (B, polys, E) => polys.flatMap((q) => slab(b, q, top)).forEach((q) => pushPrism(B, inScene(q), l.y1 - SLAB, l.y1, { id: b.id, E, under: true }));
+          // the next level, where it has another outline than this one, and where this one hangs over the level under it
+          over = b.layers.filter((m) => Math.abs(m.y0 - l.y1) < 0.01).flatMap((m) => m.polys),
+          steps = !top && !over.some((q) => Math.abs(overlap([p], [q]) - polyArea(p)) + Math.abs(polyArea(q) - polyArea(p)) < 25),
+          out = (polys) => (overhangs(b, l) ? minus(polys, b.layers.filter((m) => Math.abs(m.y1 - l.y0) < 0.01).flatMap((m) => m.polys), true).filter((q) => polyArea(q) > 5) : []),
+          plate = (B, polys, E) => {
+            for (const q of polys.flatMap((r) => slab(b, r, top))) pushPrism(B, inScene(q), l.y1 - SLAB, l.y1, { id: b.id, E, under: true });
+            for (const q of out(polys)) pushPrism(B, inScene(q), l.y0 - SLAB, l.y0, { id: b.id, E, under: true });
+          };
         if (!walled) plate(A, [p], edges);
         else {
           const { kind } = look,
@@ -497,9 +507,11 @@ function masses(list, ghost = false, faint = 1) {
           if (app.drawing) (plate(mass('deck'), [p]), plate(rim('deck'), back));
           else {
             plate(A, back, edges);
+            if (real) for (const q of out(back)) pushFlat(rim('deckfloor'), inScene(q), l.y0 + PAINT / 2, b.id);
             // white lines hardly show on pale concrete
             if (real) for (const q of back.flatMap((r) => slab(b, r, top))) pushFlat(rim('deckfloor'), inScene(q), l.y1 + PAINT / 2, b.id);
-            pushLines(rim('paint-white'), b, p, l.y1 + PAINT, { roof: top });
+            pushLines(rim('paint-white'), b, p, l.y1 + PAINT, { roof: top, over: steps ? over : [] });
+            if (steps) for (const q of over) pushLines(rim('paint-white'), b, q, l.y1 + PAINT);
             if (l.y0 === 0) {
               pushLines(rim('paint-white'), b, p, FLAT_Y + PAINT, { gate });
               if (kind !== 'match') pushCurb(rim(real ? 'concrete' : 'deck'), p, b.id, gate);

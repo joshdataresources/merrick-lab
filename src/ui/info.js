@@ -90,7 +90,7 @@ function tabs(b) {
 /** What a block fills. The one that is there now can say neither, when it was stretched or moved. off: a choice that would change nothing. */
 const cover = (ids, on, off = []) => `<fieldset class="radios"><legend>Lot coverage</legend>${[['Fill lot', ids[0]], ['Straight box', ids[1]]].map(([l, id]) => `<label${off.includes(id) ? ' class="off"' : ''}><input type="radio" name="cover" id="${id}" data-key="${id}" ${id === on ? 'checked' : ''} ${off.includes(id) ? 'disabled' : ''} />${l}</label>`).join('')}</fieldset>`;
 
-/** The same for what stands on its lots: parking on its card, and a building up close. Nothing for one on a roof. */
+/** The same for what stands on its lots: surface parking on its card, and a building or a deck up close. Nothing for one on a roof. */
 export const coverage = (b) => {
   if (b.up || !b.cells.length) return '';
   const fit = b.box !== undefined ? 'shapeBox' : 'shapeLot',
@@ -189,6 +189,8 @@ function lotInfo(b) {
 const CLEAR = button('erase', 'Clear', 'Takes it off the board. The lot stays.');
 /** What stays at the bottom of the card of a building while the rest scrolls. */
 const DESIGN = buttons(button('shapeFloors', 'Modify building design details', 'Step floors back, push them out, and give them a use, windows and balconies of their own, inside the envelope of the zone.', true), CLEAR);
+/** The same for a parking deck. */
+const DESIGN_DECK = buttons(button('shapeFloors', 'Modify parking design details', 'Add levels or take them out, and pull the sides of each one in or out. The number of spaces follows.', true), CLEAR);
 /** A block and the lots under it. */
 function builtInfo(b) {
   const was = app.plan[b.id],
@@ -209,7 +211,7 @@ function builtInfo(b) {
     ${b.deck ? facade(b) : parking ? '' : `${style(b)}${front(b)}`}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
     ${off ? `<p class="note">${says}${help(free, 'the rule')}</p>` : ''}
-    ${parking ? `${coverage(b)}${buttons(CLEAR)}` : useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}</div>
+    ${b.lot ? `${coverage(b)}${buttons(CLEAR)}` : b.deck ? '' : useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}</div>
     ${specs(
       [
         row('Height', b.lot ? 'Surface parking' : `${fmt(b.H)} ft, ${many(b.floors)}`),
@@ -269,7 +271,7 @@ export function info() {
   el.dataset.id = b ? b.id : '';
   if (!b) return;
   const held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
-  fill(el, `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>`, b.cell ? lotInfo(b) : builtInfo(b), was !== `${b.id}`, b.cell || b.deck || b.lot ? '' : DESIGN);
+  fill(el, `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>`, b.cell ? lotInfo(b) : builtInfo(b), was !== `${b.id}`, b.cell || b.lot ? '' : b.deck ? DESIGN_DECK : DESIGN);
   const $ = (id) => document.getElementById(id),
     on = (id, fn) => $(id) && ($(id).onclick = fn);
   on('infoX', () => select(null));

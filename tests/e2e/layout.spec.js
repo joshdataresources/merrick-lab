@@ -232,7 +232,8 @@ test('the levels of parking are set on its card, and on the Zones tab for what i
   await is(page, 'Parking', 2);
   await page.locator('#more').click();
   await is(page, 'Parking', 3);
-  await expect(page.locator('#info')).toContainText('Lot coverage');
+  await expect(page.locator('#info')).not.toContainText('Lot coverage'); // up close, as for a building
+  await expect(button(page, 'Modify parking design details')).toBeEnabled();
   await page.keyboard.press('Escape');
   await tab(page, 'Zones');
   const start = page.getByLabel('Levels of a new parking deck', { exact: true });

@@ -109,6 +109,15 @@ export const drag = async (page, from, to, steps = 6) => {
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps });
 };
+/** The way a handle points on the screen, in radians. */
+export const way = async (handle) => parseFloat((await handle.evaluate((e) => e.firstElementChild.style.transform)).match(/rotate\((.*)rad/)[1]);
+/** Pulls a handle on a lot line or a wall by some px along the way it points. */
+export const pull = async (page, handle, px) => {
+  const b = await handle.boundingBox(),
+    a = await way(handle),
+    [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  await drag(page, { x, y }, { x: x + Math.cos(a) * px, y: y + Math.sin(a) * px });
+};
 /** Sq ft of ground under the block, from the model. */
 export const covers = (page, id) =>
   page.evaluate((i) => {

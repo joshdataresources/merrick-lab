@@ -49,6 +49,14 @@ const roofs = (layers) =>
 const isParking = (b) => !!(b.deck || b.lot);
 /** What a building or parking covers on the ground. */
 export const groundOf = (b) => (b.foot && (isParking(b) || b.open) ? b.foot : b.layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys));
+const equal = (p, q) => p === q || (Math.abs(sum(p.map(polyArea)) - sum(q.map(polyArea))) < 1 && overlap(p, q) > sum(p.map(polyArea)) - 1);
+/** The highest level of a deck, where a building can stand. The ground it covers when they are all the same. */
+export function roofOf(b) {
+  const top = b.deck ? b.layers.filter((l) => near(l.y1, b.H)).flatMap((l) => l.polys) : [];
+  return !top.length || equal(top, b.foot) ? groundOf(b) : top;
+}
+/** The ground that every level of a deck covers. */
+const shared = (b) => b.layers.reduce((p, l) => (equal(l.polys, p) ? p : common(p, l.polys)), b.foot);
 /** How far some polygons reach from west to east and from south to north, in ft. */
 export const spread = (polys) =>
   [0, 1].map((k) => {
@@ -213,11 +221,12 @@ export function rampIn(foot) {
   return [cx - p, cy - q, cx + p, cy + q, 1].map((v) => Math.round(v * 10) / 10);
 }
 const rampBox = ([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]];
-/** The ramp opening of a deck with more than one level. The one it had stays where it is for as long as it is inside. */
+/** The ramp opening of a deck with more than one level, which goes through all of them. The one it had stays where it is for as long as it is inside. */
 export function rampOf(b) {
   if (!b.deck || b.floors < 2) return undefined;
-  if (b.ramp && overlap([rampBox(b.ramp)], b.foot) > 0.98 * polyArea(rampBox(b.ramp))) return b.ramp;
-  return b.made || b.ramp || b.converted || b.combined ? rampIn(b.foot) : undefined;
+  const foot = shared(b);
+  if (b.ramp && overlap([rampBox(b.ramp)], foot) > 0.98 * polyArea(rampBox(b.ramp))) return b.ramp;
+  return b.made || b.ramp || b.converted || b.combined ? rampIn(foot) : undefined;
 }
 
 /** A first building, or a first level of parking, on an original lot that has none. It covers the whole lot. */
@@ -419,7 +428,7 @@ export function landing(P, b) {
   if (!b.at || isParking(b)) return undefined;
   const ground = groundOf(b),
     half = sum(ground.map(polyArea)) / 2;
-  return P.filter((d) => d.deck && d.into === undefined && overlap(ground, d.foot) > half).sort((p, q) => q.H - p.H)[0];
+  return P.filter((d) => d.deck && d.into === undefined && overlap(ground, roofOf(d)) > half).sort((p, q) => q.H - p.H)[0];
 }
 
 const SIDES = { east: [1, 0], west: [-1, 0], north: [0, 1], south: [0, -1] };
@@ -467,6 +476,8 @@ export function pull(b, side, by, room, others) {
   if (Math.abs(size(b.lot || b.deck ? foot : reshape(groundOf(b))) - size(groundOf(b))) < 2) return b;
   const layers = roofs(b.layers.map((l) => ({ ...l, polys: reshape(l.polys) })).filter((l) => l.polys.length));
   if (sum((b.lot ? foot : layers.filter((l) => l.y0 === 0).flatMap((l) => l.polys)).map(polyArea)) < LEAST) return b;
+  // a floor that was pushed in is gone before the ones over it, and those can't hang in the air
+  if (layers.length < b.layers.length && layers.some((l) => l.y0 > 0.5 && !layers.some((m) => m.y0 < l.y0 - 0.5 && m.y1 > l.y0 - 0.5))) return b;
   const c = reshaped(b, { foot, layers, was: undefined, base: undefined, pulled: true, boxed: b.boxed });
   if (b.lot || layers.length === b.layers.length) return c;
   // a small top floor was pushed away
