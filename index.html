@@ -15,7 +15,6 @@
         <div id="names"></div>
         <div id="dims"></div>
         <p class="load" id="load">Loading Merrick…</p>
-        <div class="legend" id="legend"></div>
         <div id="handles"></div>
         <span class="name pin" id="tag" hidden></span>
         <p class="hint glass" id="hint" aria-live="polite" hidden></p>
@@ -27,8 +26,16 @@
         <section class="mod glass" id="info" tabindex="-1" aria-live="polite" hidden></section>
         <nav class="rail glass" id="rail" aria-label="View"></nav>
       </div>
-      <section class="time glass" id="time" aria-label="Time of day"></section>
-      <section class="mod glass" id="panel" aria-label="Downtown"></section>
+      <!-- the bottom middle: how to get around, and the time -->
+      <div class="middle">
+        <nav class="around glass" id="around" aria-label="Getting around"></nav>
+        <section class="time glass" id="time" aria-label="Time of day"></section>
+      </div>
+      <!-- the panel, and under it what the colors mean -->
+      <div class="right">
+        <section class="mod glass" id="panel" aria-label="Downtown"></section>
+        <div class="legend glass" id="legend"></div>
+      </div>
     </div>
     <div id="tip" class="glass" role="tooltip" hidden></div>
     <script type="module" src="/src/main.js"></script>

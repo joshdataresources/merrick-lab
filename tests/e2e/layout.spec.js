@@ -22,11 +22,35 @@ test('what is picked shows on the left under the tools, and the panel on the rig
   expect(card.x + card.width).toBeLessThan(panel.x);
   expect(await box(page, '#panel')).toEqual(panel);
   expect(await box(page, '#rail')).toEqual(rail);
-  for (const s of ['#rail', '#blocks', '#legend']) expect(over(card, await box(page, s)), s).toBe(false);
+  for (const s of ['#rail', '#blocks', '#legend', '#around']) expect(over(card, await box(page, s)), s).toBe(false);
   // the longest card scrolls and leaves the view alone
   await page.setViewportSize({ width: 1024, height: 600 });
   expect(over(await box(page, '#info'), await box(page, '#rail'))).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(600);
+});
+
+const SIZES = [[1920, 1080], [1440, 900], [1440, 800], [1280, 720], [1110, 700], [1024, 768], [900, 700], [768, 1024], [390, 844], [360, 740]];
+test('the colors are explained under the panel, in a card as wide as it', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await expect(async () => {
+      const [panel, key] = await Promise.all(['#panel', '#legend'].map((s) => box(page, s)));
+      expect(key.width, `${width}`).toBeCloseTo(panel.width, 0);
+      expect(key.x, `${width}`).toBeCloseTo(panel.x, 0);
+      if (width > 760) {
+        expect(key.y, `${width}`).toBeGreaterThanOrEqual(panel.y + panel.height + 8);
+        expect(key.y + key.height, `${width}`).toBeLessThan(height);
+      }
+      // all of it can be read
+      if (width > 760) expect(await page.locator('#legend').evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]), `${width}`).toEqual([0, 0]);
+    }).toPass({ timeout: 3000 });
+  }
+  // it stays where it is when a tab has less on it
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const at = await box(page, '#legend');
+  await tab(page, 'Today');
+  const low = await box(page, '#legend');
+  expect(low.y + low.height).toBeCloseTo(at.y + at.height, 0);
 });
 
 test('the Park tool makes a lot a park, takes off what stands there, and Clear gives the lot back', async ({ page }) => {

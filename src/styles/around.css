@@ -1,0 +1,110 @@
+/* The bottom middle, between the two columns: how to get around, and the time beside it. Where that is narrow the time goes under it. */
+.middle {
+  position: absolute;
+  z-index: 6;
+  left: calc(50% - 3px); /* the left column is a little closer to its edge than the right one */
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(1000px, calc(100% - 2 * var(--side) - 64px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.middle > * {
+  pointer-events: auto;
+}
+.around {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+}
+.around .ri {
+  width: 52px;
+}
+/* a thin ring, a needle, an N and the sun. It is there on the map and on the street */
+#compass {
+  touch-action: manipulation;
+}
+#compass svg {
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+}
+#compass .ring {
+  stroke-width: 1.25;
+  opacity: 0.55;
+}
+#compass .to {
+  fill: var(--ink);
+  stroke: none;
+}
+#compass .fro {
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.55;
+}
+#compass text {
+  fill: var(--ink);
+  stroke: none;
+  font:
+    700 9.5px/1 Inter,
+    sans-serif;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+#compass .sun {
+  fill: #f5a623;
+  stroke: light-dark(#fff, #1c1c1c);
+  stroke-width: 1.25;
+}
+
+/* a low window, where the view buttons are smaller too */
+@media (max-height: 740px) and (min-width: 761px) {
+  #compass svg {
+    width: 40px;
+    height: 40px;
+  }
+}
+/* no room between the columns: over the whole width, under both of them */
+@media (max-width: 960px) and (min-width: 761px) {
+  .app {
+    --foot: calc(var(--low) + 22px);
+  }
+  .middle {
+    left: max(var(--edge), env(safe-area-inset-left, 0px));
+    right: max(var(--edge), env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    width: auto;
+  }
+}
+/* phone: right under the model, over the card and the panel */
+@media (max-width: 760px) {
+  .middle {
+    order: 1;
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: auto;
+    margin: 12px 12px 0;
+  }
+  .left > #info {
+    order: 2;
+  }
+  #panel {
+    order: 3;
+  }
+  #compass svg {
+    width: 44px;
+    height: 44px;
+  }
+  .around {
+    flex: 1 1 100%;
+    justify-content: space-around;
+    padding: 4px;
+  }
+}

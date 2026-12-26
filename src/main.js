@@ -29,6 +29,7 @@ import * as theme from './ui/theme.js';
 import * as time from './look/time.js';
 import * as timebar from './ui/timebar.js';
 import * as rail from './ui/rail.js';
+import * as around from './ui/around.js';
 import * as changes from './changes.js';
 import * as debug from './debug.js';
 
@@ -72,6 +73,7 @@ blocks.init();
 panel.init();
 panel.show();
 rail.init();
+around.init();
 timebar.init();
 cameras.fit('downtown'); // again, now that the bars with the tools and the time are there
 pointer.init();

@@ -166,7 +166,7 @@ test('the time bar can always be reached and covers nothing', async ({ page }) =
     // what stands over it moves a moment after it gets a second row
     await expect(async () => {
       const bar = await at('#time');
-      for (const s of ['#rail', '#panel', '#legend', '#blocks']) {
+      for (const s of ['#rail', '#panel', '#legend', '#blocks', '#around']) {
         const b = await at(s);
         expect(b.x + b.width <= bar.x + 0.5 || bar.x + bar.width <= b.x + 0.5 || b.y + b.height <= bar.y + 0.5 || bar.y + bar.height <= b.y + 0.5, `${width} ${s}`).toBe(true);
       }

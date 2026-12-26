@@ -17,13 +17,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Screen width the two columns cover, the tools on the left and the panel on the right, so the view centers between them. */
 export const covered = () => (app.VW > 1100 ? [349, 355] : app.VW > 760 ? [313, 319] : [0, 0]);
 
-/** Screen height that is covered: by the tools at the top, and by the time and the colors' key at the bottom, or on a phone by the tools at the bottom, under that key. */
+/** Screen height that is covered: by the tools at the top, and by the compass and the time at the bottom, or on a phone by the tools at the bottom, under the colors' key. */
 function bars() {
   const bar = document.getElementById('blocks').getBoundingClientRect(),
     v = stage.getBoundingClientRect(),
-    time = document.getElementById('time').getBoundingClientRect(),
+    low = document.querySelector('.middle').getBoundingClientRect(),
     key = document.getElementById('legend').getBoundingClientRect();
-  if (app.VW > 760) return [bar.height && bar.bottom - v.top, time.height && v.bottom - (key.height ? key.top : time.top)];
+  if (app.VW > 760) return [bar.height && bar.bottom - v.top, v.bottom - low.top];
   if (!bar.height) return [0, 0];
   return [key.bottom - v.top, v.bottom - bar.top];
 }

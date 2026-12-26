@@ -11,6 +11,7 @@ export const help = (text, about) => `<button type="button" class="help" data-ti
 export const row = (id, label, tip, control) => `<div class="row"><span><label for="${id}">${label}</label>${tip ? help(tip, label) : ''}</span>${control}</div>`;
 
 let on = null, // the element whose bubble shows
+  over = null, // the one the mouse rests on
   timer;
 const box = () => document.getElementById('tip');
 
@@ -37,13 +38,16 @@ export function hide() {
 }
 
 const of = (e) => e.target.closest?.('[data-tip]');
+/** Shows the bubble when the mouse stays there for a moment. */
+const wait = (el) => (timer = setTimeout(() => el.isConnected && el.matches(':hover') && show(el), el.classList.contains('help') ? 60 : WAIT));
 export function init() {
   document.addEventListener('pointerover', (e) => {
     if (e.pointerType !== 'mouse' || e.buttons) return; // nor while something is dragged
     const el = of(e);
     if (el === on) return;
     hide();
-    if (el && el.dataset.tip) timer = setTimeout(() => el.isConnected && show(el), el.classList.contains('help') ? 60 : WAIT);
+    over = el?.dataset.tip ? el : null;
+    if (over) wait(over);
   });
   document.addEventListener('focusin', (e) => {
     const el = of(e);
@@ -52,14 +56,22 @@ export function init() {
   });
   document.addEventListener('focusout', hide);
   // what is taken hold of to drag needs no explanation anymore. A "?" shows its own with the tap that follows
-  document.addEventListener('pointerdown', hide, true);
+  document.addEventListener('pointerdown', () => ((over = null), hide()), true);
   document.addEventListener('click', (e) => {
     const el = of(e);
     if (!el?.classList.contains('help')) return hide();
     show(el);
   });
   document.addEventListener('keydown', (e) => e.key === 'Escape' && hide());
-  document.addEventListener('scroll', hide, true);
+  document.addEventListener(
+    'scroll',
+    () => {
+      hide();
+      // what came to rest under the mouse still explains itself
+      if (over) wait(over);
+    },
+    true,
+  );
   // the card is drawn again after each change
   app.frames.push(() => on && !on.isConnected && hide());
 }

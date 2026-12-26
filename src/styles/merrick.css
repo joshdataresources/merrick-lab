@@ -110,13 +110,21 @@ input:focus-visible {
   overflow: hidden auto;
   scrollbar-width: thin;
 }
-#panel {
+.right {
   position: absolute;
   z-index: 5;
   top: calc(16px + env(safe-area-inset-top, 0px));
   right: max(19px, env(safe-area-inset-right, 0px));
+  bottom: calc(var(--foot) + env(safe-area-inset-bottom, 0px));
   width: var(--side);
-  max-height: calc(100% - 16px - var(--foot) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+#panel {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 #info {
   flex: 0 1 auto;
@@ -631,26 +639,18 @@ input[aria-invalid='true'] {
 }
 
 /* Legend and names over the model */
+/* what the colors mean, at the bottom of the right column and as wide as the panel over it */
 .legend {
-  position: absolute;
-  /* between the two columns */
-  left: calc(50% + 5px);
-  /* over the time */
-  bottom: calc(36px + var(--time, 52px) + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 2 * var(--side) - 64px);
+  flex: none;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 4px 14px;
-  padding: 7px 14px;
-  border-radius: 10px;
-  background: light-dark(rgba(255, 255, 255, 0.88), rgba(24, 24, 24, 0.85));
+  margin-top: auto;
+  padding: 10px 16px;
   font:
     500 12px/18px Inter,
     sans-serif;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .legend i {
   display: inline-block;
@@ -1052,22 +1052,6 @@ input[aria-invalid='true'] {
     padding: 6px 14px;
   }
 }
-/* hardly any room between the columns: the legend in one row that scrolls */
-@media (max-width: 960px) and (min-width: 761px) {
-  .legend {
-    bottom: calc(10px + var(--foot) + env(safe-area-inset-bottom, 0px));
-    max-width: calc(100% - 2 * var(--side) - 48px);
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
-    white-space: nowrap;
-    pointer-events: auto;
-  }
-  .legend > * {
-    flex: none;
-  }
-}
 /* a low window: the view in one row, so there is room for the card */
 @media (max-height: 740px) and (min-width: 761px) {
   .rail:not(.one) {
@@ -1081,13 +1065,6 @@ input[aria-invalid='true'] {
   .ri {
     width: 42px;
     min-height: 48px;
-  }
-  .rail:not(.one) .rcol:last-child {
-    flex: none;
-  }
-  #rail #compass,
-  #rail #compass svg {
-    width: 38px;
   }
 }
 /* Phone: the model on top with the tools and the view over its lower end, and the card and the panel below */
@@ -1134,18 +1111,10 @@ input[aria-invalid='true'] {
     flex-direction: row;
     justify-content: space-around;
   }
-  .rcol:last-child {
-    flex: none;
-    padding-left: 4px;
-  }
   .ri {
     width: 46px;
     min-height: 48px;
     gap: 2px;
-  }
-  #rail #compass svg {
-    width: 44px;
-    height: 44px;
   }
   .blocks {
     top: calc(var(--high) - 72px);
@@ -1181,11 +1150,16 @@ input[aria-invalid='true'] {
   .bare .hint {
     bottom: 80px;
   }
+  .right {
+    display: contents;
+  }
   .legend {
-    inset: 8px 8px auto 8px;
-    width: auto;
-    max-width: none;
-    transform: none;
+    position: absolute;
+    z-index: 5;
+    inset: 8px 12px auto;
+    margin: 0;
+    padding: 7px 14px;
+    border-radius: 10px;
     flex-wrap: nowrap;
     justify-content: flex-start;
     overflow-x: auto;

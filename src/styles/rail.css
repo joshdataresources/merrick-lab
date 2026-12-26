@@ -54,46 +54,7 @@
 .ri:active {
   transform: scale(0.94);
 }
-/* a thin ring, a needle, an N and the sun. It is there on the map and on the street */
-#rail .rcol:last-child {
-  justify-content: center;
-}
-#compass {
-  touch-action: manipulation;
-}
-#compass svg {
-  width: 48px;
-  height: 48px;
-  overflow: visible;
-}
-#compass .ring {
-  stroke-width: 1.25;
-  opacity: 0.55;
-}
-#compass .to {
-  fill: var(--ink);
-  stroke: none;
-}
-#compass .fro {
-  fill: none;
-  stroke-width: 1;
-  opacity: 0.55;
-}
-#compass text {
-  fill: var(--ink);
-  stroke: none;
-  font:
-    700 9.5px/1 Inter,
-    sans-serif;
-  text-anchor: middle;
-  dominant-baseline: central;
-}
-#compass .sun {
-  fill: #f5a623;
-  stroke: light-dark(#fff, #1c1c1c);
-  stroke-width: 1.25;
-}
-/* to go up from the street, and the compass */
+/* to go up from the street */
 .rail.one {
   align-self: flex-start;
   padding: 8px;

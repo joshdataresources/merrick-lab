@@ -46,20 +46,28 @@ test('the map opens with true north up, and Sunrise Hwy goes up to the east', as
   expect(await tilt(page)).toBeCloseTo(slant, 0);
 });
 
-test('the compass is small, is with the view buttons, and points to true north', async ({ page }) => {
-  for (const [width, height] of [[1440, 900], [1280, 700], [800, 600], [390, 844], [360, 740]]) {
+test('the compass is small, is beside the time at the bottom middle, and points to true north', async ({ page }) => {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 700], [1024, 768], [800, 600], [390, 844], [360, 740]]) {
     await page.setViewportSize({ width, height });
     await expect(async () => {
-      const b = await compass(page).boundingBox(),
-        rail = await page.locator('#rail').boundingBox(),
-        other = await button(page, 'In').boundingBox(),
-        art = await compass(page).locator('svg').boundingBox();
-      expect(b.x >= rail.x && b.x + b.width <= rail.x + rail.width + 0.5 && b.y >= rail.y && b.y + b.height <= rail.y + rail.height + 0.5, `${width}`).toBe(true);
+      const [card, time, rail, other, art, b] = await Promise.all(['#around', '#time', '#rail', '#zin', '#compass svg', '#compass'].map((s) => page.locator(s).boundingBox()));
+      expect(b.x >= card.x && b.x + b.width <= card.x + card.width + 0.5 && b.y >= card.y && b.y + b.height <= card.y + card.height + 0.5, `${width}`).toBe(true);
       expect(art.width <= other.width && art.height <= other.height, `${width}`).toBe(true);
       expect(Math.min(b.width, b.height), `${width}`).toBeGreaterThanOrEqual(38);
+      // on the left of the time, or right over it where there is no room
+      const [side, over] = [time.x - card.x - card.width, time.y - card.y - card.height];
+      expect(side >= 0 && side <= 16 ? Math.abs(card.y + card.height - time.y - time.height) < 1 : over >= 0 && over <= 16, `${width} ${side} ${over}`).toBe(true);
+      // both of them together are in the middle between the two columns
+      if (width > 960) {
+        const [l, r] = [rail.x + rail.width, (await page.locator('#panel').boundingBox()).x],
+          [a, z] = [Math.min(card.x, time.x), Math.max(card.x + card.width, time.x + time.width)];
+        expect(a, `${width}`).toBeGreaterThan(l);
+        expect(z, `${width}`).toBeLessThan(r);
+        expect(Math.abs((a + z) / 2 - (l + r) / 2), `${width}`).toBeLessThan(6);
+      }
       for (const n of ['In', 'Top', 'Street']) {
         const o = await button(page, n).boundingBox();
-        expect(o.x + o.width <= b.x + 0.5 || b.x + b.width <= o.x + 0.5 || o.y + o.height <= b.y + 0.5 || b.y + b.height <= o.y + 0.5, `${width} ${n}`).toBe(true);
+        expect(o.x + o.width <= card.x + 0.5 || card.x + card.width <= o.x + 0.5 || o.y + o.height <= card.y + 0.5 || card.y + card.height <= o.y + 0.5, `${width} ${n}`).toBe(true);
       }
     }).toPass({ timeout: 3000 });
   }
@@ -123,7 +131,7 @@ test('a dot on the ring shows where the sun is, and hides at night', async ({ pa
   await expect(sun).toBeVisible();
 });
 
-test('on the street, the compass is beside Go up, and a tap turns one to face north', async ({ page }) => {
+test('on the street, the compass stays where it is, and a tap turns one to face north', async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 900, height: 640 });
   await button(page, 'Top').click();
@@ -131,6 +139,8 @@ test('on the street, the compass is beside Go up, and a tap turns one to face no
   const at = await page.evaluate(() => window.__merrick.at([-30, 300]));
   await page.mouse.click(at.x, at.y);
   await expect(button(page, 'Go up')).toBeVisible();
+  await expect(page.locator('#rail #compass')).toHaveCount(0);
+  await expect(page.locator('#around #compass')).toBeVisible();
   await page.keyboard.press('ArrowRight');
   for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowRight');
   expect(near(await heading(page), 50, 1)).toBe(true);

@@ -62,7 +62,9 @@ export function init() {
   });
   onTime(show);
   show();
-  // what stands over it moves up when it needs two rows
-  new ResizeObserver(() => document.documentElement.style.setProperty('--time', `${el.offsetHeight}px`)).observe(el);
-  document.documentElement.style.setProperty('--time', `${el.offsetHeight}px`);
+  // in a narrow window the columns stand over it, and move up when it needs two rows
+  const low = el.parentNode,
+    tell = () => document.documentElement.style.setProperty('--low', `${low.offsetHeight}px`);
+  new ResizeObserver(tell).observe(low);
+  tell();
 }

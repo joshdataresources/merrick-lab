@@ -1,11 +1,7 @@
-/* The time of day: one row at the bottom, between the two columns. It takes two rows where that is narrow. */
+/* The time of day: one row where there is room, and two where there is not. */
 .time {
-  position: absolute;
-  z-index: 6;
-  left: calc(50% + 5px);
-  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  width: min(780px, calc(100% - 2 * var(--side) - 64px));
+  flex: 1 1 360px;
+  max-width: 780px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -161,39 +157,15 @@
   left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--set));
 }
 
-/* no room between the columns: over the whole width, under both of them */
-@media (max-width: 960px) and (min-width: 761px) {
-  .app {
-    --foot: calc(var(--time) + 22px);
-  }
+@media (max-width: 960px) {
   .time {
-    left: max(var(--edge), env(safe-area-inset-left, 0px));
-    right: max(var(--edge), env(safe-area-inset-right, 0px));
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    transform: none;
-    width: auto;
+    max-width: none;
   }
 }
-/* phone: right under the model, over the card and the panel */
 @media (max-width: 760px) {
-  .app {
-    display: flex;
-    flex-direction: column;
-  }
   .time {
-    order: 1;
-    position: relative;
-    inset: auto;
-    transform: none;
-    width: auto;
-    margin: 12px 12px 0;
+    flex-basis: 100%;
     padding: 10px 12px;
-  }
-  .left > #info {
-    order: 2;
-  }
-  #panel {
-    order: 3;
   }
   .hours {
     flex-basis: 100%;
