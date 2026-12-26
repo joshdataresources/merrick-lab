@@ -117,24 +117,37 @@ export function light(sunDir, land, every = 1) {
   return { sky, sun, up, ground };
 }
 
-// A clear night over a town, for the light that a screen shows as white. A look, not a measurement: bright enough to see the streets
-const DARK = { up: [0.014, 0.023, 0.058], low: [0.085, 0.1, 0.165], on: [0.17, 0.195, 0.28] };
-/** The same light at night: a sky without a sun, blue and a little brighter over the horizon. white: how much light a screen shows as white. */
-export function dark(land, white) {
-  const sky = new Float32Array(W * H * 4),
-    up = DARK.on.map((v) => v * white),
-    ground = land.map((v, k) => v * up[k]);
+// The sky after the sun is down, against what a screen shows as white: up is overhead and low is over the horizon. warm: added
+// around the place where the sun went down. on: what flat ground gets of it. cloud: the clouds. A look, not a measurement
+const NIGHT_SKY = { up: [0.0088, 0.0135, 0.031], low: [0.064, 0.058, 0.07], warm: [0, 0, 0], on: [0.064, 0.078, 0.122], cloud: [0.038, 0.037, 0.049] },
+  DUSK_SKY = { up: [0.05, 0.095, 0.26], low: [0.27, 0.27, 0.36], warm: [0.85, 0.34, 0.08], on: [0.13, 0.165, 0.29], cloud: [0.2, 0.175, 0.24] };
+/** That light, from just after sunset at late 0 to the dark of the night at 1. white: how much light a screen shows as white. toSun: the way to where the sun went down. */
+export function late(land, white, toSun, late_) {
+  const mix = (k) => DUSK_SKY[k].map((v, i) => (v + (NIGHT_SKY[k][i] - v) * late_) * white),
+    [over, low, warm, up, cloud] = ['up', 'low', 'warm', 'on', 'cloud'].map(mix),
+    sky = new Float32Array(W * H * 4),
+    ground = land.map((v, k) => v * up[k]),
+    sunk = Math.atan2(toSun[2], toSun[0]);
   for (let j = 0; j < H; j++) {
-    const k = Math.pow(1 - Math.max(0, (j + 0.5) / H - 0.5) * 2, 3),
-      c = j < H / 2 ? ground : DARK.up.map((v, i) => (v + (DARK.low[i] - v) * k) * white);
-    for (let i = 0; i < W; i++) sky.set([...c, 1], (j * W + i) * 4);
+    const el = Math.max(0, (j + 0.5) / H - 0.5) * 2,
+      k = Math.pow(1 - el, 5),
+      band = Math.exp(-el * 11);
+    for (let i = 0; i < W; i++) {
+      const near = Math.pow(0.5 + 0.5 * Math.cos(((i + 0.5) / W - 0.5) * 2 * Math.PI - sunk), 3),
+        c = j < H / 2 ? ground : over.map((v, n) => v + (low[n] - v) * k + warm[n] * band * near);
+      sky.set([...c, 1], (j * W + i) * 4);
+    }
   }
-  return { sky, sun: [0, 0, 0], up, ground };
+  return { sky, sun: [0, 0, 0], up, ground, cloud };
 }
+/** The dark of the night: near black and blue overhead, with the faint glow of the towns around over the horizon. */
+export const dark = (land, white) => late(land, white, [1, 0, 0], 1);
+/** What the light of the sky makes of a cloud. */
+const clouds = ({ cloud, up }) => cloud || up.map((v) => v * 1.15);
 /** Between two lights: k of b, and the sun of a at the share that is over the horizon. */
 export function between(a, b, k, share = 1) {
   const mix = (p, q) => p.map((v, i) => v + (q[i] - v) * k);
-  return { sky: k ? mix(a.sky, b.sky) : a.sky, sun: mix(a.sun, b.sun).map((v) => v * share), up: mix(a.up, b.up), ground: mix(a.ground, b.ground) };
+  return { sky: k ? mix(a.sky, b.sky) : a.sky, sun: mix(a.sun, b.sun).map((v) => v * share), up: mix(a.up, b.up), ground: mix(a.ground, b.ground), cloud: mix(clouds(a), clouds(b)) };
 }
 
 /** The sky in a direction, out of a table that is already made. */

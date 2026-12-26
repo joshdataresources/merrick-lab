@@ -2,7 +2,8 @@
 // is part of the town life, so it goes with its switch and is never in an export.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { glow as bright } from '../look/night.js';
+import { lamplit } from '../look/lamps.js';
+import { glow as bright, NIGHT } from '../look/night.js';
 import { follow } from '../scene/materials.js';
 import { ROAD_Y, WALK_Y } from '../scene/design.js';
 import { many } from './models.js';
@@ -12,9 +13,12 @@ const HIGH = { lamp: 15, arm: 18.5, stop: 7.6, name: 9.6 }, // ft
   LIGHT = ['#ff2d1f', '#ffab0a', '#12c464'], // red, yellow and green
   NAMES = ['Merrick Ave', 'Sunrise Hwy'];
 
+/** ft from the post of a street lamp to its light, along the arm. */
+export const ARM = 4.2;
+
 const real = () => !!app.look;
 const tone = (h) => (real() ? new THREE.Color(h).convertSRGBToLinear() : new THREE.Color(h));
-const paint = (color, o = {}) => new (real() ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)({ color: tone(color), ...o });
+const paint = (color, o = {}) => (real() ? Object.assign(new THREE.MeshStandardMaterial({ color: tone(color), ...o }), { onBeforeCompile: lamplit }) : new THREE.MeshLambertMaterial({ color: tone(color), ...o }));
 
 /** One shape at many places. Each is [x, y, height, the way its own x points, how much longer it is that way]. */
 function put(shape, material, list, cast = true) {
@@ -48,6 +52,30 @@ export function lampMesh(list) {
     put(box(4.8, 0.22, 0.22, 2.2, HIGH.lamp), dark, at),
     put(box(2.2, 0.3, 0.95, 4.2, HIGH.lamp + 0.05), dark, at),
     put(box(2, 0.16, 0.8, 4.2, HIGH.lamp - 0.16), glow, at, false),
+  );
+  return g;
+}
+
+/**
+ * The small ones, only in the Render look: lanterns on posts in the parks, as [x, y, the ground they stand on], and round lamps
+ * that hang from a ceiling, as [x, y, the floor under them, the ceiling].
+ */
+export function smallLamps(park, hung) {
+  const g = new THREE.Group(),
+    dark = paint('#33393e'),
+    glow = follow(paint('#fff1cf', { emissive: tone('#ffd98a') }), (m) => (m.emissiveIntensity = Math.max(0.2, 1.5 * bright.value))),
+    at = park.map(([x, y, h]) => [x, y, h, [1, 0]]),
+    top = NIGHT.small.high,
+    under = hung.map(([x, y, h]) => [x, y, h + NIGHT.roof.high, [1, 0]]),
+    cords = [...new Set(hung.map(([, , h, top]) => top - h))];
+  g.add(
+    put(pole(0.2, top - 0.8), dark, at),
+    put(new THREE.CylinderGeometry(0.3, 0.42, 1.1, 8).translate(0, 0.55, 0), dark, at),
+    put(new THREE.CylinderGeometry(0.44, 0.3, 1.3, 10).translate(0, top, 0), glow, at, false),
+    put(new THREE.CylinderGeometry(0.12, 0.72, 0.42, 10).translate(0, top + 0.84, 0), dark, at),
+    ...cords.map((room) => put(new THREE.CylinderGeometry(0.06, 0.06, room - NIGHT.roof.high, 5).translate(0, (room - NIGHT.roof.high) / 2, 0), dark, under.filter((_, i) => hung[i][3] - hung[i][2] === room), false)),
+    put(new THREE.CylinderGeometry(0.35, 1.1, 0.5, 14).translate(0, 0.35, 0), dark, under),
+    put(new THREE.CylinderGeometry(0.95, 0.95, 0.14, 14).translate(0, 0.05, 0), glow, under, false),
   );
   return g;
 }

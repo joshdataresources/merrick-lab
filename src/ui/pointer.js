@@ -459,12 +459,12 @@ function stand(e) {
 /** A tap on the street picks a building, or walks to that place. */
 function fromStreet(e) {
   const h = hit(e),
-    { id, lot, at } = h;
+    { id, lot, at, point } = h;
   if (isMass(id)) {
     if (!app.detail) select(id, lot);
     else if (id === app.detail.id) pickFloor(h);
   }
-  else if (at && street.underfoot(at) !== null) street.stand(at);
+  else if (at && street.holds(at, point.y)) street.stand(at);
   else if (!app.detail) select(null);
 }
 

@@ -44,6 +44,15 @@ export function nightAt(up) {
   return k * k * (3 - 2 * k) + 0;
 }
 
+/** How much of the light of the day is gone from the Render look, 0 to 1. Eyes see most of it go in the first minutes after sunset. */
+export const goneAt = (up) => 1 - (1 - nightAt(up)) ** 3;
+
+/** How late it is after sunset, 0 to 1. The last light of the day is gone when the sun is 12 degrees under the horizon. */
+export function lateness(up) {
+  const k = Math.max(0, Math.min(1, (-up - 2) / 10));
+  return k * k * (3 - 2 * k) + 0;
+}
+
 /** Times to jump to on a day: the sun coming up, at its highest, 6 degrees over the horizon before it sets, 3 under it, and dark for good. */
 export function picks(key) {
   const all = Array.from({ length: 288 }, (_, i) => i / 12), // each 5 minutes, one step of the slider

@@ -63,7 +63,7 @@ test('the Render look and the night show the same facades', async ({ page }) => 
   await page.locator('#render').check();
   for (const to of ['brick', 'fins', 'plants', 'panels']) {
     if (to !== 'brick') await menu.selectOption(to);
-    expect(await trim(page, id), to).toEqual([...HAS[to].map((n) => (n === 'deck' ? 'concrete' : n)), 'deckfloor'].sort());
+    expect(await trim(page, id), to).toEqual([...HAS[to].map((n) => (n === 'deck' ? 'concrete' : n)), 'deckfloor', 'decktop'].sort());
     await expect.poll(() => page.evaluate(() => window.__merrick.still())).toBeGreaterThan(0.01); // it draws without an error
   }
   await page.locator('#render').uncheck();

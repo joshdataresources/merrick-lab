@@ -123,12 +123,18 @@ export function pushRibbon(A, pts, w, y) {
   }
 }
 
-export function mesh(A, mat, { cast = false, receive = true } = {}) {
+/** seed: gives a number for each id, that the material gets as home. */
+export function mesh(A, mat, { cast = false, receive = true, seed } = {}) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2));
   if (A.windows) g.setAttribute('bay', new THREE.Float32BufferAttribute(A.bay, 2));
+  if (seed) {
+    const home = new Float32Array(A.p.length / 3);
+    A.own.forEach((id, t) => [0, 1, 2].forEach((k) => (home[A.ix[t * 3 + k]] = seed(id))));
+    g.setAttribute('home', new THREE.BufferAttribute(home, 1));
+  }
   g.setIndex(A.ix);
   const m = new THREE.Mesh(g, mat);
   m.castShadow = cast;

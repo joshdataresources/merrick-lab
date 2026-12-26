@@ -1,7 +1,8 @@
 // The shapes of what moves: cars, people, the train and birds. Each is one small mesh, drawn many times with other colors.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { glow, night } from '../look/night.js';
+import { lamplit } from '../look/lamps.js';
+import { glow, night, NIGHT } from '../look/night.js';
 
 /** Collects boxes and wheels. tone: which color a face has. 0 to 2 are the ones of its own, the others are the same for all. */
 function maker() {
@@ -250,7 +251,8 @@ export function moving({ wing = false, ends = null } = {}) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vTone > 8.5) totalEmissiveRadiance += vTint * max(1.0, uGlow);
         if (vTone > 4.5 && vTone < 6.5) totalEmissiveRadiance += vTint * max(0.25, 0.9 * uGlow);
-        ${ends ? 'if (vTone > 2.5 && vTone < 3.5) totalEmissiveRadiance += vec3(0.5, 0.38, 0.2) * uGlow; // the windows of a train' : ''}`);
+        ${ends ? 'if (vTone > 2.5 && vTone < 3.5) totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * ' + NIGHT.train.toFixed(2) + ' * uGlow; // the windows of a train' : ''}`);
+    if (real) lamplit(s);
   };
   return m;
 }

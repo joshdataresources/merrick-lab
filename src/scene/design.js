@@ -8,12 +8,13 @@ import { groundOf, housesGone, inside, onGround, staysGone, treesLeft } from '..
 import { round, WALK } from '../layout/garden.js';
 import { grove, parkTrees } from '../layout/grove.js';
 import { seams } from '../layout/seam.js';
-import { frontKind, rimOf, shopStyle, STYLES, styleOf, useOf } from '../look/facade.js';
+import { frontKind, mainOf, rimOf, shopStyle, STYLES, styleOf, useOf } from '../look/facade.js';
 import { GATE } from '../layout/gate.js';
 import { beside, gateIn, inGate, runsOf, wayIn } from '../look/decks.js';
 import { faceOf, glassOf, parkFace } from '../look/skins.js';
 import { frontOf, parkFront, town } from '../look/town.js';
 import { behind, gateNow, parkingLook, pushFacade, pushLines, pushMatch } from './decks.js';
+import { facing } from './facing.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
 import { allPaths, cleared, drawFountains, drawPaths, fountains, pathsOf } from './garden.js';
 import { C, floorTex, follow, surface } from './materials.js';
@@ -157,15 +158,20 @@ const faces = (A, f, id) => {
   for (let i = 0; i < f.length; i += 3) pts.push([f[i] / 10, f[i + 1] / 10, f[i + 2] / 10]);
   pushFace(A, pts, true, id);
 };
+/** Whether a face stands upright and is higher than a step: the walls that hold a lawn up are not lawn. */
+const wall = (f) => {
+  const h = f.filter((_, i) => i % 3 === 2);
+  return Math.max(...h) - Math.min(...h) > 50 && Math.abs(facing(Array.from({ length: f.length / 3 }, (_, i) => f.slice(i * 3, i * 3 + 3)))[2]) < 0.1;
+};
 /** The raised park and the buildings that stay, as drawn in the model, without the ones that something was built over. */
 function keep() {
   const gone = (app.gone = staysGone(app.P, app.board.stays, app.parkGone)),
     { stay, drawn } = app.board.fountain, // a park of its own can have it, or not
-    key = [...gone].join();
+    key = `${[...gone]} ${!!app.look}`;
   if (stays(app.designStays, key)) return;
   const solid = { now: acc(), grass: acc(), paving: acc() };
   app.design.stays.forEach((s, i) => {
-    if (!gone.has(i)) for (const [k, [tag, f]] of s.f.entries()) if (i !== stay || !drawn.has(k)) faces(solid[!s.park ? 'now' : tag === 'grass' ? 'grass' : 'paving'], f, BELOW);
+    if (!gone.has(i)) for (const [k, [tag, f]] of s.f.entries()) if (i !== stay || !drawn.has(k)) faces(solid[!s.park ? 'now' : tag === 'grass' && !(app.look && wall(f)) ? 'grass' : 'paving'], f, BELOW);
   });
   const G = new THREE.Group();
   for (const k in solid) if (solid[k].ix.length) G.add(mesh(solid[k], surface(k, { side: THREE.DoubleSide }), { cast: true }));
@@ -386,6 +392,8 @@ function slab(b, p, top) {
   return opened.get(p).polys;
 }
 
+/** What the windows of a building know it by at night: a number of its own, from 0 to 1, and 1 more for offices. It stays the same. */
+const homeOf = (id) => ((Math.imul(id + 1, 2654435761) >>> 0) / 2 ** 32) * 0.999 + (app.P[id] && mainOf(app.P[id]) === 'offices' ? 1 : 0);
 /** How much of a building shows while the lots are worked on, and of the others while one is shaped. */
 const FAINT = { lots: 0.34, others: 0.3 };
 /** Whether the blocks have fronts: real ones in the Render look, painted ones in the usual view. The white look, the colors of zones and uses, and line drawings show plain massing. */
@@ -513,7 +521,7 @@ function masses(list, ghost = false, faint = 1) {
             plate(A, back, edges);
             if (real) for (const q of out(back)) pushFlat(rim('deckfloor'), inScene(q), l.y0 + PAINT / 2, b.id);
             // white lines hardly show on pale concrete
-            if (real) for (const q of back.flatMap((r) => slab(b, r, top))) pushFlat(rim('deckfloor'), inScene(q), l.y1 + PAINT / 2, b.id);
+            if (real) for (const q of back.flatMap((r) => slab(b, r, top))) pushFlat(rim(top ? 'decktop' : 'deckfloor'), inScene(q), l.y1 + PAINT / 2, b.id);
             pushLines(rim('paint-white'), b, p, l.y1 + PAINT, { roof: top, over: steps ? over : [] });
             if (steps) for (const q of over) pushLines(rim('paint-white'), b, q, l.y1 + PAINT);
             if (l.y0 === 0) {
@@ -536,7 +544,7 @@ function masses(list, ghost = false, faint = 1) {
     if (!by[k].ix.length) continue;
     const thin = ghost ? 0.8 : faint,
       clear = thin < 1 && { transparent: true, opacity: thin };
-    const m = mesh(by[k], painted && /^(front|shops|store|park) /.test(k) ? town(k) : surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...clear }), { cast: thin === 1 });
+    const m = mesh(by[k], painted && /^(front|shops|store|park) /.test(k) ? town(k) : surface(k, { map: floorTex, ...(k === 'white' && { emissive: LIFT }), ...clear }), { cast: thin === 1, seed: real && k.startsWith('face ') && homeOf });
     m.name = k; // which surface it is
     if (!ghost) app.pick.push(m);
     T.add(m);

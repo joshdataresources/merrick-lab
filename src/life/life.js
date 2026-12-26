@@ -8,14 +8,17 @@ import { inside } from '../layout/edits.js';
 import { bounds } from '../layout/shape.js';
 import { NAMED } from '../layout/streets.js';
 import { FROM } from '../scene/cameras.js';
-import { fromMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
+import { fromMap, onMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
+import { hasOwnPaths, parkGround, pathsOf } from '../scene/garden.js';
 import { scene } from '../scene/renderer.js';
 import { dice } from '../scene/dice.js';
+import { glowing, setLamps } from '../look/lamps.js';
+import { beams } from './beams.js';
 import { crowd, sidewalks } from './crowd.js';
-import { lampMesh, playground, signMesh } from './furniture.js';
+import { ARM, lampMesh, playground, signMesh, smallLamps } from './furniture.js';
 import { CARS, many, moving, shade } from './models.js';
 import { parkedCars } from './parked.js';
-import { lamps, signs } from './posts.js';
+import { besideLines, inHall, lamps, onPlatform, signs } from './posts.js';
 import { along, ground, roadsFrom } from './roads.js';
 import { hear } from './sound.js';
 import { dropAt, drops } from './water.js';
@@ -32,9 +35,13 @@ const COUNT = { cars: 110, people: 420, birds: 16 },
   TRACKS = [{ y: -349.6, way: -1 }, { y: -310, way: 1 }], // the two that run through the station. The first is on the near side of its roof
   RAIL_Y = 19.5,
   TRAIN = { cars: 5, long: 85, stop: 518, wait: 13, fast: 62, slow: 7, every: 46 }; // stop: the middle of the platform. ft and s
-const PLATFORM = { x: [175, 860], y: [-339, -318], h: 20 };
+const PLATFORM = { x: [175, 860], y: [-339, -318], h: 20, roof: 37 };
+/** The open hall under the main park, beside the station. */
+const HALL = { x: [242, 587], y: [-255, -161], h: 0.7 };
 
-let G = null, // everything, in the design's axes
+let G = null, // everything that is only there with the town life, in the design's axes
+  shining = [], // the light of each of them
+  L = null, // the lamps. In the Render look they light the town, so they are always there and in its export
   parts = null,
   roads,
   posts, // where the lamps, the lights and the signs stand
@@ -58,6 +65,74 @@ export function scaleNow() {
 /** Whether something moves now. The Render look draws its pictures without it then, and lays it over them. */
 export const alive = () => !!G && app.S.life && onBoard() && !still.matches && !app.exporting && !app.drawing;
 export const present = () => !!G && app.S.life && onBoard() && !app.exporting && !app.drawing;
+
+// ---- The lamps
+
+/** The flat parts of a park that is drawn in the design, as [kind, outline with heights]. */
+const flatOf = (stay) => app.design.stays[stay].f.map(([kind, f]) => [kind, Array.from({ length: f.length / 3 }, (_, i) => f.slice(i * 3, i * 3 + 3).map((v) => v / 10))]).filter(([, p]) => Math.max(...p.map((v) => v[2])) - Math.min(...p.map((v) => v[2])) < 0.5);
+/** The outlines of the lawns of a park that is drawn in the design, and of the paving between them, but not of the walls and steps. */
+function groundsOf(stay) {
+  const all = flatOf(stay).filter(([, p]) => Math.abs(p.reduce((a, [x, y], i) => a + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) / 2) > 500),
+    lawns = all.filter(([kind]) => kind === 'grass').map(([, p]) => p);
+  return { lawns, paved: all.filter(([kind, p]) => kind === 'paving' && lawns.some((l) => Math.abs(l[0][2] - p[0][2]) < 0.6)).map(([, p]) => p) };
+}
+/** Where the small ones of the parks stand now: beside the lawns or the paths, on free ground. */
+function parkLamps() {
+  const T = app.design.trees,
+    trees = Array.from({ length: T.length / 5 }, (_, i) => T.slice(i * 5, i * 5 + 2)),
+    away = (p) => !trees.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < 4) && !posts.lamps.some((l) => Math.hypot(l[0] - p[0], l[1] - p[1]) < 24),
+    drawn = app.board.stays.flatMap((s, i) => (!s.park || (s.main ? app.parkGone : app.gone.has(i)) ? [] : [groundsOf(i)])),
+    out = drawn.flatMap(({ lawns, paved }) => besideLines([...lawns, ...paved], {
+      out: 2,
+      apart: 44,
+      near: 28,
+      free(p) {
+        const h = parkGround(p);
+        // beside the lawn, and not on top of a wall or at the foot of one
+        return h !== null && away(p) && !lawns.some((l) => inside([l], p)) && lawns.some((l) => Math.abs(l[0][2] - h) < 1.2) && [[2, 0], [-2, 0], [0, 2], [0, -2]].every(([x, y]) => Math.abs((parkGround([p[0] + x, p[1] + y]) ?? 99) - h) < 1.2) ? h : null;
+      },
+    }));
+  for (const c of app.P.filter((b) => b.paths && !hasOwnPaths(b))) {
+    const paths = pathsOf(c);
+    out.push(...besideLines(paths.map((p) => p[0]), { out: 2, apart: 50, near: 32, free: (p) => (away(p) && !paths.some((q) => inside(q, p)) ? parkGround(p) : null) }));
+  }
+  return out;
+}
+/** The lamps in the hall, as long as the main park is there. */
+function hallLamps() {
+  const stay = app.board.stays.findIndex((s) => s.park && s.main);
+  if (stay < 0 || app.parkGone) return [];
+  const flat = flatOf(stay);
+  return inHall(HALL, (p) => Math.min(99, ...flat.filter(([, f]) => f[0][2] > HALL.h + 2 && inside([f], p)).map(([, f]) => f[0][2]))).filter(([, , , top]) => top < 99);
+}
+/** For the tests: where each lamp shines from, [x, y, the ground under it, its kind] with 0 on a street, 1 in a park and 2 under a ceiling. */
+export const lampsNow = () => (app.look ? shining.map(({ at, h, kind }) => [...at, h, kind]) : []);
+/** Draws all lamps there are now, and lets them light what is around them. */
+function light() {
+  if (L) {
+    glowing()?.parent?.remove(glowing());
+    L.traverse((o) => (o.geometry?.dispose(), o.material?.dispose()));
+    scene.remove(L);
+  }
+  L = new THREE.Group();
+  L.name = 'lamps';
+  const here = placed();
+  here.add(lampMesh(posts.lamps));
+  L.add(here);
+  if (app.look) {
+    const small = parkLamps(),
+      hung = [...onPlatform(PLATFORM).map((p) => [...p, PLATFORM.roof]), ...hallLamps()];
+    here.add(smallLamps(small, hung));
+    shining = [
+      ...posts.lamps.map(([x, y, dx, dy]) => ({ at: [x + dx * ARM, y + dy * ARM], h: WALK_Y, kind: 0 })),
+      ...small.map(([x, y, h]) => ({ at: [x, y], h, kind: 1 })),
+      ...hung.map(([x, y, h]) => ({ at: [x, y], h, kind: 2 })),
+    ].map((l) => ({ ...l, on: onMap(l.at) }));
+    setLamps(shining);
+    L.add(glowing());
+  }
+  scene.add(L);
+}
 
 // ---- What stands still
 
@@ -171,6 +246,10 @@ export function rebuild() {
     below = shade(Math.max(1, spots.length)),
     parked = ['still', 'stillTall'].map((name, k) => { const l = spots.filter((s) => s.kind === k); return [l, many(name, Math.max(1, l.length), mat)]; }),
     lit = signMesh(posts.signs, mat),
+    shine = app.look ? kinds.map((k, i) => beams(CARS[i].name, k.mesh)) : [],
+    ends = [app.design.base[0] / 10 - 25, app.design.base[2] / 10 + 25],
+    lamp = many('lens', TRACKS.length, mat), // one place for each train, for the lamps at its ends
+    shineT = app.look ? [beams('train', lamp.mesh, { front: (TRAIN.cars * TRAIN.long) / 2 - 1, wide: 3.4, high: 3.4 }, ends)] : [],
     field = app.P.some((c) => c.kept && !c.main && c.into === undefined) ? [playground()] : [];
   people.people.forEach((p, i) => folk.paint(i, any(SHIRT, p.aside + 0.5), any(PANTS, (p.tall * 37) % 1), any(SKIN, (p.pace * 7) % 1)));
   rest.forEach(({ at, h }, i) => {
@@ -189,11 +268,12 @@ export function rebuild() {
   }
   below.mesh.count = app.look ? 0 : spots.length;
   spots.forEach((s, i) => below.set(i, s.at, s.h + 0.07, 19, 8.8));
-  const movers = [...kinds.map((k) => k.mesh), under.mesh, folk.mesh, idle.mesh, dots.mesh, birds.mesh, train.mesh, water.mesh, lit.lit];
+  const movers = [...kinds.map((k) => k.mesh), under.mesh, folk.mesh, idle.mesh, dots.mesh, birds.mesh, train.mesh, water.mesh, lit.lit, ...shine, ...shineT];
   for (const m of movers) m.layers.set(LAYER);
-  G.add(...movers, lampMesh(posts.lamps), lit.mesh, ...field, below.mesh, ...parked.map(([, m]) => m.mesh));
+  light();
+  G.add(...movers, lit.mesh, ...field, below.mesh, ...parked.map(([, m]) => m.mesh));
   scene.add(G);
-  parts = { kinds, under, folk, idle, dots, birds, train, water, parked, below, lit };
+  parts = { kinds, under, folk, idle, dots, birds, train, water, parked, below, lit, shine, lamp };
   colors = new Map();
   place();
   show();
@@ -218,7 +298,11 @@ function place() {
     }
     under.set(i, at, ROAD_Y + 0.12, CARS[c.kind].long + 3, 8.6);
   });
-  kinds.forEach((k, i) => ((k.mesh.count = n[i]), k.moved()));
+  kinds.forEach((k, i) => {
+    k.mesh.count = n[i];
+    if (parts.shine[i]) parts.shine[i].count = n[i];
+    k.moved();
+  });
   under.moved();
   folk.mesh.visible = idle.mesh.visible = dots.mesh.visible = parts.water.mesh.visible = close;
   if (close) {
@@ -253,16 +337,18 @@ function place() {
       const x = TRAIN.stop + front + (k - (TRAIN.cars - 1) / 2) * TRAIN.long;
       train.set(t * TRAIN.cars + k, [gone ? 1e5 : x, y, 1, 0], RAIL_Y);
     }
+    parts.lamp.set(t, [gone ? 1e5 : TRAIN.stop + front, y, way, 0], RAIL_Y);
     if (t === 0 || !gone) parts.rumble = gone ? 1e5 : TRAIN.stop + front;
   });
   train.moved();
+  parts.lamp.moved();
 }
 
 /** The board changed: other parking has other cars, a cleared park no visitors, and a new fountain has people around it. */
 export function board() {
   if (!G) return;
   const spots = present() || app.S.life ? park() : [],
-    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify(app.fountains)}`;
+    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify(app.fountains)} ${app.look ? JSON.stringify(app.paths) : ''}`;
   if (key === parts.key) return;
   if (parts.key === undefined) return void (parts.key = key);
   rebuild();
@@ -275,6 +361,7 @@ export function show() {
   // around a building that is shaped from above, nothing moves. A park and the street are seen with their people
   const above = app.detail && !app.street;
   G.visible = present() && !(above && !app.detail.park);
+  L.visible = app.look ? !(above && !app.detail.park) : G.visible;
   // the blocks under them fade while the lots are worked on, and around a park that is designed
   for (const m of [parts.below, ...parts.parked.map(([, m]) => m)]) m.mesh.visible = app.S.layer !== 'lot' && !above;
 }

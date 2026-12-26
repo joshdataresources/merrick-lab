@@ -4,11 +4,12 @@ import THREE from '../three-global.js';
 import { DAY } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { HOLES } from './holes.js';
-import { glow } from './night.js';
+import { addLamps, LAMPS, lit, NOISE, SHOP_LIGHT } from './lamps.js';
+import { glow, NIGHT } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf' };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', deckslat: 'slat', deckrail: 'slat' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
@@ -23,6 +24,7 @@ export const shared = {
   uDoor: { value: new THREE.Color() },
   uHandle: { value: new THREE.Color() },
   uGlow: glow,
+  ...lit,
 };
 
 const COMMON = `
@@ -35,12 +37,7 @@ uniform vec3 uRoof;
 uniform vec3 uFrame;
 uniform vec3 uJoint;
 uniform float uGlow;
-float hash(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
+${NOISE.trim()}
 float cloudy(vec2 p) { return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + 7.1) + 0.125 * noise(p * 4.1 + 3.7) + 0.0625 * noise(p * 8.3); }
 // 1 on a line every "size", "wide" across, and softer where a pixel covers more of it
 float ruled(float x, float size, float wide, float px) {
@@ -50,7 +47,11 @@ float ruled(float x, float size, float wide, float px) {
 // how much of a pixel "soft" wide at x lies between a and b
 float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }
 vec3 skyIn(vec3 d) { return texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb; }
+${LAMPS}
 `;
+/** A color of night.js in a shader, as bright as it is there. */
+const shine = ({ color, bright }) => `vec3(${color.map((v) => (v * bright).toFixed(4)).join()})`,
+  num = (v) => v.toFixed(4);
 
 /** Changes the color c, how rough it is and how much it mirrors. w: the wall or ground in ft, along and up. px: ft in a pixel. */
 const SKIN = {
@@ -67,9 +68,12 @@ const SKIN = {
     c *= 1.0 + (noise(g * 9.0) - 0.5) * 0.08 * (1.0 - smoothstep(0.05, 0.4, px));
     if (up > 0.5) c *= 1.0 - 0.42 * max(ruled(g.x, 5.0, 0.09, px), ruled(g.y, 5.0, 0.09, px));`,
   grass: `
+    // a lawn over an open hall is a concrete ceiling from below
+    bool lawn = gl_FrontFacing;
     float tuft = noise(g * 2.3) * 0.5 + noise(g * 6.1) * 0.5;
     c *= 0.74 + 0.5 * cloudy(g * 0.045) + 0.24 * (tuft - 0.5) * (1.0 - smoothstep(0.2, 1.6, px));
-    c = mix(c, c * vec3(1.16, 1.04, 0.72), noise(g * 0.021 + 9.0) * 0.45);`,
+    c = mix(c, c * vec3(1.16, 1.04, 0.72), noise(g * 0.021 + 9.0) * 0.45);
+    if (!lawn) c = vec3(0.4, 0.38, 0.35) * (0.9 + 0.22 * cloudy(g * 0.13)) * (1.0 - 0.35 * max(ruled(g.x, 12.0, 0.12, px), ruled(g.y, 12.0, 0.12, px)));`,
   far: `
     c *= 0.62 + 0.7 * cloudy(g * 0.012);`,
   earth: `
@@ -167,13 +171,23 @@ const SKIN = {
     c = mix(frame, c * (0.26 + 0.3 * vFloor.y / top), pane);
     rough = mix(mix(0.6, 0.35, metal_), rough, pane);
     metal = 0.62 * pane;
-    // at night the shops are lit
-    totalEmissiveRadiance += vec3(1.0, 0.74, 0.42) * uGlow * pane * (0.55 + 0.35 * vFloor.y / top);`,
+    // at night the shops are lit, and one sees into them
+    if (uGlow > 0.0 && pane > 0.0) {
+      vec3 ray = isOrthographic ? inverseTransformDirection(vec3(0.0, 0.0, -1.0), viewMatrix) : normalize(vAt - cameraPosition);
+      totalEmissiveRadiance += room(vec2(vFloor.x, vFloor.y), vec3(dot(ray.xz, along), ray.y, max(0.02, -dot(ray, face))), wide, top, vAt.xz - along * (vFloor.x - wide * 0.5), px) * uGlow * pane;
+    }`,
 };
 
 // parking is dark inside: its ceilings are too, or the light from the ground would make them bright
+// and at night a dim, even light comes from them
 SKIN.garage = `${SKIN.deck}
-    if (face.y < -0.5) c *= 0.4;`;
+    if (face.y < -0.5) c *= 0.4;
+    if (uGlow > 0.0) totalEmissiveRadiance += ${shine(NIGHT.deck)} * uGlow * (face.y < -0.5 ? vec3(1.0) : up > 0.5 ? 1.2 * c : 0.4 * c);`;
+// the lamps behind them shine on both sides of the slats, and hardly on their edges
+SKIN.slat = `
+    if (uGlow > 0.0) totalEmissiveRadiance += ${shine(NIGHT.deck)} * uGlow * mix(0.04, 0.3, smoothstep(0.1, 0.5, abs(face.y)));`;
+SKIN.hall = `
+    if (uGlow > 0.0) totalEmissiveRadiance += ${shine(NIGHT.deck)} * uGlow * (face.y < -0.5 ? 1.0 : 0.35);`;
 
 /**
  * The windows of a wall, over its brick or plaster. The settings are the ones in facade.js. vFloor.x counts windows along the
@@ -184,7 +198,32 @@ const WINDOWS = {
 uniform vec4 uWin; // width, sill, height, and how far in the glass is
 uniform vec4 uBar; // frame, panes, blinds, and how far the stone sill reaches past the window
 uniform vec3 uGlass;
-uniform vec3 uBlind;`,
+uniform vec3 uBlind;
+varying float vHome; // a number of its own for each building, and 1 more for offices
+/**
+ * What comes out of a window at night. Homes are two windows wide and offices go on for four, so the lit ones come together.
+ * which: the window. q: ft from the middle of it and up from the floor. eye: how what is further in seems to move. size: half
+ * its width, its sill and its top.
+ */
+vec3 lights(vec2 which, vec2 q, vec2 eye, vec3 size, float blind, float blur) {
+  float own = fract(vHome) * 97.0, office = step(1.0, vHome);
+  float share = mix(mix(${num(NIGHT.home.share[0])}, ${num(NIGHT.home.share[1])}, fract(own * 1.7)), mix(${num(NIGHT.office.share[0])}, ${num(NIGHT.office.share[1])}, fract(own * 2.3)), office);
+  vec2 home = vec2(floor(which.x / mix(2.0, 4.0, office)), which.y) + own;
+  float who = hash(home + 7.7), one = hash(which + own + 3.1);
+  float on = step(1.0 - share, who) * mix(step(0.22, one), 1.0, office);
+  // warm in most homes, whiter in some and in offices
+  float warm = hash(home + 21.3);
+  vec3 tone = mix(mix(vec3(1.0, 0.58, 0.26), vec3(1.0, 0.76, 0.48), warm), vec3(0.94, 0.92, 0.82), office);
+  float level = mix(${num(NIGHT.home.bright)} * (0.4 + 0.75 * hash(home + 4.9)), ${num(NIGHT.office.bright)} * (0.8 + 0.3 * warm), office);
+  // brighter to the top, where the lamps are, and around the one that shows
+  float up_ = clamp((q.y - size.y) / (size.z - size.y), 0.0, 1.0);
+  vec2 at = q - eye * 5.0 - vec2((one - 0.5) * 2.4 * size.x, mix(size.y, size.z, 0.72));
+  float lamp = exp(-dot(at, at) * 0.9);
+  // curtains at the sides of some
+  float curtain = step(0.45, fract(one * 7.3)) * (1.0 - office) * smoothstep(0.5, 0.62, abs(q.x) / size.x);
+  float look = mix((0.55 + 0.5 * up_ + 1.1 * lamp * (1.0 - office)) * (1.0 - 0.42 * curtain) * (1.0 - 0.4 * blind), 0.85, blur);
+  return tone * level * look * mix(on, share * 0.85, blur);
+}`,
   body: `
     if (up < 0.5 && vBay.x > 0.0) {
       vec2 soft = max(fwidth(vFloor * vBay), vec2(1e-4)), at = vec2((fract(vFloor.x) - 0.5) * vBay.x, vFloor.y * vBay.y);
@@ -214,15 +253,20 @@ uniform vec3 uBlind;`,
       pane = hole * glass * open;
       rough = mix(rough, 0.08, pane);
       metal = 0.55 * pane * (1.0 - 0.6 * blind);
-      // at night about half of them are lit.
-      float on = mix(step(0.45, hash(which + 7.7)), 0.55, blur);
-      totalEmissiveRadiance += vec3(1.0, 0.7, 0.38) * uGlow * pane * on * (0.35 + 0.4 * a) * (1.0 - 0.45 * blind);
+      if (uGlow > 0.0) totalEmissiveRadiance += lights(which, q, vec2(dot(eye.xz, along), eye.y) / max(dot(eye, face), 0.25), vec3(half_, low, high), blind, blur) * uGlow * pane;
     }`,
 };
 
 /** The same openings on a parking floor, with a screen in them and a solid wall up to the height of a headlight. */
 const PARKING = {
-  head: `${WINDOWS.head}${SCREENS}`,
+  head: `${WINDOWS.head}${SCREENS}
+/** How much of the light behind the bars gets out between them. */
+float gaps(vec2 p, vec2 soft) {
+  float far = smoothstep(0.3, 0.7, soft.y / uPark.y), t = fract(p.y / uPark.y);
+  if (uPark.x < 1.5) return (1.0 - bars(p.x, soft.x)) * (1.0 - bars(p.y, soft.y));
+  if (uPark.x < 2.5) return mix(0.2 + 0.7 * smoothstep(0.2, 1.0, t), 0.5, far);
+  return 0.75;
+}`,
   body: `
     if (up < 0.5 && vBay.x > 0.0) {
       vec2 soft = max(fwidth(vFloor * vBay), vec2(1e-4)), at = vec2((fract(vFloor.x) - 0.5) * vBay.x, vFloor.y * vBay.y);
@@ -248,6 +292,8 @@ const PARKING = {
       pane = glassy ? 0.22 * show : 0.0;
       rough = mix(rough, glassy ? 0.3 : 0.6, show);
       metal = glassy ? 0.0 : 0.25 * show;
+      // a dim, even light at night, a little brighter under the ceiling
+      if (uGlow > 0.0) totalEmissiveRadiance += ${shine(NIGHT.deck)} * uGlow * show * gaps(vec2(q.x, q.y - low), soft) * step(low, q.y) * (0.75 + 0.5 * clamp((q.y - low) / (high - low), 0.0, 1.0));
     }`,
 };
 
@@ -277,7 +323,64 @@ uniform float uPair; // windows on one front`,
 const SHOP = `
 uniform vec4 uShop; // the ledge, the height of a door, the frame, and 1 for doors of glass
 uniform vec3 uDoor;
-uniform vec3 uHandle;`;
+uniform vec3 uHandle;
+${SHOP_LIGHT}
+/**
+ * The room behind the glass of a shop at night: shelves on its walls, a wooden floor, lamps on the ceiling and what is laid
+ * out in the window. at: where one looks through the glass. ray: along it, up and in. mid: the middle of the window, so each
+ * shop has colors of its own.
+ */
+vec3 room(vec2 at, vec3 ray, float wide, float top, vec2 mid, float px) {
+  float high = top + 1.4, deep = ${num(NIGHT.shop.room)};
+  vec2 side = vec2(-3.5, wide + 3.5);
+  vec3 r = vec3(abs(ray.x) < 1e-3 ? 1e-3 : ray.x, abs(ray.y) < 1e-3 ? 1e-3 : ray.y, ray.z);
+  vec3 to = vec3(((r.x > 0.0 ? side.y : side.x) - at.x) / r.x, ((r.y > 0.0 ? high : 0.0) - at.y) / r.y, deep / r.z);
+  float t = min(to.x, min(to.y, to.z));
+  vec3 p = vec3(at, 0.0) + r * t;
+  // from far away the small things would only flicker
+  float near = 1.0 - smoothstep(0.08, 0.35, px), tone = noise(mid * 0.045 + 11.0);
+  vec3 wall = mix(vec3(0.58, 0.4, 0.25), mix(vec3(0.27, 0.36, 0.33), vec3(0.6, 0.5, 0.4), smoothstep(0.45, 0.55, tone)), smoothstep(0.3, 0.4, tone));
+  vec3 c;
+  if (t == to.y) {
+    vec2 l = (fract(vec2(p.x / 4.5 + 0.5, p.z / 5.0)) - 0.5) * vec2(4.5, 5.0);
+    float pool = exp(-dot(l, l) * 0.3);
+    // lamps in rows on the ceiling, and planks on the floor with the light of the lamps on them
+    c = r.y > 0.0 ? vec3(0.2) + 0.24 * pool + 3.0 * exp(-dot(l, l) * 6.0) : vec3(0.3, 0.19, 0.11) * (0.7 + 0.75 * pool) * (0.85 + 0.3 * hash(vec2(floor(p.x * 1.6), 3.0)) * near);
+  } else {
+    float s = t == to.z ? p.x : p.z + 40.0, l = (fract(s / 4.5 + 0.5) - 0.5) * 4.5, down = high - p.y;
+    // each lamp throws a soft arch of light down the wall
+    float arch = exp(-l * l / (0.7 + down * 0.55)) * exp(-down * 0.16);
+    c = wall * (0.34 + 1.05 * arch);
+    float row = floor(p.y / 1.55), in_ = fract(p.y / 1.55) * 1.55, n = floor(s / 0.62 + row * 0.37), kind = hash(vec2(n, row + floor(tone * 40.0)));
+    // goods of different heights on shelves up to 6 ft, some of them empty. Each shelf keeps the light off the back of the one under it
+    vec3 goods = mix(vec3(0.46, 0.2, 0.1), mix(vec3(0.62, 0.48, 0.28), mix(vec3(0.16, 0.27, 0.28), vec3(0.7, 0.64, 0.54), step(0.7, fract(kind * 6.3))), step(0.55, fract(kind * 5.1))), step(0.3, fract(kind * 3.7)));
+    float full = step(in_, 0.4 + 0.8 * fract(kind * 9.1)) * step(0.16, kind) * step(0.1, in_) * step(1.0, row);
+    vec3 shelf = mix(wall * 0.4 * (0.5 + 0.6 * (1.0 - in_ / 1.55)), goods * (0.5 + 0.45 * smoothstep(0.0, 1.2, in_)), full);
+    shelf = mix(shelf, vec3(0.5, 0.33, 0.19), step(in_, 0.1) * step(1.0, row));
+    c = mix(c, mix(wall * 0.42, shelf, near) * (0.75 + 0.5 * arch), step(p.y, 6.3) * step(0.2, tone));
+    if (t < to.z) c *= 0.8;
+  }
+  c *= 1.0 - 0.28 * clamp(p.z / deep, 0.0, 1.0);
+  // a counter 9 ft in
+  vec2 w = at + r.xy * (9.0 / r.z);
+  float from = mix(-2.0, wide * 0.4, fract(tone * 17.0));
+  if (t * r.z > 9.0 && w.y < 3.4 && w.x > from && w.x < from + 7.0) c = w.y > 3.2 ? vec3(0.62, 0.45, 0.28) : vec3(0.24, 0.14, 0.08) * (0.7 + 0.15 * w.y);
+  // lamps that hang 5 ft in
+  w = at + r.xy * (5.0 / r.z);
+  float l = (fract(w.x / 4.5 + 0.5) - 0.5) * 4.5, up = w.y - (top - 1.9);
+  if (tone > 0.38 && t * r.z > 5.0 && w.x > -1.0 && w.x < wide + 1.0) {
+    c = mix(c, vec3(0.05), step(abs(l), 0.05) * step(0.3, up) * near);
+    c += vec3(1.0, 0.9, 0.72) * (2.4 * smoothstep(0.42, 0.34, length(vec2(l, up * 1.25))) + 0.3 * exp(-(l * l + up * up) * 0.7));
+  }
+  // what is laid out in the window, lower than the eyes
+  w = at + r.xy * (1.6 / r.z);
+  float item = floor(w.x / 1.5), lot = hash(vec2(item, floor(tone * 60.0))), mid_ = (fract(w.x / 1.5) - 0.5) * 1.5, tall = 0.35 + 1.15 * lot * lot;
+  // round shapes: jars, loaves, hats
+  float thing = smoothstep(0.03, -0.03, length(vec2(mid_ / (0.3 + 0.3 * fract(lot * 13.0)), max(0.0, w.y - uShop.x) / tall)) - 1.0) * step(0.25, lot) * step(0.0, w.x) * step(w.x, wide) * step(uShop.x, w.y);
+  c = mix(c, mix(vec3(0.5, 0.25, 0.12), mix(vec3(0.2, 0.26, 0.22), vec3(0.7, 0.6, 0.45), step(0.6, fract(lot * 7.0))), step(0.4, fract(lot * 4.3))) * (0.45 + 0.4 * (w.y - uShop.x) / tall), thing * near);
+  if (w.y < uShop.x) c = mix(c, vec3(0.4, 0.27, 0.16), near * step(uShop.x - 0.14, w.y));
+  return c * shopLight(mid) * ${num(NIGHT.shop.bright)};
+}`;
 
 function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, seed = 0 } = {}) {
   const m = new THREE.MeshStandardMaterial({
@@ -318,7 +421,7 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, s
   m.customProgramCacheKey = () => `merrick ${kind}${w ? ' with windows' : ''}${park ? ' for cars' : ''}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { uJoint }, own);
-    s.vertexShader = `varying vec3 vAt;\nvarying vec2 vFloor;\n${bays ? 'attribute vec2 bay;\nvarying vec2 vBay;\n' : ''}${s.vertexShader}`.replace(
+    s.vertexShader = `varying vec3 vAt;\nvarying vec2 vFloor;\n${bays ? 'attribute vec2 bay;\nvarying vec2 vBay;\n' : ''}${w ? 'attribute float home;\nvarying float vHome;\n' : ''}${s.vertexShader}`.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
       vec4 atW = vec4(transformed, 1.0);
@@ -327,7 +430,8 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, s
       #endif
       vAt = (modelMatrix * atW).xyz;
       vFloor = uv;
-      ${bays ? 'vBay = bay;' : ''}`,
+      ${bays ? 'vBay = bay;' : ''}
+      ${w ? 'vHome = home;' : ''}`,
     );
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}${bays ? 'varying vec2 vBay;' : ''}${w ? openings.head : ''}${shop ? SHOP : ''}${many ? many.head : ''}`)
@@ -361,7 +465,8 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, s
         #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
           iblIrradiance = vec3(0.0);
           radiance *= pane;
-        #endif`,
+        #endif
+        ${addLamps('vAt', kind === 'leaf' ? '1.0' : '0.0', kind === 'asphalt' && 'vec3(0.0, 1.0, 0.0)')}`,
       )
       .replace(
         '#include <fog_fragment>',

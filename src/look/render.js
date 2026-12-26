@@ -8,9 +8,10 @@ import { app } from '../app.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
 import { PALETTE } from './palette.js';
 import { mirror, shared, skin } from './skins.js';
+import { dim, paintSpill, uFar } from './lamps.js';
 import { glow } from './night.js';
-import { between, bright, dark, H, light, read, spread, W } from './sky.js';
-import { DAYS, nightAt, sunAt, sunShare, towardSun } from './sun.js';
+import { between, bright, H, late, light, read, spread, W } from './sky.js';
+import { DAYS, goneAt, lateness, sunAt, sunShare, towardSun } from './sun.js';
 import { alive, LAYER } from '../life/life.js';
 import { over } from '../life/models.js';
 
@@ -37,6 +38,7 @@ const group = new THREE.Group(),
   calm = (c) => c.map((v) => v + (bright(c) - v) * CALM);
 
 let sky, // the light at this time of day
+  lift = 1, // see lifted()
   fresh = false, // whether it is the light for the time that is set now
   rough = 0, // a timer, while the light is a rough one because the time moves
   lit = 0, // when it was worked out last
@@ -121,7 +123,7 @@ const show = pass(
 
 let backdrop, beyond;
 function build() {
-  const u = { uSky: shared.uSky, back: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, upCol: { value: new THREE.Color() }, plain: { value: 0 } };
+  const u = { uSky: shared.uSky, back: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, upCol: { value: new THREE.Color() }, cloudCol: { value: new THREE.Color() }, plain: { value: 0 } };
   backdrop = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
@@ -132,7 +134,7 @@ function build() {
       fragmentShader: `
       uniform sampler2D uSky;
       uniform mat4 back;
-      uniform vec3 sunDir, sunCol, upCol;
+      uniform vec3 sunDir, sunCol, upCol, cloudCol;
       uniform float plain;
       varying vec2 vUv;
       float hash(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -149,7 +151,7 @@ function build() {
           vec2 p = d.xz / (d.y + 0.16) * 1.15 + 3.0;
           float puff = smoothstep(0.5, 0.78, fbm(p)), thin = smoothstep(0.42, 0.9, fbm(p * vec2(0.5, 1.7) + 20.0)) * 0.35;
           float lit = clamp(0.5 + 1.8 * (fbm(p) - fbm(p + normalize(sunDir.xz + 1e-4) * 0.16)), 0.0, 1.0);
-          vec3 cloud = upCol * 1.15 + sunCol * (0.06 + 0.17 * lit);
+          vec3 cloud = cloudCol + sunCol * (0.06 + 0.17 * lit);
           c = mix(c, cloud, max(puff * 0.85, thin) * smoothstep(0.015, 0.22, d.y));
           c += sunCol * 14.0 * smoothstep(0.99994, 0.99998, dot(d, sunDir)) * (1.0 - puff);
         }
@@ -217,6 +219,22 @@ function street({ sky: s, up, ground }) {
   return out;
 }
 
+/** At night flat ground gets more light than the sky alone would give it, or the streets were black. How many times as much. */
+function lifted({ sky: s, up }) {
+  let sum = 0,
+    all = 0;
+  for (let j = H / 2; j < H; j++) {
+    const el = ((j + 0.5) / H - 0.5) * Math.PI,
+      w = Math.cos(el) * Math.sin(el);
+    for (let i = 0; i < W; i += 4) {
+      const o = (j * W + i) * 4;
+      sum += w * bright([s[o], s[o + 1], s[o + 2]]);
+      all += w;
+    }
+  }
+  return bright(up) / (sum / all);
+}
+
 const SOON = 250; // ms. When the time changes again within this, it moves
 /**
  * Works out the light for the day and the time that are set. While the look is off, that waits until it is on. While the time
@@ -233,13 +251,14 @@ export function setLight() {
   lit = now;
   if (moves) rough = setTimeout(exact, SOON);
   const s = sunAt(app.S.day, app.S.hour),
-    n = nightAt(s.up),
+    n = goneAt(s.up),
     land = color(PALETTE.bounce).toArray();
   sunDir = towardSun({ from: s.from, up: Math.max(s.up, 0.5) });
   // it is as bright as eyes that got used to the last of the day see it, so the night is dark
   const day = light(sunDir, land, moves ? 4 : 1);
   exposure = EXPOSE / (bright(day.sun) * SUN_LESS * Math.max(sunDir[1], 0.32) + bright(day.up));
-  sky = between(day, dark(land, 1 / exposure), n, sunShare(s.up));
+  sky = n ? between(day, late(land, 1 / exposure, sunDir, lateness(s.up)), n, sunShare(s.up)) : between(day, day, 0, sunShare(s.up));
+  lift = lifted(sky);
   glow.value = n / exposure;
   const table = (data) => new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType, THREE.EquirectangularReflectionMapping, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping);
   const map = table(sky.sky);
@@ -261,6 +280,10 @@ export function setLight() {
   u.sunDir.value.set(...sunDir);
   u.sunCol.value.setRGB(...sky.sun);
   u.upCol.value.setRGB(...sky.up);
+  u.cloudCol.value.setRGB(...sky.cloud);
+  // without a sun there are no shadows of it to work out
+  sun.shadow.autoUpdate = bright(sky.sun) > 0;
+  dim();
   sun.color.setRGB(...sky.sun.map((v) => v * SUN_LESS));
   touch();
 }
@@ -330,7 +353,8 @@ function prepare() {
   backdrop.material.uniforms.back.value.copy(cam.matrixWorld).multiply(cam.projectionMatrixInverse);
   backdrop.material.uniforms.plain.value = far ? 0 : 1;
   beyond.visible = far;
-  shared.uHaze.value = far ? HAZE * (app.street ? 1 : 0.3) : 0;
+  uFar.value = shared.uHaze.value = far ? HAZE * (app.street ? 1 : 0.3) : 0;
+  paintSpill();
 }
 
 /** The view as it moves: one picture, with the whole sky at once. */
@@ -376,7 +400,7 @@ function still(n) {
   const d = spread(n),
     c = read(sky.sky, d);
   aim(dome, d, center, rd);
-  dome.color.setRGB(...calm(c).map((x) => 2 * x * (1 - 0.7 * FILL)));
+  dome.color.setRGB(...calm(c).map((x) => 2 * lift * x * (1 - 0.7 * FILL)));
   fill.color.setRGB(...calm(sky.up).map((x) => x * FILL));
   fill.groundColor.setRGB(...sky.ground.map((x) => x * 0.9));
   renderer.shadowMap.needsUpdate = true;
@@ -424,6 +448,7 @@ function lively() {
   renderer.render(scene, cam);
   cam.layers.set(0);
   over.uMask.value = 0;
+  over.tStill.value = null; // the next still picture is drawn to it, and nothing can be drawn that reads it then
 }
 /** Puts the pictures laid over each other on the screen. part: how much of them, against the one from when it moved. */
 function result(part = 1) {

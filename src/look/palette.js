@@ -75,6 +75,7 @@ export const PALETTE = {
   // the facades of parking
   deckbrick: '#8c5f4d',
   deckfloor: '#7f8182', // darker than the concrete, so the lines of the spaces show
+  decktop: '#7f8182', // the same under the open sky
   joint: { deckbrick: '#b9ac9e' },
   deckstone: '#cfc8ba',
   deckrail: '#3a3c3e',

@@ -41,6 +41,48 @@ export function lamps(streets, paths, { walk, drive }, trees) {
   return out;
 }
 
+/**
+ * Small lamps beside some outlines, such as the lawns or the paths of a park: along each side, apart ft or a little less or more
+ * from one to the next, and out ft from its line. Where there is no room, on the other side of the line. near: ft that two are
+ * apart at least. free: tells how high the ground is at a point where a lamp can stand, or null. Gives [x, y, height].
+ */
+export function besideLines(outlines, { out, apart, near, free }) {
+  const at = [];
+  for (const r of outlines)
+    r.forEach(([x0, y0], i) => {
+      const [x1, y1] = r[(i + 1) % r.length],
+        l = Math.hypot(x1 - x0, y1 - y0),
+        n = l < near ? 0 : Math.max(1, Math.round(l / apart)),
+        [u, v] = [(x1 - x0) / l, (y1 - y0) / l],
+        area = r.reduce((a, [x, y], k) => a + x * r[(k + 1) % r.length][1] - r[(k + 1) % r.length][0] * y, 0),
+        away = area > 0 ? 1 : -1;
+      for (let k = 0; k < n; k++)
+        for (const s of [away, -away]) {
+          const d = ((k + 0.5) * l) / n,
+            p = [x0 + u * d + v * s * out, y0 + v * d - u * s * out],
+            h = free(p);
+          if (h === null || at.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < near)) continue;
+          at.push([...p, h]);
+          break;
+        }
+    });
+  return at;
+}
+
+const HANG = 48; // ft from one lamp on the platform to the next
+/** The lamps over the middle of a platform, as [x, y, how high the platform is]. */
+export function onPlatform({ x: [x0, x1], y: [y0, y1], h }) {
+  const n = Math.round((x1 - x0) / HANG);
+  return Array.from({ length: n }, (_, i) => [x0 + ((i + 0.5) * (x1 - x0)) / n, (y0 + y1) / 2, h]);
+}
+
+const ROOMY = 20; // ft. A lamp hangs only where there is so much room under the ceiling
+/** The lamps in a hall, in rows under its ceiling, as [x, y, its floor, its ceiling]. above: how high the ceiling is at a point. */
+export function inHall({ x: [x0, x1], y: [y0, y1], h }, above) {
+  const [n, m] = [(x1 - x0) / HANG, (y1 - y0) / HANG].map(Math.round);
+  return Array.from({ length: n * m }, (_, i) => [x0 + (((i % n) + 0.5) * (x1 - x0)) / n, y0 + ((Math.floor(i / n) + 0.5) * (y1 - y0)) / m]).map((p) => [...p, h, above(p)]).filter(([, , , top]) => top - h > ROOMY);
+}
+
 const named = (s, names) => nameOf(s.pts[0], s.pts[s.pts.length - 1], s.w, names);
 
 /**

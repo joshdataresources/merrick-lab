@@ -10,7 +10,7 @@ import { night } from './look/night.js';
 import { progress } from './look/render.js';
 import { facing, underfoot } from './view/street.js';
 import { heading } from './scene/cameras.js';
-import { driving, stats } from './life/life.js';
+import { driving, lampsNow, stats } from './life/life.js';
 import { voices } from './life/sound.js';
 
 function onScreen(x, y, z) {
@@ -50,6 +50,8 @@ export function init() {
     mark: (name) => !!app.marks?.[name],
     /** The cars and the people. */
     life: stats,
+    /** The light of every lamp in the Render look: [x, y, the ground under it, its kind]. */
+    lamps: lampsNow,
     /** Where every car is: { id, at: [x, y, and the way it goes], v in ft in a second, long, big }. */
     cars: driving,
     /** The cars that are heard now, how loud and on which side. */

@@ -10,7 +10,8 @@ import { bounds, inset } from '../layout/shape.js';
 import { balconiesOf, frontKind, shopStyle, styleOf, wallsWith } from '../look/facade.js';
 import { TOWN } from '../look/palette.js';
 import { skin } from '../look/skins.js';
-import { glow, night } from '../look/night.js';
+import { lamplit } from '../look/lamps.js';
+import { glow, night, NIGHT } from '../look/night.js';
 import { acc, ground, mesh, pushFlat, pushPrism } from './geometry.js';
 import { C, follow } from './materials.js';
 
@@ -97,7 +98,7 @@ function dressed(name) {
       const map = atlas().clone();
       map.encoding = THREE.sRGBEncoding;
       map.needsUpdate = true;
-      m = follow(new THREE.MeshStandardMaterial({ map, roughness: 0.75, emissiveMap: map }), (s) => s.emissive.setScalar(0.4 * glow.value));
+      m = follow(Object.assign(new THREE.MeshStandardMaterial({ map, roughness: 0.75, emissiveMap: map }), { onBeforeCompile: lamplit }), (s) => s.emissive.setScalar(NIGHT.sign * glow.value));
     } else if (name === 'rail') m = Object.assign(skin('rail', { side: THREE.DoubleSide }), { alphaMap: railing(), alphaTest: 0.4 });
     else m = skin(name);
   } else {

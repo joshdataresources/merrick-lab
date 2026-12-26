@@ -55,6 +55,9 @@ export const footing = (at) => under(at)?.[2] ?? null;
 /** The same, and the ground of a park: once on the street, one can walk into it. */
 export const underfoot = (at) => footing(at) ?? parkGround(at);
 
+/** Whether one can stand where a tap hit something y ft up: not on the floor under a park, whose lawn is far over it. */
+export const holds = (at, y) => Math.abs((underfoot(at) ?? Infinity) - y) <= CLIMB;
+
 /** Where one starts from a point of the board: there, or on the nearest sidewalk or crosswalk when it is in the road. */
 export function start(at) {
   if (!safe) {
