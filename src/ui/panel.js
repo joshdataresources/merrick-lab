@@ -158,7 +158,7 @@ const styleNow = () => (app.S.uses ? 'uses' : app.S.colors ? 'zones' : app.S.whi
 const light = () =>
   section(`<h3>Render look</h3>
     <label class="row"><span>Camera eye height in ft</span><span class="step"><input type="number" inputmode="decimal" id="eye" min="1" max="20" step="0.1" value="${eye()}" placeholder="${EYE}" /></span></label>
-    ${row('render', 'Daylight and real materials', 'Shows the day and the time that are set at the bottom with real materials. The view gets sharper and softer while it holds still.', '<input type="checkbox" id="render" />')}`) +
+    ${row('render', 'Daylight and real materials', 'Shows the day and the time that are set with real materials. The view gets sharper and softer while it holds still.', '<input type="checkbox" id="render" />')}`) +
   section(`<h3>Export view${help("Saves this view as a render, a line drawing and a depth picture of the same size, with the camera's place on the map.", 'exporting')}</h3>
     <div class="btns">${btn('export', 'Export view')}</div>`);
 const display = () =>

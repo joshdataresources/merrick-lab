@@ -1,5 +1,6 @@
-// The view, at the bottom left: closer and further, how it looks at the board, and where from.
+// The view, at the bottom left: Move and Orbit, closer and further, how it looks at the board, and where from.
 import { app } from '../app.js';
+import { press, toggle, tool } from './blocks.js';
 import { goDown, goUp } from './panel.js';
 import { fit, isIso, isTop, lookDown, toggleCamera, zoomBy } from '../scene/cameras.js';
 
@@ -14,9 +15,8 @@ const ICON = {
   leave: '<path d="M12 20V5M6 11l6-6 6 6"/>',
   all: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
 };
-const btn = (id, icon, label, title) =>
-  `<button class="ri" id="${id}" title="${title}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg><span>${label}</span></button>`;
-const pair = (...b) => `<div class="rcol">${b.join('')}</div>`;
+const btn = (id, icon, label, title, off) =>
+  `<button class="ri" id="${id}" data-tip="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg><span>${label}</span></button>`;
 
 export function init() {
   const el = document.getElementById('rail');
@@ -24,16 +24,17 @@ export function init() {
   const draw = () => {
     el.classList.toggle('one', !!app.street);
     if (app.street) return void (el.innerHTML = btn('leave', 'leave', 'Go up', 'Back to the view from above'));
-    el.innerHTML =
-      pair(btn('zin', 'in', 'In', 'Zoom in'), btn('zout', 'out', 'Out', 'Zoom out')) +
-      pair(
-        isIso() ? btn('cam', 'persp', 'Persp', 'Isometric now. Switch to perspective') : btn('cam', 'iso', 'Iso', 'Perspective now. Switch to isometric'),
-        btn('look', 'top', isTop() ? 'Tilt' : 'Top', isTop() ? 'From above now. Tilt the view back' : 'Look straight down'),
-      ) +
-      pair(
-        whole ? btn('all', 'town', 'Center', 'Show downtown') : btn('all', 'all', 'All', 'Show the whole model'),
-        app.S.today ? '' : btn('street', 'street', 'Street', 'Stand on the sidewalk'),
-      );
+    el.innerHTML = [
+      tool('move', 'ri'),
+      tool('orbit', 'ri'),
+      btn('zin', 'in', 'In', 'Zoom in'),
+      btn('zout', 'out', 'Out', 'Zoom out'),
+      btn('street', 'street', 'Street', app.S.today ? 'Only on your board' : 'Stand on the sidewalk', app.S.today),
+      isIso() ? btn('cam', 'persp', 'Persp', 'Isometric now. Switch to perspective') : btn('cam', 'iso', 'Iso', 'Perspective now. Switch to isometric'),
+      btn('look', 'top', isTop() ? 'Tilt' : 'Top', isTop() ? 'From above now. Tilt the view back' : 'Look straight down'),
+      whole ? btn('all', 'town', 'Center', 'Show downtown') : btn('all', 'all', 'All', 'Show the whole model'),
+    ].join('');
+    press();
   };
   draw();
   const again = (id) => {
@@ -43,6 +44,7 @@ export function init() {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.tool) toggle(b.dataset.tool);
     if (b.id === 'zin') zoomBy(1.3);
     if (b.id === 'zout') zoomBy(1 / 1.3);
     if (b.id === 'all') {

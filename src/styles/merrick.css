@@ -76,22 +76,26 @@ input:focus-visible {
 
 /* ---- Where things are: the tools, what is picked and the view on the left, and the panel on the right */
 .app {
-  --edge: 13px;
+  --edge: 12px; /* the same on all four sides, and between the cards */
   --side: 320px; /* the width of both columns */
-  --gap: 16px;
-  --foot: 26px; /* room under both columns */
+  --tools: var(--side); /* the width of a card with tools */
+  --foot: var(--edge); /* room under both columns */
 }
 .left {
   position: absolute;
   z-index: 6;
-  top: calc(14px + env(safe-area-inset-top, 0px));
+  top: calc(var(--edge) + env(safe-area-inset-top, 0px));
   left: max(var(--edge), env(safe-area-inset-left, 0px));
   bottom: calc(var(--foot) + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--gap);
+  gap: var(--edge);
   pointer-events: none;
+}
+.top {
+  display: flex;
+  gap: var(--edge);
 }
 .left > .mod,
 .left > .rail:not(.one) {
@@ -113,13 +117,13 @@ input:focus-visible {
 .right {
   position: absolute;
   z-index: 5;
-  top: calc(16px + env(safe-area-inset-top, 0px));
-  right: max(19px, env(safe-area-inset-right, 0px));
+  top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+  right: max(var(--edge), env(safe-area-inset-right, 0px));
   bottom: calc(var(--foot) + env(safe-area-inset-bottom, 0px));
   width: var(--side);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--edge);
   pointer-events: none;
 }
 #panel {
@@ -644,14 +648,23 @@ input[aria-invalid='true'] {
 }
 
 /* Legend and names over the model */
-/* what the colors mean, at the bottom of the right column and as wide as the panel over it */
+/* what the colors mean, at the bottom middle, in one line where there is room between the columns */
 .legend {
-  flex: none;
+  position: absolute;
+  z-index: 4;
+  bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--side) - 4 * var(--edge));
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 4px 14px;
-  margin-top: auto;
   padding: 10px 16px;
+  border: 1px solid var(--hair2);
+  border-radius: 16px;
+  background: var(--surface);
   font:
     500 12px/18px Inter,
     sans-serif;
@@ -679,25 +692,19 @@ input[aria-invalid='true'] {
 .blocks {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-  max-width: calc(100vw - var(--side) - 48px);
+  gap: var(--edge);
 }
 .tools {
-  width: var(--side);
+  display: flex;
+  width: var(--tools);
+  padding: 8px;
   pointer-events: auto;
 }
-.tools h2 {
-  margin: 0;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--hair2);
-  font:
-    600 12px/16px Inter,
-    sans-serif;
-}
-.tools > div {
-  display: flex;
-  padding: 8px;
+/* with no line around them, as they are drawn */
+.tools,
+.around,
+.rail {
+  border: 0;
 }
 .blocks button {
   display: flex;
@@ -711,7 +718,7 @@ input[aria-invalid='true'] {
   background: transparent;
   color: var(--ink);
   font:
-    500 12px/16px Inter,
+    500 11px/16px Inter,
     sans-serif;
   white-space: nowrap;
   cursor: pointer;
@@ -772,6 +779,10 @@ input[aria-invalid='true'] {
   height: 32px;
   pointer-events: none;
 }
+.blocks svg {
+  width: 22px;
+  height: 22px;
+}
 .blocks svg:not(.own),
 .chip svg:not(.own) {
   fill: none;
@@ -780,17 +791,24 @@ input[aria-invalid='true'] {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-/* the parking block is the smaller one, and the two that are filled in are heavier */
-.blocks [data-tool='deck'] svg {
-  padding: 5px 3px 0;
+/* drawn smaller than the chip that is dragged, with lines as strong as there */
+.blocks svg:not(.own) {
+  stroke-width: 2.3;
 }
-.blocks .own {
-  padding: 1px 0;
+.blocks svg.way {
+  stroke-width: 1.75;
+}
+.blocks [data-tool='cut'] path {
+  stroke-width: 1.9;
+}
+/* the parking block is the smaller one */
+.blocks [data-tool='deck'] svg {
+  padding: 0 2px;
 }
 .hint {
   position: absolute;
-  top: calc(138px + env(safe-area-inset-top, 0px));
-  left: calc(50% + 5px);
+  top: calc(92px + env(safe-area-inset-top, 0px));
+  left: 50%;
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 2 * var(--side) - 64px);
@@ -811,7 +829,7 @@ input[aria-invalid='true'] {
 }
 /* with no tools in the way */
 .bare .hint {
-  top: calc(16px + env(safe-area-inset-top, 0px));
+  top: calc(var(--edge) + env(safe-area-inset-top, 0px));
 }
 .hint .seg {
   margin: 0;
@@ -1023,7 +1041,9 @@ input[aria-invalid='true'] {
 @media (max-width: 1100px) and (min-width: 761px) {
   .app {
     --side: 288px;
-    --gap: 12px;
+  }
+  .legend {
+    column-gap: 10px;
   }
   /* the three checkboxes, and the buttons at the bottom, in one row */
   .boxes {
@@ -1060,19 +1080,38 @@ input[aria-invalid='true'] {
     padding: 6px 14px;
   }
 }
-/* a low window: the view in one row, so there is room for the card */
+/* a low window: lower buttons, so there is room for the card */
 @media (max-height: 740px) and (min-width: 761px) {
-  .rail:not(.one) {
-    padding: 4px 8px;
+  .rail:not(.one) .ri {
+    min-height: 44px;
   }
-  .rcol {
-    flex-direction: row;
-    justify-content: center;
-    gap: 0;
+}
+/* narrower buttons, so both cards and the compass still fit beside the panel */
+@media (max-width: 1000px) and (min-width: 761px) {
+  .app {
+    --tools: 240px;
   }
-  .ri {
-    width: 42px;
-    min-height: 48px;
+}
+/* no room for the colors between the columns: over the whole width, under both of them */
+@media (max-width: 960px) and (min-width: 761px) {
+  .app {
+    --foot: calc(var(--low) + 2 * var(--edge));
+  }
+  .app:has(#legend[hidden]) {
+    --foot: var(--edge);
+  }
+  .legend {
+    left: var(--edge);
+    right: var(--edge);
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
+}
+/* and one card over the other */
+@media (max-width: 895px) and (min-width: 761px) {
+  .blocks {
+    flex-direction: column;
   }
 }
 /* Phone: the model on top with the tools and the view over its lower end, and the card and the panel below */
@@ -1084,13 +1123,17 @@ input[aria-invalid='true'] {
   }
   .app {
     --high: max(62svh, 400px);
-    --gap: 8px;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 12px;
   }
   .view {
     position: relative;
+    flex: none;
     height: var(--high);
   }
-  .left {
+  .left,
+  .top {
     display: contents;
   }
   .rail:not(.one),
@@ -1115,38 +1158,25 @@ input[aria-invalid='true'] {
   .left > .mod {
     width: auto;
   }
-  .rcol {
-    flex-direction: row;
-    justify-content: space-around;
+  .rail:not(.one) {
+    grid-template-columns: repeat(8, 1fr);
   }
   .ri {
-    width: 46px;
     min-height: 48px;
-    gap: 2px;
+    font-size: 10px;
   }
   .blocks {
     top: calc(var(--high) - 72px);
-    flex-wrap: nowrap;
-    max-width: none;
+    gap: 8px;
   }
   .tools {
     flex: 1;
     width: auto;
-  }
-  .tools h2 {
-    display: none;
-  }
-  .tools > div {
     padding: 4px 2px;
   }
   .blocks button {
-    padding: 4px 0;
+    padding: 5px 0;
     font-size: 10px;
-    line-height: 13px;
-  }
-  .blocks svg {
-    width: 24px;
-    height: 26px;
   }
   .hint,
   .bare .hint {
@@ -1162,10 +1192,10 @@ input[aria-invalid='true'] {
     display: contents;
   }
   .legend {
-    position: absolute;
-    z-index: 5;
     inset: 8px 12px auto;
-    margin: 0;
+    transform: none;
+    width: auto;
+    max-width: none;
     padding: 7px 14px;
     border-radius: 10px;
     flex-wrap: nowrap;
@@ -1184,13 +1214,19 @@ input[aria-invalid='true'] {
   .legend > :last-child {
     margin-right: auto;
   }
+  .left > #info {
+    order: 2;
+  }
+  #panel {
+    order: 3;
+  }
   .left > #info,
   #panel {
     position: relative;
     inset: auto;
     width: auto;
     max-height: none;
-    margin: 12px;
+    margin: 12px 12px 0;
   }
   .mod > .body {
     overflow: visible;

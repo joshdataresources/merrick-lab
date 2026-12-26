@@ -107,7 +107,7 @@ test('the whole school is on its lot, which can be edited: its lines move, and s
   await ready(page);
   const school = await page.evaluate(() => window.__merrick.P.find((b) => b.cell && b.into === undefined && b.name === 'School' && b.zone === 'public').id),
     size = () => page.evaluate((i) => { const r = window.__merrick.P[i].foot[0][0]; return Math.abs(r.reduce((a, [x, y], k) => { const [u, v] = r[(k + 1) % r.length]; return a + x * v - u * y; }, 0)) / 2; }, school);
-  await flat(page); // clear of the bar with the tools
+  await flat(page, 3); // clear of the cards
   await layer(page, 'Edit lots');
   const p = await spot(page, 200, 980);
   await page.mouse.click(p.x, p.y);

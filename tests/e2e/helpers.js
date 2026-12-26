@@ -71,7 +71,9 @@ export const flat = async (page, out = 2) => {
   await page.locator('#compass').click();
   for (let i = 0; i < out; i++) await page.locator('#zout').click();
 };
-export const tool = (page, name) => page.locator('#blocks, #around').getByRole('button', { name, exact: true });
+export const tool = (page, name) => page.locator('#blocks, #rail').getByRole('button', { name, exact: true });
+/** The list of hours shows this time. */
+export const timeIs = (page, t) => expect.poll(() => page.locator('#clock').evaluate((e) => e.selectedOptions[0].textContent)).toBe(t);
 export const tab = (page, name) => page.getByRole('tab', { name, exact: true }).click();
 /** What the tools work on: 'Edit buildings' or 'Edit lots', on the Build tab. */
 export const layer = async (page, name) => {

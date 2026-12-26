@@ -24,7 +24,6 @@ const KEY = 10; // ft for each press of an arrow key
 const ABOVE = 34; // px from the roof to its handle
 const APART = 46; // px between two handles, so a finger finds the right one
 const COUNT = [36, 80]; // px from the roof's handle up to the middle of the count, and half the count's width
-const TOP = 148; // px. The handle stays this far down, so the count is below the bar at the top of the screen
 const FAR = 600; // ft. A pull this long shows how far a side can go
 const LEAST_PX = 6; // px of pulling for one floor, when the view is too far away or too steep to show one
 const v = new THREE.Vector3();
@@ -80,8 +79,8 @@ function roofOf(b) {
   return [[0, 1].map((k) => (Math.min(...pts.map((c) => c[k])) + Math.max(...pts.map((c) => c[k]))) / 2), (b.up || 0) + b.H];
 }
 
-/** On a phone the legend is at the top, and has more rows when more is on the board. */
-const highest = () => (app.VW > 760 ? TOP : document.getElementById('legend').getBoundingClientRect().bottom + 24 + COUNT[0]);
+/** How far up the handle on the roof goes, so the count over it stays under the tools, or on a phone under the colors' key. */
+const highest = () => document.getElementById(app.VW > 760 ? 'blocks' : 'legend').getBoundingClientRect().bottom + 24 + COUNT[0];
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const unit = (b) => (b.deck || b.lot ? 'level' : 'floor');
 const units = (b) => `${unit(b)}${b.floors === 1 ? '' : 's'}`;

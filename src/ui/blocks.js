@@ -1,7 +1,8 @@
 // The tools at the top left, the same ones in every tab, on two cards: what works on the things that are there, and what puts
 // new ones on the board. The Build tab says whether they work on the buildings, or on the lots under them. Select, which picks,
-// moves and stretches, is the one to come back to, and is beside the compass with Move and Orbit (around.js). An object can be dragged onto the board, or picked with a tap and then put on
-// it. What a tool does shows when one hovers over it.
+// moves and stretches, is the first one and the one to come back to. Move and Orbit are tools too, and are with the buttons of
+// the view (rail.js). An object can be dragged onto the board, or picked with a tap and then put on it. What a tool does shows
+// when one hovers over it.
 import { app, onBoard } from '../app.js';
 import { standing } from '../layout/board.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
@@ -25,12 +26,16 @@ const ICON = {
   erase: '<path d="M13 28l-7-7a2 2 0 010-2.800L17.200 7a2 2 0 012.800 0l7 7a2 2 0 010 2.800L15.800 28z"/><path d="M11.500 12.700l9.800 9.800M11 29h17"/>',
 };
 const svg = (k) => ICONS[k] ?? `<svg viewBox="0 0 34 36" aria-hidden="true">${ICON[k]}</svg>`;
-const NAME = { building: 'Building', deck: 'Parking', park: 'Park', label: 'Label', cut: 'Cut', merge: 'Merge', erase: 'Erase' };
-const CARDS = [['Modify', ['cut', 'merge', 'erase']], ['Objects', ['building', 'deck', 'park', 'label']]];
+const NAME = { select: 'Select', move: 'Move', orbit: 'Orbit', building: 'Building', deck: 'Parking', park: 'Park', label: 'Label', cut: 'Cut', merge: 'Merge', erase: 'Erase' };
+const CARDS = [['Modify', ['select', 'cut', 'merge', 'erase']], ['Objects', ['building', 'deck', 'park', 'label']]];
 const OBJECTS = CARDS[1][1];
+/** What a drag on the model does: the tools that change nothing, and the one to come back to. With their keys. */
+export const WAYS = { select: 'V', move: 'H', orbit: 'O' };
 /** What each tool does, for the bubble over it: for buildings, and for lots where that is something else. */
 const TIP = {
   select: ['Tap a building to pick it. Then drag it to move it, and pull its handles to stretch it or add floors. A drag on anything else slides the view. Esc lets go of what is picked.', 'Tap a lot to pick it. Pull its orange handles to move its lot lines. A drag on anything else slides the view.'],
+  move: ['Dragging slides the view and changes nothing on the board. Hold Space to do it for a moment with any tool.'],
+  orbit: ['Dragging turns the view and changes nothing on the board.'],
   building: ['Tap a lot to put a building on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
   deck: ['Tap a lot to put parking on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
   park: ['Tap a lot to make it a park. Press and drag over lots to make more, or drag this button onto a lot. What stands there goes.'],
@@ -87,11 +92,11 @@ export function say(text) {
 
 /** Marks the tool, or the zone to paint with, that is picked. */
 export const press = () => {
-  const buttons = [...document.querySelectorAll('#blocks [data-tool], #around [data-tool]')],
+  const buttons = [...document.querySelectorAll('#blocks [data-tool], #rail [data-tool]')],
     on = app.hand ? 'move' : app.tool;
   for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.tool === on);
   for (const b of document.querySelectorAll('#panel [data-zone]')) b.setAttribute('aria-pressed', app.tool === 'paint' && b.dataset.zone === app.paint);
-  for (const b of buttons) if (TIP[b.dataset.tool]) b.dataset.tip = say_(TIP[b.dataset.tool]);
+  for (const b of buttons) b.dataset.tip = say_(TIP[b.dataset.tool]);
   el().querySelector('[data-tool="erase"]').disabled = app.S.layer === 'lot';
 };
 
@@ -150,7 +155,10 @@ export function paintWith(zone) {
   setTool(same ? 'select' : 'paint');
 }
 
-const tool = (k) => `<button data-tool="${k}" data-tip="" aria-pressed="false">${svg(k)}<span>${NAME[k]}</span></button>`;
+/** The button of a tool. It is the same one on its card and in the view, where it has the look of the buttons around it. */
+export const tool = (k, look = '') => `<button class="${look}" data-tool="${k}"${WAYS[k] ? ` data-keys="${WAYS[k]}" aria-keyshortcuts="${WAYS[k]}"` : ''} aria-pressed="false">${svg(k)}<span>${NAME[k]}</span></button>`;
+/** Picks the tool of a button that was pressed. The one that is on goes back to Select. */
+export const toggle = (k) => setTool(app.tool === k ? 'select' : k);
 /** Today and the view from the street are for looking, so they have no tools. The ones that move the view stay, but not on the street. */
 export function show() {
   const on = onBoard() && !app.street && !app.detail;
@@ -160,7 +168,7 @@ export function show() {
 }
 
 export function init() {
-  el().innerHTML = CARDS.map(([name, list]) => `<div class="tools glass" role="group" aria-label="${name}"><h2>${name}</h2><div>${list.map(tool).join('')}</div></div>`).join('');
+  el().innerHTML = CARDS.map(([name, list]) => `<div class="tools glass" role="group" aria-label="${name}">${list.map((k) => tool(k)).join('')}</div>`).join('');
   press();
   const chip = document.getElementById('chip');
   let held = null, // the block being dragged off the bar
@@ -222,6 +230,6 @@ export function init() {
     // the click that ends a drag is not a tap
     if (!b || dragged) return (dragged = false);
     const { tool: t } = b.dataset;
-    if (t) setTool(app.tool === t ? 'select' : t);
+    if (t) toggle(t);
   });
 }

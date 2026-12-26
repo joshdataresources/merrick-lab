@@ -53,7 +53,7 @@ test('one card for the lot, its zone and the block on it, also from a tap on its
   await expect(page.locator('#zone')).toHaveValue('T3');
   // on a slanted lot a straight box leaves some ground open. A tap there still picks the block
   await page.locator('#look').click();
-  await page.locator('#zout').click(); // clear of the bar with the tools
+  for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the cards
   await tap(page, SLANTED);
   await button(page, 'Modify building design details').click();
   await page.getByLabel('Straight box', { exact: true }).check();
@@ -265,7 +265,7 @@ test('opens with the layout the user laid out, the school with its fields, and ?
   await expect(name).toBeVisible();
   const box = await name.boundingBox();
   expect(Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y)).toBeLessThan(30);
-  await page.locator('#zout').click(); // clear of the bar with the tools
+  for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the cards
   // nothing stands on the ball fields and the playground, and nothing can
   await tap(page, [450, 1000]);
   await expect(page.locator('#info .ihead h2')).toHaveText('School fields');
@@ -586,6 +586,7 @@ test('paints a zone onto lots through the blocks on them, and changes it on the 
   await button(page, 'Undo').click();
   expect(await page.evaluate((i) => window.__merrick.P[i].zone, lot)).toBe('T3');
   // a house lot stays T2: its card names the zone, there is no T2 to paint with, and paint leaves it
+  for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the cards
   await tap(page, SINGLE);
   await expect(page.locator('#zone')).toHaveCount(0);
   await expect(page.locator('#info')).toContainText('T2, single family');

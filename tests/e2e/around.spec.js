@@ -1,7 +1,8 @@
-// Getting around without changing anything: Select, Move and Orbit, and their keys.
+// Getting around without changing anything: Select with the tools, Move and Orbit with the view, and their keys.
 import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, layer, masses, places, reload, roof, spot, tab, tap, tapId, test, tool } from './helpers.js';
 
-const on = (page) => page.locator('#around [aria-pressed="true"]').allInnerTexts();
+/** The tools that are on, on all their cards. */
+const on = (page) => page.locator('#blocks [aria-pressed="true"], #rail [aria-pressed="true"]').allInnerTexts();
 const cam = (page) => page.evaluate(() => window.__merrick.cam());
 const sel = (page) => page.evaluate(() => window.__merrick.sel);
 const heading = (page) => page.evaluate(() => window.__merrick.heading());
@@ -26,9 +27,10 @@ const slid = ({ x, y, turned }, dx, dy) => {
   expect(Math.abs(x - dx) + Math.abs(y - dy), `${x} ${y}`).toBeLessThan(10);
 };
 
-test('Select, Move and Orbit are beside the compass, and one of them is on', async ({ page }) => {
-  await expect(page.locator('#around').getByRole('button')).toHaveText(['Select', 'Move', 'Orbit', 'N']);
-  await expect(page.locator('#blocks').getByRole('button', { name: 'Select', exact: true })).toHaveCount(0);
+test('Select is with the tools, Move and Orbit are with the view, and one of all of them is on', async ({ page }) => {
+  await expect(page.locator('#blocks').getByRole('button')).toHaveText(['Select', 'Cut', 'Merge', 'Erase', 'Building', 'Parking', 'Park', 'Label']);
+  await expect(page.locator('#rail').getByRole('button')).toHaveText(['Move', 'Orbit', 'In', 'Out', 'Street', 'Persp', 'Top', 'All']);
+  await expect(page.locator('#around').getByRole('button')).toHaveText(['N']);
   expect(await on(page)).toEqual(['Select']);
   for (const [name, key, says] of [['Move', 'H', 'slides the view'], ['Orbit', 'O', 'turns the view'], ['Select', 'V', 'Tap a building to pick it']]) {
     const b = button(page, name);
@@ -39,19 +41,27 @@ test('Select, Move and Orbit are beside the compass, and one of them is on', asy
     await expect(page.locator('#tip')).toContainText(says);
     await expect(page.locator('#tip kbd')).toHaveText(key);
     await expect(b).toHaveAttribute('aria-keyshortcuts', key);
-    // the one that is on stays on
+    // a second tap goes back to Select, like with the other tools
     await b.click();
-    expect(await on(page)).toEqual([name]);
+    expect(await on(page)).toEqual(['Select']);
   }
-  // another tool takes over, and none of the three is on
   await tool(page, 'Cut').click();
-  expect(await on(page)).toEqual([]);
+  expect(await on(page)).toEqual(['Cut']);
+  // the buttons of the view change what they say, and the tool stays on
+  await button(page, 'Move').click();
+  await button(page, 'Persp').click();
+  await button(page, 'Top').click();
+  expect(await on(page)).toEqual(['Move']);
+  await button(page, 'Tilt').click();
+  await button(page, 'Iso').click();
   // on the street there is nothing to slide or turn
   await page.keyboard.press('Escape');
   await button(page, 'Street').click();
   const p = await spot(page, 0, 250);
   await page.mouse.click(p.x, p.y);
   await expect(button(page, 'Go up')).toBeVisible();
+  await expect(page.locator('#rail').getByRole('button')).toHaveText(['Go up']);
+  await expect(page.locator('#blocks')).toBeHidden();
   await expect(page.locator('#around').getByRole('button')).toHaveText(['N']);
   await button(page, 'Go up').click();
   expect(await on(page)).toEqual(['Select']);
@@ -242,9 +252,9 @@ test('letters and Space still do their own work where one types, and on a button
   // reached with Tab, Space presses it
   await button(page, 'Select').click();
   await page.keyboard.press('Tab');
-  await expect(button(page, 'Move')).toBeFocused();
+  await expect(button(page, 'Cut')).toBeFocused();
   await page.keyboard.press(' ');
-  expect(await on(page)).toEqual(['Move']);
+  expect(await on(page)).toEqual(['Cut']);
 });
 
 test('undo and redo work from the keyboard, also right after a checkbox, a menu or the time', async ({ page }) => {
@@ -259,7 +269,7 @@ test('undo and redo work from the keyboard, also right after a checkbox, a menu 
   await expect(redo).toBeDisabled();
   for (const touch of [
     async () => { await tab(page, 'Display'); await page.locator('[data-show=trees]').click(); },
-    async () => { await page.locator('#time select').selectOption('jun'); await page.locator('#time select').focus(); },
+    async () => { await page.locator('#day').selectOption('jun'); await page.locator('#day').focus(); },
     async () => { await page.locator('#time input[type=range]').click(); },
     async () => {},
   ]) {

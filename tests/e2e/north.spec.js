@@ -1,5 +1,5 @@
 // True north: how the map opens, and the compass.
-import { button, expect, reload, test } from './helpers.js';
+import { button, expect, reload, test, tool } from './helpers.js';
 
 const SUNRISE = [[-1300, -495.6], [1300, -495.6]]; // from west to east, in the design's axes
 /** How many degrees a line from west to east goes up on the screen. */
@@ -22,13 +22,13 @@ const near = (a, b, by) => Math.abs(((a - b + 540) % 360) - 180) < by;
 const shows = async (page, part, where, by = 2) =>
   expect.poll(async () => near(await ring(page, part), typeof where === 'function' ? await where() : where, by), { message: part }).toBe(true);
 const turnView = async (page, by) => {
-  await page.locator('#around').getByRole('button', { name: 'Orbit', exact: true }).click();
+  await tool(page, 'Orbit').click();
   const from = await page.evaluate(() => [[-300, -495], [0, 250]].map((p) => window.__merrick.at(p)).find((p) => document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS'));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + by, from.y, { steps: 6 });
   await page.mouse.up();
-  await page.locator('#around').getByRole('button', { name: 'Select', exact: true }).click();
+  await tool(page, 'Select').click();
 };
 
 test('the map opens with true north up, and Sunrise Hwy goes up to the east', async ({ page }) => {
@@ -47,28 +47,20 @@ test('the map opens with true north up, and Sunrise Hwy goes up to the east', as
   expect(await tilt(page)).toBeCloseTo(slant, 0);
 });
 
-test('the compass is small, is beside the time at the bottom middle, and points to true north', async ({ page }) => {
-  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 700], [1024, 768], [800, 600], [390, 844], [360, 740]]) {
+test('the compass has a card of its own beside the tools, covers nothing, and points to true north', async ({ page }) => {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 700], [1024, 768], [900, 640], [800, 600], [390, 844], [360, 740]]) {
     await page.setViewportSize({ width, height });
     await expect(async () => {
-      const [card, time, rail, other, art, b] = await Promise.all(['#around', '#time', '#rail', '#zin', '#compass svg', '#compass'].map((s) => page.locator(s).boundingBox()));
+      const at = (s) => page.locator(s).boundingBox(),
+        [card, b, art, first] = await Promise.all(['#around', '#compass', '#compass svg', '#blocks .tools:first-child'].map(at));
       expect(b.x >= card.x && b.x + b.width <= card.x + card.width + 0.5 && b.y >= card.y && b.y + b.height <= card.y + card.height + 0.5, `${width}`).toBe(true);
-      expect(art.width <= other.width && art.height <= other.height, `${width}`).toBe(true);
-      expect(Math.min(b.width, b.height), `${width}`).toBeGreaterThanOrEqual(38);
-      // on the left of the time, or right over it where there is no room
-      const [side, over] = [time.x - card.x - card.width, time.y - card.y - card.height];
-      expect(side >= 0 && side <= 16 ? Math.abs(card.y + card.height - time.y - time.height) < 1 : over >= 0 && over <= 16, `${width} ${side} ${over}`).toBe(true);
-      // both of them together are in the middle between the two columns
-      if (width > 960) {
-        const [l, r] = [rail.x + rail.width, (await page.locator('#panel').boundingBox()).x],
-          [a, z] = [Math.min(card.x, time.x), Math.max(card.x + card.width, time.x + time.width)];
-        expect(a, `${width}`).toBeGreaterThan(l);
-        expect(z, `${width}`).toBeLessThan(r);
-        expect(Math.abs((a + z) / 2 - (l + r) / 2), `${width}`).toBeLessThan(6);
-      }
-      for (const n of ['In', 'Top', 'Street']) {
-        const o = await button(page, n).boundingBox();
-        expect(o.x + o.width <= card.x + 0.5 || card.x + card.width <= o.x + 0.5 || o.y + o.height <= card.y + 0.5 || card.y + card.height <= o.y + 0.5, `${width} ${n}`).toBe(true);
+      expect(art.width, `${width}`).toBeLessThanOrEqual(48);
+      expect(Math.min(b.width, b.height), `${width}`).toBeGreaterThanOrEqual(44);
+      if (width > 760) expect([card.y, card.height, card.width].map(Math.round), `${width}`).toEqual([first.y, first.height, 68].map(Math.round));
+      expect(card.x >= 0 && card.x + card.width <= width, `${width}`).toBe(true);
+      for (const s of ['#blocks .tools:first-child', '#blocks .tools:last-child', '#rail', '#legend', '#panel', '#time']) {
+        const o = await at(s);
+        expect(o.x + o.width <= card.x + 0.5 || card.x + card.width <= o.x + 0.5 || o.y + o.height <= card.y + 0.5 || card.y + card.height <= o.y + 0.5, `${width} ${s}`).toBe(true);
       }
     }).toPass({ timeout: 3000 });
   }

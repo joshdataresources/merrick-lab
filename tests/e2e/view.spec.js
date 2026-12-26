@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { button, DECK, expect, look as style, places, reload, spot, tab, tapId, test } from './helpers.js';
+import { button, DECK, expect, look as style, places, reload, spot, tab, tapId, test, timeIs } from './helpers.js';
 
 const WALK = [22, 300], // on the sidewalk of Merrick Ave
   cam = (page) => page.evaluate(() => window.__merrick.cam()),
@@ -161,7 +161,7 @@ test('the render look has daylight that follows the day and the time', async ({ 
   await expect.poll(() => page.evaluate(() => window.__merrick.still()), { timeout: 60_000 }).toBeGreaterThan(0.01);
   const id = await page.evaluate(() => window.__merrick.P.find((b) => b.deck && b.into === undefined).id);
   expect(await page.evaluate((i) => window.__merrick.fills(i), id)).toHaveLength(1);
-  await expect(page.locator('#clock')).toHaveText('3:00 pm');
+  await timeIs(page, '3:00 pm');
   // the same part of the town: light at 9:30 am, dark at 6:30 pm in December
   const tone = async () => {
       await expect.poll(() => page.evaluate(() => window.__merrick.still()), { timeout: 60_000 }).toBeGreaterThan(0.01);
@@ -174,11 +174,11 @@ test('the render look has daylight that follows the day and the time', async ({ 
       }, shot);
     };
   await page.locator('#hour').fill(`${9.5 * 60}`);
-  await expect(page.locator('#clock')).toHaveText('9:30 am');
+  await timeIs(page, '9:30 am');
   const morning = await tone();
   await page.locator('#hour').fill(`${18.5 * 60}`);
   await page.locator('#day').selectOption('dec');
-  await expect(page.locator('#clock')).toHaveText('6:30 pm');
+  await timeIs(page, '6:30 pm');
   expect(await tone()).toBeLessThan(0.5 * morning);
   await page.getByLabel('Daylight and real materials', { exact: true }).uncheck();
   await expect(page.locator('#legend')).toBeVisible();

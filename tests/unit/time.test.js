@@ -13,7 +13,7 @@ describe('day and night go by the sun', () => {
     expect(dusk[4]).toBeLessThan(1);
   });
 
-  it('picks the four times by the sun of the day that is set', () => {
+  it('picks the five times by the sun of the day that is set', () => {
     for (const d of Object.keys(DAYS)) {
       const p = picks(d),
         up = (k) => sunAt(d, p[k]).up,
@@ -21,6 +21,8 @@ describe('day and night go by the sun', () => {
       // on the clock in steps of 5 minutes, like the slider
       for (const k in p) expect(p[k] * 12, `${d} ${k}`).toBeCloseTo(Math.round(p[k] * 12), 6);
       expect(Math.max(...Array.from({ length: 288 }, (_, i) => sunAt(d, i / 12).up))).toBeCloseTo(up('day'), 1);
+      expect(Math.abs(up('rise'))).toBeLessThan(0.6);
+      expect(p.rise).toBeLessThan(p.day);
       expect(Math.abs(up('golden') - 6)).toBeLessThan(0.6);
       expect(Math.abs(up('dusk') + 3)).toBeLessThan(0.6);
       expect(up('night')).toBeLessThanOrEqual(-17.4);

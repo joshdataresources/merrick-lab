@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sunAt, towardSun } from '../../src/look/sun.js';
-import { button, expect, reload, spot, tab, test } from './helpers.js';
+import { button, expect, reload, spot, tab, test, timeIs } from './helpers.js';
 
 const light = (page) => page.evaluate(() => window.__merrick.light()),
   clock = (page) => page.locator('#clock'),
@@ -66,16 +66,16 @@ test('the interface is light, dark or like the device, and remembers it', async 
 });
 
 test('one time for the map and the street, kept when going down and back up', async ({ page }) => {
-  await expect(clock(page)).toHaveText('3:00 pm');
+  await timeIs(page, '3:00 pm');
   await slide(page, 20.5);
-  await expect(clock(page)).toHaveText('8:30 pm');
+  await timeIs(page, '8:30 pm');
   await goDown(page);
   await expect(clock(page)).toBeVisible();
-  await expect(clock(page)).toHaveText('8:30 pm');
+  await timeIs(page, '8:30 pm');
   expect(await light(page)).toMatchObject({ hour: 20.5, night: 1 });
   await page.locator('#hour').fill(`${9 * 60}`);
   await button(page, 'Go up').click();
-  await expect(clock(page)).toHaveText('9:00 am');
+  await timeIs(page, '9:00 am');
   expect(await light(page)).toMatchObject({ hour: 9, night: 0 });
   // there is no second place for it
   await tab(page, 'Display');
@@ -86,7 +86,7 @@ test('the time that was picked last comes back in that browser', async ({ page }
   await page.locator('#day').selectOption('dec');
   await slide(page, 13.25);
   await reload(page);
-  await expect(clock(page)).toHaveText('1:15 pm');
+  await timeIs(page, '1:15 pm');
   await expect(page.locator('#day')).toHaveValue('dec');
   expect(await light(page)).toMatchObject({ day: 'dec', hour: 13.25 });
 });
@@ -112,22 +112,61 @@ test('the shadows on the map come from the real sun, and there are none at night
   expect(sum(at[1][0])).toBeGreaterThan(sum(at[2][0]));
 });
 
-test('quick picks go by the sun of the day, and the slider marks sunrise and sunset', async ({ page }) => {
-  for (const [name, time, night] of [['Day', '12:45 pm', 0], ['Golden hour', '6:15 pm', 0], ['Dusk', '7:05 pm', null], ['Night', '8:25 pm', 1]]) {
+test('quick picks go by the sun of the day, and so do the colors of the slider', async ({ page }) => {
+  await expect(page.locator('#time [data-pick]')).toHaveText(['Sunrise', 'Day', 'Golden hour', 'Dusk', 'Night']);
+  for (const [name, time, night] of [['Sunrise', '6:45 am', 0], ['Day', '12:45 pm', 0], ['Golden hour', '6:15 pm', 0], ['Dusk', '7:05 pm', null], ['Night', '8:25 pm', 1]]) {
     await button(page, name).click();
-    await expect(clock(page)).toHaveText(time);
-    await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true');
+    await timeIs(page, time);
+    await expect(page.locator('#time [aria-pressed="true"]')).toHaveText([name]);
     const n = (await light(page)).night;
     if (night === null) expect(n > 0.2 && n < 0.8).toBe(true);
     else expect(n).toBe(night);
   }
-  const marks = () => page.locator('#time [data-mark]').evaluateAll((l) => l.map((e) => [e.textContent, e.dataset.tip, e.getBoundingClientRect().x])),
-    sep = await marks();
-  expect(sep.map((m) => m.slice(0, 2))).toEqual([['Sunrise', '6:45 am'], ['Sunset', '6:48 pm']]);
+  const sky = () => page.locator('#time').evaluate((e) => ['--rise', '--set'].map((v) => +e.style.getPropertyValue(v))),
+    sep = await sky();
+  expect(sep.map((v) => v * 24)).toEqual([expect.closeTo(6.75, 1), expect.closeTo(18.8, 1)]);
   await page.locator('#day').selectOption('jun');
-  const jun = await marks();
-  expect(jun[0][2]).toBeLessThan(sep[0][2]);
-  expect(jun[1][2]).toBeGreaterThan(sep[1][2]);
+  const jun = await sky();
+  expect(jun[0]).toBeLessThan(sep[0]);
+  expect(jun[1]).toBeGreaterThan(sep[1]);
+});
+
+test('the time is a list of the 24 hours, and shows whatever time is set', async ({ page }) => {
+  const lines = () => clock(page).locator('option').allTextContents(),
+    knob = () => page.locator('#hour').inputValue();
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue('sep');
+  expect((await lines()).length).toBe(24);
+  expect([(await lines())[0], (await lines())[12], (await lines())[23]]).toEqual(['12:00 am', '12:00 pm', '11:00 pm']);
+  // an hour that is chosen moves the slider and the light
+  await page.getByLabel('Time', { exact: true }).selectOption('6:00 pm');
+  expect((await light(page)).hour).toBe(18);
+  expect(await knob()).toBe('1080');
+  // a time between two hours has its place in the list for as long as it is set
+  await slide(page, 17.25);
+  await timeIs(page, '5:15 pm');
+  expect((await lines()).slice(16, 20)).toEqual(['4:00 pm', '5:00 pm', '5:15 pm', '6:00 pm']);
+  await button(page, 'Dusk').click();
+  await timeIs(page, '7:05 pm');
+  expect((await lines()).slice(18, 21)).toEqual(['6:00 pm', '7:00 pm', '7:05 pm']);
+  expect((await lines()).length).toBe(25);
+  await clock(page).selectOption('8:00 pm');
+  expect((await lines()).length).toBe(24);
+  // both ends of the slider are midnight
+  for (const h of [0, 24]) {
+    await slide(page, h);
+    await timeIs(page, '12:00 am');
+  }
+  // the arrow keys go hour by hour
+  await clock(page).selectOption('9:00 am');
+  await slide(page, 9.5);
+  await clock(page).selectOption('10:00 am');
+  expect((await light(page)).hour).toBe(10);
+  // it follows while the day is played, and opens at the time that was set
+  await button(page, 'Play the day').click();
+  await expect.poll(async () => (await lines()).length).toBe(25);
+  await clock(page).dispatchEvent('pointerdown');
+  await expect(button(page, 'Play the day')).toBeVisible();
+  await timeIs(page, '10:00 am');
 });
 
 test('Play the day runs from sunrise to sunset and goes back to the time that was set', async ({ page }) => {
@@ -156,21 +195,23 @@ test('Play the day runs from sunrise to sunset and goes back to the time that wa
   expect((await light(page)).hour).toBe(17);
 });
 
-test('the time bar can always be reached and covers nothing', async ({ page }) => {
-  for (const [width, height] of [[1440, 800], [1280, 720], [1110, 700], [1024, 768], [900, 700], [768, 1024], [390, 844]]) {
+test('the time is under the panel and as wide, can always be reached and covers nothing', async ({ page }) => {
+  for (const [width, height] of [[1440, 800], [1280, 720], [1110, 700], [1024, 768], [900, 700], [800, 600], [768, 1024], [390, 844], [360, 740]]) {
     await page.setViewportSize({ width, height });
-    const at = (s) => page.locator(s).boundingBox(),
-      bar = await at('#time');
-    expect(bar.x, `${width}`).toBeGreaterThanOrEqual(0);
-    expect(bar.x + bar.width, `${width}`).toBeLessThanOrEqual(width);
-    // what stands over it moves a moment after it gets a second row
+    const at = (s) => page.locator(s).boundingBox();
+    // what stands over the colors' key moves a moment after it gets a second row
     await expect(async () => {
-      const bar = await at('#time');
+      const [bar, panel] = [await at('#time'), await at('#panel')];
+      expect([bar.x, bar.width].map(Math.round), `${width}`).toEqual([panel.x, panel.width].map(Math.round));
+      if (width > 760) expect(bar.y, `${width}`).toBeGreaterThanOrEqual(panel.y + panel.height + 8);
       for (const s of ['#rail', '#panel', '#legend', '#blocks', '#around']) {
         const b = await at(s);
         expect(b.x + b.width <= bar.x + 0.5 || bar.x + bar.width <= b.x + 0.5 || b.y + b.height <= bar.y + 0.5 || bar.y + bar.height <= b.y + 0.5, `${width} ${s}`).toBe(true);
       }
     }).toPass({ timeout: 3000 });
+    const bar = await at('#time');
+    expect(bar.x, `${width}`).toBeGreaterThanOrEqual(0);
+    expect(bar.x + bar.width, `${width}`).toBeLessThanOrEqual(width);
     // nothing in it is cut off or on top of something else
     expect(await page.locator('#time').evaluate((e) => e.scrollWidth - e.clientWidth), `${width}`).toBeLessThanOrEqual(0);
     for (const s of ['#day', '#play', '#hour', '#clock', '[data-pick="night"]']) {

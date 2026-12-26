@@ -20,21 +20,21 @@
         <p class="hint glass" id="hint" aria-live="polite" hidden></p>
         <div class="chip" id="chip" aria-hidden="true" hidden></div>
       </section>
-      <!-- the tools, what is picked under them, and the view at the bottom -->
+      <!-- the tools and the compass, what is picked under them, and the view at the bottom -->
       <div class="left">
-        <div class="blocks" id="blocks" role="toolbar" aria-label="Build on the board"></div>
+        <div class="top">
+          <div class="blocks" id="blocks" role="toolbar" aria-label="Build on the board"></div>
+          <nav class="around glass" id="around" aria-label="Compass"></nav>
+        </div>
         <section class="mod glass" id="info" tabindex="-1" aria-live="polite" hidden></section>
         <nav class="rail glass" id="rail" aria-label="View"></nav>
       </div>
-      <!-- the bottom middle: how to get around, and the time -->
-      <div class="middle">
-        <nav class="around glass" id="around" aria-label="Getting around"></nav>
-        <section class="time glass" id="time" aria-label="Time of day"></section>
-      </div>
-      <!-- the panel, and under it what the colors mean -->
+      <!-- what the colors mean, at the bottom middle -->
+      <div class="legend" id="legend"></div>
+      <!-- the panel, and the time under it -->
       <div class="right">
         <section class="mod glass" id="panel" aria-label="Downtown"></section>
-        <div class="legend glass" id="legend"></div>
+        <section class="time glass" id="time" aria-label="Time of day"></section>
       </div>
     </div>
     <div id="tip" class="glass" role="tooltip" hidden></div>
