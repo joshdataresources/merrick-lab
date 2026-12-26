@@ -12,7 +12,7 @@ test('what is picked shows on the left under the tools, and the panel on the rig
   const [tools, objects] = await Promise.all([0, 1].map((k) => page.locator('#blocks .tools').nth(k).boundingBox())),
     panel = await box(page, '#panel'),
     rail = await box(page, '#rail');
-  await expect(page.locator('#blocks h2')).toHaveText(['Select & modify', 'Objects']);
+  await expect(page.locator('#blocks h2')).toHaveText(['Modify', 'Objects']);
   expect(objects.x).toBeGreaterThan(tools.x + tools.width);
   await tap(page, HOUSE);
   const card = await box(page, '#info');
@@ -193,11 +193,11 @@ test('a label can be put on the board, renamed, moved and taken off, and it is k
   await page.keyboard.press('Enter');
   const b = await own('Market').boundingBox(),
     from = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await tool(page, 'Label').click();
   await drag(page, from, { x: from.x + 90, y: from.y + 40 });
   await page.mouse.up();
   await expect.poll(async () => (await labels())[0][1]).not.toBe(x);
   // a name with nothing in it is no label
-  await tool(page, 'Label').click();
   await page.mouse.click(560, 520);
   await page.keyboard.press('Enter');
   expect((await labels()).length).toBe(1);

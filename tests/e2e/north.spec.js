@@ -22,12 +22,13 @@ const near = (a, b, by) => Math.abs(((a - b + 540) % 360) - 180) < by;
 const shows = async (page, part, where, by = 2) =>
   expect.poll(async () => near(await ring(page, part), typeof where === 'function' ? await where() : where, by), { message: part }).toBe(true);
 const turnView = async (page, by) => {
-  // a drag that starts on a street turns the view, and one that starts on a block would move it
+  await page.locator('#around').getByRole('button', { name: 'Orbit', exact: true }).click();
   const from = await page.evaluate(() => [[-300, -495], [0, 250]].map((p) => window.__merrick.at(p)).find((p) => document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS'));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + by, from.y, { steps: 6 });
   await page.mouse.up();
+  await page.locator('#around').getByRole('button', { name: 'Select', exact: true }).click();
 };
 
 test('the map opens with true north up, and Sunrise Hwy goes up to the east', async ({ page }) => {

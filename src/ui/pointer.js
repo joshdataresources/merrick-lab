@@ -1,6 +1,6 @@
-// What a tap, a drag and a hover do on the model. It goes by the tool at the top left, and by what the tools work on:
-// the buildings, or the lots under them. With Select, a tap picks and a drag moves only what it started on. A drag that
-// starts on nothing turns the view.
+// What a tap, a drag and a hover do on the model. It goes by the tool, and by what the tools work on: the buildings, or the
+// lots under them. With Select, a tap picks, and a drag moves only what was picked before it. A drag on anything else slides
+// the view, so nothing is moved by accident. With Move and Orbit, and while Space is held, there is only the view.
 import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
 import { change, tryOut } from '../changes.js';
@@ -11,12 +11,13 @@ import { groundOf, shift } from '../layout/edits.js';
 import { crossLine, sizeText, snapMove } from '../layout/shape.js';
 import { across, around, carry, designOutline, fromMap, mark, showGhost, tint, toDesign } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
-import { settle } from '../scene/cameras.js';
+import { settle, slideBy } from '../scene/cameras.js';
 import { C } from '../scene/materials.js';
 import { renderer, stage } from '../scene/renderer.js';
 import { hint, say, setLayer, setTool } from './blocks.js';
 import { leave, pickFloor } from './detail.js';
 import { join, select } from './info.js';
+import { free, plain } from './keys.js';
 import { place as putLabel } from './labels.js';
 import { floorsAt } from './limits.js';
 import { walked } from './panel.js';
@@ -28,9 +29,17 @@ const SLOP = 6; // px. A press that moves less than this is a tap
 const ray = new THREE.Raycaster(),
   floor = new THREE.Plane(new THREE.Vector3(0, 1, 0)),
   spot = new THREE.Vector3();
-/* What is going on while the pointer is down: { x, y, pointer, id, grab, at, mode }. grab: the point it was taken hold of in
-   the scene, at: the same in the design's axes. mode: 'move', 'cover', 'cut', 'gather' or 'paint'. */
+/* What is going on while the pointer is down: { x, y, pointer, id, grab, at, mode, view, slid }. grab: the point it was taken
+   hold of in the scene, at: the same in the design's axes. mode: 'move', 'cover', 'cut', 'gather' or 'paint', or nothing when a
+   drag slides the view. view: 'slide' or 'turn' when the press is for the view alone. slid: the view was dragged. */
 let press = null;
+const FAR = 5; // a view in perspective is not taken hold of further away than this many times what it looks at
+// a point with an arrow around it, since no cursor of the browser says turn
+const TURN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#fff" stroke-width="4"><path d="M20 12a8 8 0 1 1-2.500-5.800M18 2v4.500h-4.500"/><circle cx="12" cy="12" r="1"/></g><g stroke="#0f172a" stroke-width="1.800"><path d="M20 12a8 8 0 1 1-2.500-5.800M18 2v4.500h-4.500"/><circle cx="12" cy="12" r="1"/></g></svg>')}") 12 12, move`;
+/** Orbit is on, so a drag turns the view. The camera does that by itself. */
+const turning = () => app.tool === 'orbit' && !app.hand;
+/** Only the view can be moved now. */
+const looking = () => app.hand || app.tool === 'move' || turning();
 
 const area = (polys) => polys.reduce((a, p) => a + polyArea(p), 0);
 const isMass = (id) => id != null && onBoard() && !app.P[id].cell;
@@ -165,13 +174,13 @@ function makeCut(c) {
 
 // ---- Moving
 
-const movable = (id) => app.tool === 'select' && !app.joining && !app.detail && !onLots() && isMass(id);
+/** Only what is picked can be dragged, so a drag to get around never takes a building along. */
+const movable = (id) => app.tool === 'select' && id === app.sel && !app.joining && !app.detail && !onLots() && isMass(id);
 
 function lift() {
   const b = app.P[press.id];
   press.on = true;
   app.held = press.id;
-  if (app.sel !== press.id) select(press.id);
   mark('hover', null);
   // the edges it can line up with: the street edge first, then the lot lines, then the walls of what stands there
   const here = app.P.filter((m) => m.into === undefined && m.id !== b.id),
@@ -226,6 +235,47 @@ function letGo(keep) {
   buildDowntownScene();
 }
 
+// ---- Sliding the view
+
+/** Slides the view, so that what was taken hold of stays under the pointer. */
+function slide(e) {
+  if (!press.slid) {
+    press.slid = true;
+    settle();
+    for (const m of ['cut', 'merge', 'hover']) mark(m, null);
+    showGhost(null);
+    tag(null);
+    hovered = null;
+    renderer.domElement.style.cursor = 'grabbing';
+    press.last = { clientX: press.x, clientY: press.y };
+    press.from = under(press.last);
+  }
+  const to = press.from && under(e);
+  if (to) slideBy(press.from.x - to.x, press.from.z - to.z);
+  // over the sky there is no place to hold, so it goes by how big things are in the middle
+  else if (!press.from) {
+    const m = app.cam.matrixWorld.elements,
+      ft = (app.cam.isOrthographicCamera ? (2 * app.f) / app.cam.zoom : 2 * app.cam.position.distanceTo(app.ctl.target) * Math.tan((app.cam.fov * Math.PI) / 360)) / app.VH,
+      l = Math.hypot(m[0], m[2]),
+      [x, y] = [e.clientX - press.last.clientX, e.clientY - press.last.clientY].map((v) => (v * ft) / l);
+    slideBy(-m[0] * x + m[2] * y, -m[2] * x - m[0] * y);
+  }
+  press.last = e;
+}
+/** The point under the pointer at the height of what was taken hold of, or nothing for the sky and what is too far away. */
+function under(e) {
+  aim(e);
+  floor.constant = -(press.grab?.y ?? 0);
+  if (!ray.ray.intersectPlane(floor, spot)) return null;
+  const { cam, ctl } = app;
+  return cam.isOrthographicCamera || spot.distanceTo(cam.position) < FAR * cam.position.distanceTo(ctl.target) ? spot.clone() : null;
+}
+/** Lets a drag slide the view that starts on something over the model, such as a name. */
+export function slideFrom(e) {
+  stop();
+  press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, mode: null, ids: [], view: 'slide' };
+}
+
 // ---- Pressing
 
 const MODE = { select: 'move', building: 'cover', deck: 'cover', park: 'paint', cut: 'cut', merge: 'gather', paint: 'paint' };
@@ -233,16 +283,20 @@ const MODE = { select: 'move', building: 'cover', deck: 'cover', park: 'paint', 
 function down(e) {
   // a second finger zooms, so what the first one holds goes back
   stop();
-  if (!e.isPrimary || e.button || e.target !== renderer.domElement) return;
+  // with Orbit the right button slides the view
+  const right = e.button === 2 && turning() && !app.street;
+  if (!e.isPrimary || (e.button && !right) || e.target !== renderer.domElement) return;
   if (app.street) return street.down(e);
-  if (app.detail) return void (press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, mode: null, ids: [] });
   const h = forTool(hit(e)),
-    b = h.id == null ? null : app.P[h.id],
-    // a block is for lots that can be built on. Over the others a drag turns the view
+    base = { x: e.clientX, y: e.clientY, pointer: e.pointerId, mode: null, ids: [], grab: h.point };
+  if (looking()) return void (press = { ...base, view: turning() && !right ? 'turn' : 'slide' });
+  if (app.detail) return void (press = base);
+  const    b = h.id == null ? null : app.P[h.id],
+    // a block is for lots that can be built on. Over the others a drag slides the view
     idle = !b || (app.tool === 'select' && !movable(h.id)) || ((app.tool === 'building' || app.tool === 'deck') && b.cell && !b.build) || (app.tool === 'merge' && !!b.cell !== onLots()),
     mode = idle ? null : MODE[app.tool];
   mark('hover', null);
-  press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, id: h.id, lot: h.lot, grab: h.point, at: h.at, mode: mode || null, ids: [h.id] };
+  press = { ...base, id: h.id, lot: h.lot, at: h.at, mode: mode || null, ids: [h.id] };
   if (app.tool === 'stand') aimAt(isMass(h.id) ? null : h.at);
   // the view holds still while a mass is held, or lots are being covered
   app.ctl.enabled = !mode;
@@ -257,6 +311,7 @@ function down(e) {
 function stop() {
   if (press && press.on) letGo(false);
   if (press) app.ctl.enabled = true;
+  if (press?.slid) cursor();
   press = null;
   preview(null);
   for (const m of ['cut', 'merge', 'hover']) mark(m, null);
@@ -300,8 +355,9 @@ function mergeNow(ids) {
 
 function move(e) {
   if (app.street) return street.move(e);
-  if (!press || e.pointerId !== press.pointer || !press.mode) return;
+  if (!press || e.pointerId !== press.pointer) return;
   const far = Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP;
+  if (!press.mode) return void (press.view !== 'turn' && (press.slid || far || looking()) && slide(e));
   if (press.mode === 'move') {
     if (!press.on) {
       if (!far) return;
@@ -351,8 +407,9 @@ function up(e) {
   if (!press || e.pointerId !== press.pointer) return;
   if (press.on) return letGo(true);
   const p = press,
-    far = Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP;
+    far = p.slid || Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP;
   stop();
+  if (p.view) return;
   if (p.mode === 'cover') return drop(p.ids, app.tool, p.at);
   if (p.mode === 'cut') return makeCut(far ? p.cut : tapCut(p.id, p.at));
   if (app.tool === 'park' && p.mode) return drop(p.ids, 'park');
@@ -419,14 +476,17 @@ export function erase(id) {
 // ---- Hovering, with a mouse
 
 let hovered = null;
+/** The hand that slides the view and the arrow that turns it, where there is only the view. */
+const cursor = () => (renderer.domElement.style.cursor = app.street || !looking() ? '' : turning() ? TURN : 'grab');
 /** Shows what the tool would do to what is under the pointer, and how big that is. */
 function look(e) {
+  if (looking() && !app.street) return void cursor();
   const { id, at } = forTool(hit(e)),
     b = id == null ? null : app.P[id],
     style = renderer.domElement.style;
   if (app.street) return void (style.cursor = isMass(id) && (!app.detail || id === app.detail.id) ? 'pointer' : 'grab');
   if (app.detail) return void (style.cursor = id === app.detail.id && (!app.detail.park || b.fountain) ? 'pointer' : '');
-  style.cursor = app.tool === 'stand' || app.tool === 'label' ? 'crosshair' : movable(id) ? 'grab' : b && app.tool !== 'select' && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
+  style.cursor = app.tool === 'stand' || app.tool === 'label' ? 'crosshair' : movable(id) ? 'grab' : app.tool === 'select' ? (isMass(id) && !onLots() ? 'pointer' : '') : b && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
   // the target goes where one would stand, and what is under it does not matter
   if (app.tool === 'stand') return void aimAt(isMass(id) ? null : at);
   if (app.tool === 'building' || app.tool === 'deck') return preview(b && (!b.cell || b.build) ? [id] : null, app.tool, at);
@@ -475,7 +535,7 @@ export function turnCut() {
 export function clear() {
   hovered = null;
   aimAt(null);
-  if (!press) stop();
+  if (!press) (stop(), cursor());
 }
 
 export function init() {
@@ -486,16 +546,17 @@ export function init() {
   addEventListener('pointercancel', stop);
   hover();
   addEventListener('keydown', (e) => {
-    const typing = e.target.closest && e.target.closest('input, select');
-    if (app.street && !typing && street.key(e.key)) return e.preventDefault();
-    if ((e.key === 'r' || e.key === 'R') && !typing && app.tool === 'cut' && !e.metaKey && !e.ctrlKey) turnCut();
+    // the arrows of a menu or of the time stay with it
+    if (app.street && !e.target.closest?.('input, select, textarea') && street.key(e.key)) return e.preventDefault();
+    if ((e.key === 'r' || e.key === 'R') && free(e) && plain(e) && app.tool === 'cut') turnCut();
     if (e.key === 'Escape') {
       if (press && press.mode) stop();
+      else if (looking()) setTool('select');
       else if (app.detail) leave();
       else if (app.tool !== 'select') setTool('select');
       else if (app.joining) join(false);
       else select(null);
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && !app.street && !app.detail && isMass(app.sel)) erase(app.sel);
+    if ((e.key === 'Delete' || e.key === 'Backspace') && free(e) && !app.street && !app.detail && isMass(app.sel)) erase(app.sel);
   });
 }

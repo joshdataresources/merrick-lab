@@ -3,7 +3,7 @@
 // on the building, and the handles on their walls step them in or push them out. The same panel stays open on the street, so
 // every change can be seen from there.
 import { app } from '../app.js';
-import { change, tryOut, undo } from '../changes.js';
+import { canRedo, change, redo, tryOut, undo } from '../changes.js';
 import { envelopeOf, floorsAllowed } from '../layout/board.js';
 import { isPark } from '../layout/garden.js';
 import { polyArea } from '../layout/clip.js';
@@ -188,7 +188,7 @@ const TIP = {
 const HEAD = (title) => `<div class="ihead"><h2>${title}</h2><button id="done" class="btn main" data-key="done">Done</button></div>`;
 /** The button to the street and back up, over everything else. */
 const WAY = (down) => `<div class="inner"><div class="btns">${app.street ? '<button class="btn" data-do="above" data-key="street">Go back up</button>' : `<button class="btn" data-do="street" data-key="street">${down}</button>`}</div>${app.street && !app.detail.park ? '<p class="note">Every change shows here right away. Walls are moved from above.</p>' : ''}</div>`;
-const UNDO = () => `<button class="btn" data-do="undo" data-key="undo" ${app.changes.length ? '' : 'disabled'}>Undo</button>`;
+const UNDO = () => `<button class="btn" data-do="undo" data-key="undo" ${app.changes.length ? '' : 'disabled'}>Undo</button><button class="btn" data-do="redo" data-key="redo" ${canRedo() ? '' : 'disabled'}>Redo</button>`;
 
 function panel(el) {
   const b = now(),
@@ -267,6 +267,7 @@ function click(e) {
   if (floor !== undefined || pick || wall) return draw();
   const what = b.dataset.do;
   if (what === 'undo') undo();
+  else if (what === 'redo') redo();
   else if (what === 'street') toStreet();
   else if (what === 'above') goUp();
   else if (what) change({ do: what, id: D.id });
@@ -298,7 +299,7 @@ function part({ wall: [p, q], n, len }, which) {
 }
 let kept = null;
 sources.unshift(() => {
-  if (!app.detail || app.detail.park || app.street) return null;
+  if (!app.detail || app.detail.park || app.street || app.tool !== 'select') return null;
   const b = now();
   if (!b || b.into !== undefined) return null;
   const key = `${app.detail.floor} ${app.detail.scope} ${app.detail.part}`;

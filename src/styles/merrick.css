@@ -158,6 +158,11 @@ input:focus-visible {
 .ihead {
   padding: 12px 16px;
 }
+.mod > header .btns {
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+}
 .mod > header .btn {
   height: 30px;
   margin: 0;
@@ -995,6 +1000,9 @@ input[aria-invalid='true'] {
   pointer-events: auto;
   cursor: pointer;
 }
+.live.moves .name.own {
+  cursor: grab;
+}
 .name.typing input {
   width: 150px;
   padding: 0;
@@ -1264,6 +1272,16 @@ input[aria-invalid='true'] {
   font-size: 12px;
   line-height: 17px;
   pointer-events: none;
+}
+#tip kbd {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 15px;
 }
 .step svg {
   width: 18px;

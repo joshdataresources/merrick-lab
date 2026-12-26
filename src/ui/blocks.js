@@ -1,6 +1,6 @@
 // The tools at the top left, the same ones in every tab, on two cards: what works on the things that are there, and what puts
-// new ones on the board. The Build tab says whether they work on the buildings, or on the lots under them. Select is the one to
-// come back to: it picks, moves and stretches. An object can be dragged onto the board, or picked with a tap and then put on
+// new ones on the board. The Build tab says whether they work on the buildings, or on the lots under them. Select, which picks,
+// moves and stretches, is the one to come back to, and is beside the compass with Move and Orbit (around.js). An object can be dragged onto the board, or picked with a tap and then put on
 // it. What a tool does shows when one hovers over it.
 import { app, onBoard } from '../app.js';
 import { standing } from '../layout/board.js';
@@ -9,6 +9,7 @@ import { renderer } from '../scene/renderer.js';
 import { info } from './info.js';
 import { ICONS } from './icons.js';
 import { place } from './labels.js';
+import { hands } from '../scene/cameras.js';
 import { restyle, showTools } from './panel.js';
 import { clear, drop, preview, target, turnCut } from './pointer.js';
 import { lightStreets } from '../view/aim.js';
@@ -17,7 +18,6 @@ import { help } from './tip.js';
 const SLOP = 6; // px. Same as on the model
 const SAID = 6000; // ms that a message stays
 const ICON = {
-  select: '<path d="M11 6l15 11-7 1.500 4 8-3.500 1.700-4-8-4.500 5z"/>',
   building: '<path d="M6 10l11-6 11 6v16l-11 6-11-6z"/><path d="M6 10l11 6 11-6M17 16v16"/><path d="M6 15.300l11 6 11-6M6 20.600l11 6 11-6" opacity=".45"/>',
   deck: '<path d="M6 15l11-6 11 6v3.500l-11 6-11-6z"/><path d="M6 15l11 6 11-6M17 21v3.500"/><path d="M7 19v7M12 21.700v7M17 24.500v7M22 21.700v7M27 19v7"/>',
   cut: '<path d="M5 10h9v16H5zM20 10h9v16h-9z"/><path d="M17 5v26" stroke-dasharray="3 3"/>',
@@ -25,12 +25,12 @@ const ICON = {
   erase: '<path d="M13 28l-7-7a2 2 0 010-2.800L17.200 7a2 2 0 012.800 0l7 7a2 2 0 010 2.800L15.800 28z"/><path d="M11.500 12.700l9.800 9.800M11 29h17"/>',
 };
 const svg = (k) => ICONS[k] ?? `<svg viewBox="0 0 34 36" aria-hidden="true">${ICON[k]}</svg>`;
-const NAME = { select: 'Select', building: 'Building', deck: 'Parking', park: 'Park', label: 'Label', cut: 'Cut', merge: 'Merge', erase: 'Erase' };
-const CARDS = [['Select & modify', ['select', 'cut', 'merge', 'erase']], ['Objects', ['building', 'deck', 'park', 'label']]];
+const NAME = { building: 'Building', deck: 'Parking', park: 'Park', label: 'Label', cut: 'Cut', merge: 'Merge', erase: 'Erase' };
+const CARDS = [['Modify', ['cut', 'merge', 'erase']], ['Objects', ['building', 'deck', 'park', 'label']]];
 const OBJECTS = CARDS[1][1];
 /** What each tool does, for the bubble over it: for buildings, and for lots where that is something else. */
 const TIP = {
-  select: ['Tap a building to pick it. Drag it to move it, and pull its handles to stretch it or add floors.', 'Tap a lot to pick it. Pull its orange handles to move its lot lines.'],
+  select: ['Tap a building to pick it. Then drag it to move it, and pull its handles to stretch it or add floors. A drag on anything else slides the view. Esc lets go of what is picked.', 'Tap a lot to pick it. Pull its orange handles to move its lot lines. A drag on anything else slides the view.'],
   building: ['Tap a lot to put a building on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
   deck: ['Tap a lot to put parking on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
   park: ['Tap a lot to make it a park. Press and drag over lots to make more, or drag this button onto a lot. What stands there goes.'],
@@ -87,9 +87,11 @@ export function say(text) {
 
 /** Marks the tool, or the zone to paint with, that is picked. */
 export const press = () => {
-  for (const b of el().querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === app.tool);
+  const buttons = [...document.querySelectorAll('#blocks [data-tool], #around [data-tool]')],
+    on = app.hand ? 'move' : app.tool;
+  for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.tool === on);
   for (const b of document.querySelectorAll('#panel [data-zone]')) b.setAttribute('aria-pressed', app.tool === 'paint' && b.dataset.zone === app.paint);
-  for (const k in TIP) el().querySelector(`[data-tool="${k}"]`)?.setAttribute('data-tip', say_(TIP[k]));
+  for (const b of buttons) if (TIP[b.dataset.tool]) b.dataset.tip = say_(TIP[b.dataset.tool]);
   el().querySelector('[data-tool="erase"]').disabled = app.S.layer === 'lot';
 };
 
@@ -116,6 +118,7 @@ export function setLayer(layer) {
 /** Picks a tool. 'select' is the one that is there when no other is. */
 export function setTool(tool) {
   app.tool = tool;
+  hands();
   clear();
   lightStreets(tool === 'stand');
   if (app.joining) {
@@ -129,6 +132,16 @@ export function setTool(tool) {
   app.frames.forEach((f) => f());
 }
 
+/** Moves the view with any tool while a key is held, and then goes back to that tool. */
+export function hold(on) {
+  if (!!app.hand === on) return;
+  app.hand = on;
+  document.querySelector('.app').classList.toggle('hand', on);
+  hands();
+  clear();
+  press();
+}
+
 /** Paints with a zone, or stops when it is the one already picked. The zone colors come up, so what was painted shows. */
 export function paintWith(zone) {
   const same = app.tool === 'paint' && app.paint === zone;
@@ -138,16 +151,16 @@ export function paintWith(zone) {
 }
 
 const tool = (k) => `<button data-tool="${k}" data-tip="" aria-pressed="false">${svg(k)}<span>${NAME[k]}</span></button>`;
-/** Today and the view from the street are for looking, so they have no tools. */
+/** Today and the view from the street are for looking, so they have no tools. The ones that move the view stay, but not on the street. */
 export function show() {
   const on = onBoard() && !app.street && !app.detail;
-  if (!on && app.tool !== 'select') setTool('select');
+  if (!on && app.tool !== 'select' && (app.street || !['move', 'orbit'].includes(app.tool))) setTool('select');
   el().hidden = !on;
   document.querySelector('.app').classList.toggle('bare', !on);
 }
 
 export function init() {
-  el().innerHTML = CARDS.map(([name, list]) => `<div class="tools glass" role="group" aria-label="${name.replace('&', '&amp;')}"><h2>${name.replace('&', '&amp;')}</h2><div>${list.map(tool).join('')}</div></div>`).join('');
+  el().innerHTML = CARDS.map(([name, list]) => `<div class="tools glass" role="group" aria-label="${name}"><h2>${name}</h2><div>${list.map(tool).join('')}</div></div>`).join('');
   press();
   const chip = document.getElementById('chip');
   let held = null, // the block being dragged off the bar

@@ -30,6 +30,7 @@ import * as time from './look/time.js';
 import * as timebar from './ui/timebar.js';
 import * as rail from './ui/rail.js';
 import * as around from './ui/around.js';
+import * as keys from './ui/keys.js';
 import * as changes from './changes.js';
 import * as debug from './debug.js';
 
@@ -43,7 +44,7 @@ app.riders = []; // what is dragged along with it
 app.detail = null; // the building that is shaped floor by floor, or the park that is designed: { id, park, floor, scope, part, view }
 app.turned = false; // cuts go square to the way they would go by themselves
 app.asking = null; // the question on the card: 'park', whether to clear the main park
-app.tool = 'select'; // what a tap or a drag on the model does: 'select', 'building', 'deck', 'park', 'label', 'cut', 'merge', 'erase', 'paint' or 'stand'
+app.tool = 'select'; // what a tap or a drag on the model does: 'select', 'move' and 'orbit', which only move the view, 'building', 'deck', 'park', 'label', 'cut', 'merge', 'erase', 'paint' or 'stand'
 app.paint = 'T5'; // the zone to paint with
 app.street = null; // where the camera stands on the street, when it does
 app.look = false; // whether the Render look is on
@@ -73,6 +74,7 @@ blocks.init();
 panel.init();
 panel.show();
 rail.init();
+keys.init();
 around.init();
 timebar.init();
 cameras.fit('downtown'); // again, now that the bars with the tools and the time are there

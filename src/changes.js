@@ -6,7 +6,8 @@ import START from './data/start.json';
 
 const POPS = ['drop', 'put', 'merge', 'cut', 'split', 'shape', 'floors', 'more', 'less', 'match'];
 let after = () => {},
-  states = []; // the board as it opens, and after each change
+  states = [], // the board as it opens, and after each change
+  undone = []; // what was taken back, the last one at the end: { c, S }
 export const onChange = (fn) => (after = fn);
 
 const last = () => states[states.length - 1];
@@ -41,6 +42,7 @@ function opened(board) {
 
 export function init() {
   app.changes = [];
+  undone = [];
   states = [opened(app.board)];
   // a change that no longer does anything is left out
   for (const c of load(app.design)) {
@@ -75,6 +77,7 @@ export function change(c, { pick = false } = {}) {
   if (S === last()) return false;
   states.push(S);
   app.changes.push(c);
+  undone = [];
   if (pick) app.sel = S.made.length ? S.made[0] : null;
   // what was made pops up, and what was changed gives a little
   app.pop = POPS.includes(c.do) && S.made.length ? { ids: S.made, from: c.do === 'drop' || c.do === 'put' ? 0.02 : 0.9 } : null;
@@ -84,7 +87,15 @@ export function change(c, { pick = false } = {}) {
 
 export function undo() {
   if (states.length < 2) return;
-  states.pop();
-  app.changes.pop();
+  undone.push({ S: states.pop(), c: app.changes.pop() });
   update();
 }
+/** Makes the change again that was taken back last. A new change leaves nothing to do again. */
+export function redo() {
+  const u = undone.pop();
+  if (!u) return;
+  states.push(u.S);
+  app.changes.push(u.c);
+  update();
+}
+export const canRedo = () => undone.length > 0;

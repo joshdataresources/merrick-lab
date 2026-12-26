@@ -41,6 +41,24 @@ function controls() {
   c.minDistance = 150;
   c.maxDistance = 16000;
   c.target.copy(t);
+  hands();
+}
+
+/** What a drag does by itself, with Orbit and with everything else: it turns the view, or it slides it, which pointer.js does. The right button does the other one. */
+export function hands() {
+  const turns = app.tool === 'orbit' && !app.hand,
+    { MOUSE, TOUCH } = THREE;
+  app.ctl.mouseButtons = { LEFT: turns ? MOUSE.ROTATE : null, MIDDLE: MOUSE.DOLLY, RIGHT: turns ? null : MOUSE.ROTATE };
+  app.ctl.touches = { ONE: turns ? TOUCH.ROTATE : null, TWO: turns ? TOUCH.DOLLY_PAN : TOUCH.DOLLY_ROTATE };
+}
+
+/** Slides the view over the ground, by so many ft in the scene. */
+export function slideBy(x, z) {
+  for (const p of [app.cam.position, app.ctl.target]) {
+    p.x += x;
+    p.z += z;
+  }
+  app.cam.updateMatrixWorld(); // for the next look under the pointer, which can come before the next picture
 }
 
 /** Stops the view from gliding on after a turn, right where it is. */

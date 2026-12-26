@@ -1,6 +1,6 @@
 // The panel: what it is for changes with its tab, and the board never does.
 import { app, onBoard } from '../app.js';
-import { change, onChange, undo, would } from '../changes.js';
+import { canRedo, change, onChange, redo, undo, would } from '../changes.js';
 import { openLots } from '../layout/board.js';
 import { polyArea } from '../layout/clip.js';
 import { MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
@@ -19,6 +19,7 @@ import * as blocks from './blocks.js';
 import { fromAbove, toStreet } from './detail.js';
 import { ICONS } from './icons.js';
 import { info, select } from './info.js';
+import * as keys from './keys.js';
 import { draw as drawLabels } from './labels.js';
 import { clear } from './pointer.js';
 import { againstToday, spacesText } from './spaces.js';
@@ -176,7 +177,7 @@ const TAB = { build, zones, display, today };
 
 export function draw() {
   const S = app.S;
-  fill($('panel'), `<header><h1>Merrick Lab</h1><button class="btn" id="undo" data-tip="Takes back the last change to the board. Cmd Z or Ctrl Z does the same.">Undo</button></header>`, `
+  fill($('panel'), `<header><h1>Merrick Lab</h1><div class="btns"><button class="btn" id="undo" data-tip="Takes back the last change to the board." data-keys="${keys.UNDO}">Undo</button><button class="btn" id="redo" data-tip="Makes the change again that was taken back last." data-keys="${keys.REDO}">Redo</button></div></header>`, `
     <div class="seg" role="tablist" aria-label="Panel">
       ${TABS.map(([v, l]) => `<button role="tab" data-tab="${v}" aria-selected="${S.tab === v}" aria-pressed="${S.tab === v}">${l}</button>`).join('')}
     </div>
@@ -211,6 +212,7 @@ function readouts() {
     decks = all.filter((b) => b.deck).length,
     lots = all.filter((b) => b.lot).length;
   $('undo').disabled = !app.changes.length || S.today;
+  $('redo').disabled = !canRedo() || S.today;
   if (S.tab === 'build') {
     const tall = all.reduce((a, b) => (b.H > a.H ? b : a), { H: 0, floors: 0 }),
       open = openLots(app.state).length,
@@ -403,14 +405,17 @@ export function init() {
       if (b.id === 'blender' && !app.parkGone) blocks.say('Parts of the Blender design that stood on the main park are cut back. Clear the main park first to load them whole.');
     }
     if (b.id === 'undo') undo();
+    if (b.id === 'redo') redo();
     if (b.id === 'copy') copyBoard();
     if (b.id === 'export') exportView();
   });
   el.addEventListener('toggle', (e) => e.target.id === 'extra' && (app.extra = e.target.open), true);
   addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && onBoard() && !e.target.closest?.('input, select, textarea')) {
+    // where something is typed it belongs to the text
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z' && onBoard() && !keys.typing(e)) {
       e.preventDefault();
-      undo();
+      if (e.shiftKey) redo();
+      else undo();
     }
   });
   onChange(apply);

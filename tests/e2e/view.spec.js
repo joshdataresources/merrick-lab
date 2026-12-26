@@ -209,6 +209,8 @@ test('switching the render look off while it is still working shows the plain bo
       }, [a, b]);
   await page.mouse.move(0, 0);
   const was = await picture();
+  // with the keyboard. After the mouse, Space is for moving the view
+  await page.keyboard.press('Tab');
   await look.focus();
   await page.keyboard.press('Space');
   await expect(look).toBeChecked();

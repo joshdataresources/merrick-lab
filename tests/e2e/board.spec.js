@@ -299,6 +299,7 @@ test('a dragged block keeps the view still, stays inside the street edge and mov
   await page.keyboard.press('Escape');
   const was = await places(page),
     p = await roof(page, id);
+  await page.mouse.click(p.x, p.y); // only what is picked can be dragged
   /** So many ft east and north of a point on the screen. */
   const over = async (from, x, y) => {
     const [a, b] = [await spot(page, 0, 0), await spot(page, x, y)];
@@ -329,8 +330,9 @@ test('a dragged block keeps the view still, stays inside the street edge and mov
 test('Escape and a second finger let go of a block without moving it', async ({ page }) => {
   const was = await places(page),
     id = await blockAt(page, DECK),
-    p = await roof(page, id);
+    p = await tapId(page, id);
   await drag(page, p, { x: p.x + 60, y: p.y + 90 });
+  await expect(page.locator('#tag')).toContainText(/Moved|No room|merge/);
   await page.keyboard.press('Escape');
   await page.mouse.up();
   expect(await places(page)).toEqual(was);
@@ -355,7 +357,7 @@ test('a building dragged onto a deck stands on its roof', async ({ page }) => {
     }, deck);
   await page.locator('#look').click();
   await page.locator('#zin').click();
-  const a = await roof(page, id),
+  const a = await tapId(page, id),
     b = await roof(page, deck);
   await drag(page, a, b, 12);
   await expect(page.locator('#tag')).toContainText('On the roof of the parking');
@@ -379,7 +381,7 @@ test('dragging a building over the one beside it merges the two', async ({ page 
     });
   await page.locator('#look').click();
   const size = (await covers(page, a)) + (await covers(page, b)),
-    p = await roof(page, a),
+    p = await tapId(page, a),
     q = await roof(page, b);
   await drag(page, p, q, 8);
   await expect(tag).toHaveText('Let go to merge with this building');

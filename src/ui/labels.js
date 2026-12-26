@@ -6,7 +6,7 @@ import { change } from '../changes.js';
 import { groundOf, inside } from '../layout/edits.js';
 import { onMap } from '../scene/design.js';
 import { say, setTool } from './blocks.js';
-import { onGround } from './pointer.js';
+import { onGround, slideFrom } from './pointer.js';
 
 const SLOP = 6, // px. Same as on the model
   LOW = 4; // ft up, where nothing stands
@@ -48,6 +48,7 @@ function follow() {
   if (typing) put(typing.el, typing.at, typing.h, true);
   // with a tool that builds, a tap goes through to the board
   box().classList.toggle('live', ['select', 'erase', 'label'].includes(app.tool) && !app.detail);
+  box().classList.toggle('moves', app.tool === 'label');
 }
 
 /** A field to type a name in, right where the label goes. l: the label to rename, or nothing for a new one at a point. */
@@ -103,10 +104,13 @@ export function init() {
     e.preventDefault();
     b.setPointerCapture(e.pointerId);
     held = { ...find(b), el: b, x: e.clientX, y: e.clientY, pointer: e.pointerId, moved: false };
+    // only the Label tool moves names. With another one a drag on them slides the view
+    if (app.tool !== 'label') slideFrom(e);
   });
   el.addEventListener('pointermove', (e) => {
     if (!held || e.pointerId !== held.pointer) return;
     if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) <= SLOP) return;
+    if (app.tool !== 'label') return void (held.moved = true);
     // the tip of the label is what moves over the ground, not the finger on it
     held.from = held.from || onGround({ clientX: held.x, clientY: held.y }, held.h);
     const to = onGround(e, held.h),
@@ -121,7 +125,7 @@ export function init() {
     const { id, at, moved, el: b } = held,
       l = find(b);
     held = null;
-    if (moved) change({ do: 'label', id, at });
+    if (moved) at && at !== l.at && change({ do: 'label', id, at });
     else if (app.tool === 'erase') change({ do: 'label', id, text: '' });
     else {
       if (app.tool !== 'select') setTool('select');

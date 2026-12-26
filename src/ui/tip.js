@@ -1,5 +1,5 @@
-// Explanations that stay out of the way: a bubble over anything with data-tip, on hover or with the keyboard. A small "?"
-// after a label shows its bubble with a tap too, for screens without a mouse.
+// Explanations that stay out of the way: a bubble over anything with data-tip, on hover or with the keyboard, with the
+// shortcut from data-keys at its end. A small "?" after a label shows its bubble with a tap too, for screens without a mouse.
 import { app } from '../app.js';
 
 const WAIT = 350; // ms of hovering before a tool explains itself. A "?" does right away
@@ -21,6 +21,11 @@ function show(el) {
   const b = box(),
     r = el.getBoundingClientRect();
   b.textContent = el.dataset.tip;
+  if (el.dataset.keys) {
+    const k = document.createElement('kbd');
+    k.textContent = el.dataset.keys;
+    b.append(k);
+  }
   b.hidden = false;
   el.setAttribute('aria-describedby', 'tip');
   const w = b.offsetWidth,

@@ -25,6 +25,27 @@
 .around .ri {
   width: 52px;
 }
+.ways {
+  display: flex;
+}
+.ways:not([hidden]) {
+  margin-right: 8px;
+  padding-right: 8px;
+  border-right: 1px solid var(--hair);
+}
+.ways[hidden] {
+  display: none;
+}
+.ways .ri[aria-pressed='true'] {
+  background: var(--brand);
+  color: #fff;
+}
+/* while Space is held a press is for the view, also one on a handle or a name */
+.hand #handles,
+.hand #handles *,
+.hand #names * {
+  pointer-events: none !important;
+}
 /* a thin ring, a needle, an N and the sun. It is there on the map and on the street */
 #compass {
   touch-action: manipulation;
