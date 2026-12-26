@@ -8,7 +8,7 @@ import { stallLines, stallsOf } from '../layout/stalls.js';
 import { GATE, gateNear, gateOf, gatesOf } from '../layout/gate.js';
 import { readStreets } from '../layout/streets.js';
 import { dressing, frameOf, gateIn, HEAD, wayIn } from '../look/decks.js';
-import { baysOf, FACADES, rimOf, shopStyle, STYLES } from '../look/facade.js';
+import { baysOf, columnsOf, FACADES, rimOf, shopStyle, STYLES } from '../look/facade.js';
 import { lookOf } from '../look/match.js';
 import known from '../data/streets.json';
 import { dice } from './dice.js';
@@ -26,7 +26,7 @@ export const parkingLook = (b, l) => lookOf(b, l, townNow());
 function gridOf(b) {
   const l = b.layers.find((m) => m.y0 === 0),
     { kind, style } = l ? parkingLook(b, l) : {};
-  return kind === 'match' ? STYLES[style] : kind === 'brick' ? PIERS : null;
+  return kind === 'match' ? columnsOf(style) : kind === 'windows' ? STYLES[style] : kind === 'brick' ? PIERS : null;
 }
 /** The opening where cars drive in and out, as in gateOf(). at: on the wall that is closest to a point, while it is dragged. */
 export const gateNow = (b, at) => (at ? gateNear(b, townNow(), gridOf(b), at) : gateOf(b, townNow(), gridOf(b)));
@@ -78,6 +78,19 @@ function blade(A, { ring, y0, rise, thick }, id) {
   face(low, n.map((v) => -v));
   face([low[0], top[0], top[1], low[1]], [out[0] * s, 0, out[1] * s]);
 }
+/** A flat piece of a slat, seen from the side that n points to. */
+function piece(A, { pts, n }, id) {
+  const p = pts.map(([x, y, h]) => (([X, Z]) => [X, h, Z])(ground([x, y]))),
+    [nx, nz] = ground([n[0], n[1]]),
+    [e, f] = [p[1], p[2]].map((q) => q.map((v, k) => v - p[0][k])),
+    // which way round its corners go
+    round = (e[1] * f[2] - e[2] * f[1]) * nx + (e[2] * f[0] - e[0] * f[2]) * n[2] + (e[0] * f[1] - e[1] * f[0]) * nz,
+    v = (round < 0 ? p.reverse() : p).map((c) => vertex(A, ...c, [nx, n[2], nz], 0.5, 0.5));
+  for (let i = 1; i < v.length - 1; i++) {
+    A.ix.push(v[0], v[i], v[i + 1]);
+    A.own.push(id);
+  }
+}
 /** Leaves, each a small square that is turned its own way. */
 function leaves(to, { at, s0, s1, d0, d1, y0, y1, n, hang }, r, id) {
   for (let i = 0; i < n; i++) {
@@ -99,11 +112,15 @@ function leaves(to, { at, s0, s1, d0, d1, y0, y1, n, hang }, r, id) {
   }
 }
 
-/** The facade of some levels with one outline. to: gives the triangles for a surface by its name. up: how high they stand. The rest is as in dressing(). */
-export function pushFacade(to, poly, floors, kind, { id, up = 0, ...how }) {
-  const { boxes, blades, panels, vines } = dressing(poly, up ? floors.map(({ y0, y1 }) => ({ y0: y0 + up, y1: y1 + up })) : floors, kind, how),
+/** The facade of some levels with one outline. to: gives the triangles for a surface by its name. up: how high they stand. wall: the name of the wall of the building that it matches. The rest is as in dressing(). */
+export function pushFacade(to, poly, floors, kind, { id, up = 0, wall, ...how }) {
+  const { boxes, blades, slats, panels, vines } = dressing(poly, up ? floors.map(({ y0, y1 }) => ({ y0: y0 + up, y1: y1 + up })) : floors, kind, how),
     r = dice(id * 7 + 3);
-  for (const { name, ring, y0, y1 } of boxes) pushPrism(to(name), [ring.map(ground)], y0, y1, { id, under: true });
+  for (const { name, ring, y0, y1 } of boxes)
+    if (name !== 'wall') pushPrism(to(name), [ring.map(ground)], y0, y1, { id, under: true });
+    // its bricks and its colors go on from the wall that it is in
+    else pushPrism(to(wall), [ring.map(ground)], y0, y1, { id, under: true, ...(!how.coarse && { bare: besideWall(poly, ring, STYLES[how.style]), fh: y1 - y0 }) });
+  for (const s of slats) piece(to(s.name), s, id);
   for (const b of blades) blade(to(b.name), b, id);
   for (const p of panels) sheet(to(p.back ? 'deckpanel-b' : 'deckpanel'), p, id);
   for (const v of vines) leaves(to, v, r, id);
@@ -123,17 +140,17 @@ function besideWall(poly, line, style) {
       if (Math.abs((m[1] - a[1]) * u - (m[0] - a[0]) * v) < 0.5 && s > 0 && s < l) return { ft: ft || style.bay, u: ([x, z]) => u0 + (((x - a[0]) * u + (z - a[1]) * v) / l) * (u1 - u0) };
     }
   }
-  return true;
+  return { ft: style.bay, u: () => 0.5 };
 }
 /**
- * Parking floors that look like a building: its own walls, with a screen in each opening. wall: the name of that material.
+ * The earlier look of matching parking: the walls of the building, with a screen in each of its windows. wall: the name of that material.
  * style: whose windows they line up with. The rest is as in dressing().
  */
 export function pushMatch(to, poly, floors, { wall, style, id, up = 0, street = true, roof = false, gate = null, built = [], coarse = false }) {
   const s = STYLES[style],
     A = to(wall),
     { slab, base, thick } = STYLES.common.deck,
-    { deep, out: far } = FACADES.match,
+    { deep, out: far } = FACADES.windows,
     { lintel } = shopStyle(style).shop, // the stone beam that its shops have
     out = poly.map((r) => r.map(ground)),
     top = floors[floors.length - 1].y1 + up,

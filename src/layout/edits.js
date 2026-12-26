@@ -2,7 +2,7 @@
  * Pure: what can be done to one building or one parking: floors, its type, its zone's height, a side moved, a neighbor
  * taken in. There are two types of mass, a building and parking. Heights in ft. board.js puts these together.
  */
-import { DECK_LEVELS, planRules, RAMP, ruleIn } from '../rules/zones.js';
+import { DECK_LEVELS, MOST_PARKING, planRules, RAMP, ruleIn } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, ringArea, sweep } from './clip.js';
 import { bounds, boxIn, turn } from './shape.js';
 
@@ -97,8 +97,6 @@ export function withUses(floors, uses, usual) {
   });
 }
 
-/** The most parking floors in one building (the user, 2026-12-24). A whole deck goes by its own rule. */
-export const MOST_PARKING = 2;
 /** Uses without more parking floors than that, from the ground up. The others go with the type of the building. */
 const capped = (uses) => {
   let n = 0;

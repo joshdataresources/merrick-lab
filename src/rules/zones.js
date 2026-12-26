@@ -28,6 +28,8 @@ export const BUILT = ['T5', 'mix', 'T4', 'T3', 'T2', 'commercial'];
 
 /** The plan calls for two-story parking decks. */
 export const DECK_LEVELS = 2;
+/** The most parking floors in one building (the user, 2026-12-24). A whole deck goes by its own rule. */
+export const MOST_PARKING = 2;
 
 /**
  * The opening for the car ramp in a deck, in ft. w and l: the one in the user's two-level deck. side and end: how far the

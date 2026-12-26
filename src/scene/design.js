@@ -400,10 +400,14 @@ function pushPosts(A, p, y0, y1, id, r, gate) {
 const floorOf = (p, gate) => (gate && gateIn(p, gate) ? minus([p], [wayIn(p, gate)], true) : [p]);
 /** The edge of the ground of a deck, which is a little higher than the sidewalk. */
 const pushCurb = (A, p, id, gate) => rimOf(p, 0.5).flatMap((r) => beside(r, gate, GATE.jamb)).forEach((r) => pushPrism(A, inScene([r]), 0, STYLES.common.deck.curb, { id }));
-/** What goes around some levels of parking with one outline. to: gives the triangles for a surface by its name. look: from parkingLook(). wall: what a line drawing has in place of a wall with windows. */
+/** Whether the wall of a building goes on around some parking, down to the ground. */
+const matched = ({ kind }) => kind === 'match' || kind === 'windows';
+/** What goes around some levels of parking with one outline. to: gives the triangles for a surface by its name. look: from parkingLook(). wall: what a line drawing has in place of the wall of a building. */
 function clad(to, poly, floors, look, { wall, ...how }) {
-  if (look.kind === 'match') pushMatch(to, poly, floors, { ...how, style: look.style, wall: app.drawing ? wall : (app.look ? parkFace : parkFront)(look), coarse: !!app.drawing });
-  else pushFacade(to, poly, floors, look.kind, { ...how, coarse: !!app.drawing });
+  const { kind, style, slats } = look,
+    o = { ...how, coarse: !!app.drawing, ...(matched(look) && { style, slats, wall: app.drawing ? wall : (app.look ? parkFace : parkFront)(look) }) };
+  if (kind === 'windows') pushMatch(to, poly, floors, o);
+  else pushFacade(to, poly, floors, kind, o);
 }
 /**
  * A parking floor in a building: open all around like a level of a deck, with the same slab and stilts, and dark inside. How
@@ -425,7 +429,7 @@ function openFloor(A, dark, p, l, up, { id, E, under, front, low }) {
   if (under) pushFlat(A, inScene(p), y0, id, -1);
   if (front) {
     clad(front.to, p, [{ y0, y1 }], front.look, { id, street, gate: front.gate, wall: front.wall });
-    if (street && !app.drawing && front.look.kind !== 'match') pushCurb(front.to('deckstone'), p, id, front.gate);
+    if (street && !app.drawing && !matched(front.look)) pushCurb(front.to('deckstone'), p, id, front.gate);
   } else if (low && !street) for (const r of rimOf(p, thick)) pushPrism(low, inScene([r]), y0, y0 + base, { id });
   pushPosts(A, p, y0, top, id, null, front?.gate);
 }
@@ -514,7 +518,7 @@ function masses(list, ghost = false, faint = 1) {
             if (steps) for (const q of over) pushLines(rim('paint-white'), b, q, l.y1 + PAINT);
             if (l.y0 === 0) {
               pushLines(rim('paint-white'), b, p, FLAT_Y + PAINT, { gate });
-              if (kind !== 'match') pushCurb(rim(real ? 'concrete' : 'deck'), p, b.id, gate);
+              if (!matched(look)) pushCurb(rim(real ? 'concrete' : 'deck'), p, b.id, gate);
             }
           }
         }

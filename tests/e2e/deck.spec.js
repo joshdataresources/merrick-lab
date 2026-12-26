@@ -88,46 +88,124 @@ async function parkIn(page, shops) {
 const gate = (page, id) => page.evaluate((i) => window.__merrick.gate(i), id);
 const mid = ({ line: [p, q] }) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
 const FANS = /^Only about \d+% of each parking level is open to the air\. A real one would need fans\.$/;
+const FRONTS = ['Match building', 'Metal panels', 'Plants', 'Brick', 'Wood fins'];
+const plain = (has) => [...new Set(has.map((s) => s.replace(/ \d$/, '')))];
 
-test('parking in a building looks like the building until another front is picked', async ({ page }) => {
+test('parking in a building goes on with its walls until another style is picked, with slats to choose from', async ({ page }) => {
   const id = await parkIn(page, true),
     info = page.locator('#info'),
-    menu = info.getByRole('combobox', { name: 'Parking front' }),
+    menu = info.getByRole('combobox', { name: 'Parking style' }),
+    slats = info.getByRole('combobox', { name: 'Slats' }),
     was = await block(page, id),
     facts = await info.locator('dl').innerText();
   await expect(menu).toHaveValue('match');
-  await expect(menu.locator('option')).toHaveText(['Match building', 'Brick', 'Wood fins', 'Plants', 'Metal panels']);
-  await expect(info.locator('.note', { hasText: 'fans' })).toHaveText(FANS);
+  await expect(menu.locator('option')).toHaveText(FRONTS);
+  await expect(slats).toHaveValue('horizontal');
+  await expect(slats.locator('option')).toHaveText(['Horizontal', 'Vertical', 'Angled']);
+  // wide openings let in enough air
+  await expect(info.locator('.note', { hasText: 'fans' })).toHaveCount(0);
   // the shops are on the ground, so there is no opening for cars
   expect(await gate(page, id)).toBe(null);
   await expect(info.locator('dl')).not.toContainText('Cars drive in');
   for (const style of ['townhouses', 'office', 'apartments', 'common']) {
     await page.locator('#style').selectOption(style);
-    expect((await trim(page, id)).map((s) => s.replace(/ \d$/, '')), style).toEqual([`park ${style}`]);
-    // the band of glass has room for enough air
-    await expect(info.locator('.note', { hasText: 'fans' })).toHaveCount(style === 'office' ? 0 : 1);
+    expect(plain(await trim(page, id)), style).toEqual(['deckslat', ...(style === 'office' ? [] : ['deckstone']), `park ${style}`]);
   }
-  for (const to of ['brick', 'fins', 'plants', 'panels']) {
-    await menu.selectOption(to);
-    expect((await trim(page, id)).some((s) => s.startsWith('park ')), to).toBe(false);
-    await expect(info.locator('.note', { hasText: 'fans' })).toHaveCount(0);
+  for (const to of ['vertical', 'angled']) {
+    await slats.focus();
+    await slats.selectOption(to);
+    await expect(slats).toHaveValue(to);
+    await expect(slats).toBeFocused();
     expect(await block(page, id)).toEqual(was);
     expect(await info.locator('dl').innerText()).toBe(facts);
   }
+  for (const to of ['panels', 'plants', 'brick', 'fins']) {
+    await menu.selectOption(to);
+    expect((await trim(page, id)).some((s) => s.startsWith('park ')), to).toBe(false);
+    await expect(slats).toHaveCount(0);
+    expect(await block(page, id)).toEqual(was);
+    expect(await info.locator('dl').innerText()).toBe(facts);
+  }
+  await menu.selectOption('match');
+  await expect(slats).toHaveValue('angled');
   await button(page, 'Undo').click();
-  await expect(menu).toHaveValue('plants');
+  await expect(menu).toHaveValue('fins');
   // and it goes with the parking
   await page.locator('#usePark1').uncheck();
   await expect(menu).toHaveCount(0);
 });
 
-test('a deck can take the look of the closest building on its block', async ({ page }) => {
+test('two parking floors each have a style, and one menu gives all of them the same', async ({ page }) => {
+  const id = await parkIn(page, false),
+    info = page.locator('#info'),
+    [all, one, two] = ['All floors', 'Parking F1', 'Parking F2'].map((name) => info.getByRole('combobox', { name }));
+  await expect(all).toHaveCount(0);
+  await page.locator('#usePark2').check();
+  for (const m of [all, one, two]) await expect(m).toHaveValue('match');
+  const was = await block(page, id);
+  await two.focus();
+  await two.selectOption('fins');
+  await expect(one).toHaveValue('match');
+  await expect(two).toBeFocused();
+  await expect(all.locator('option:checked')).toHaveText('Mixed');
+  const has = await trim(page, id);
+  for (const name of ['deckslat', 'deckfin']) expect(has).toContain(name);
+  expect(await block(page, id)).toEqual(was);
+  await reload(page);
+  await tapId(page, id);
+  await expect(one).toHaveValue('match');
+  await expect(two).toHaveValue('fins');
+  await all.selectOption('plants');
+  for (const m of [all, one, two]) await expect(m).toHaveValue('plants');
+  await expect(all.locator('option')).toHaveText(FRONTS);
+  expect((await trim(page, id)).some((s) => /slat|fin/.test(s))).toBe(false);
+  // both in one step
+  await button(page, 'Undo').click();
+  await expect(one).toHaveValue('match');
+  await expect(two).toHaveValue('fins');
+  // F1 keeps its own when F2 goes
+  await one.selectOption('brick');
+  await page.locator('#usePark2').uncheck();
+  await expect(info.getByRole('combobox', { name: 'Parking style' })).toHaveValue('brick');
+});
+
+test('a board from before there were slats looks the same until a style is picked there', async ({ page }) => {
+  const id = await parkIn(page, true);
+  // the same changes, the way they were saved then
+  await page.evaluate(() => {
+    const key = 'merrick-lab-one-board-3',
+      saved = JSON.parse(localStorage.getItem(key));
+    for (const o of saved.changes) delete o.slats;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await reload(page);
+  await tapId(page, id);
+  const menu = page.locator('#front');
+  await expect(menu.locator('option')).toHaveText(['Earlier match', ...FRONTS]);
+  await expect(menu).toHaveValue('windows');
+  await expect(page.locator('#slats')).toHaveCount(0);
+  await expect(page.locator('#info .note', { hasText: 'fans' })).toHaveText(FANS);
+  expect(plain(await trim(page, id))).toEqual(['park common']);
+  await menu.selectOption('match');
+  await expect(menu.locator('option')).toHaveText(FRONTS);
+  await expect(page.locator('#slats')).toHaveValue('horizontal');
+  expect(plain(await trim(page, id))).toEqual(['deckslat', 'deckstone', 'park common']);
+  await button(page, 'Undo').click();
+  await expect(menu).toHaveValue('windows');
+});
+
+test('a deck can take the walls of the closest building on its block, with slats', async ({ page }) => {
   const id = await tap(page, DECK),
     menu = page.locator('#facade');
+  await expect(page.locator('#slats')).toHaveCount(0);
   await menu.selectOption('neighbors');
-  const has = await trim(page, id);
-  expect(has.map((s) => s.replace(/ \d$/, ''))).toEqual(['deckstone', 'inside', 'paint-white', 'park common']);
-  await expect(page.locator('#info .note', { hasText: 'fans' })).toHaveText(FANS);
+  expect(plain(await trim(page, id))).toEqual(['deckslat', 'deckstone', 'inside', 'paint-white', 'park common']);
+  await expect(page.locator('#info .note', { hasText: 'fans' })).toHaveCount(0);
+  await page.locator('#slats').selectOption('vertical');
+  await reload(page);
+  expect(await tap(page, DECK)).toBe(id);
+  await expect(menu).toHaveValue('neighbors');
+  await expect(page.locator('#slats')).toHaveValue('vertical');
 });
 
 test('the opening for cars can be dragged along the wall and to another street, is saved, and Undo puts it back', async ({ page }) => {

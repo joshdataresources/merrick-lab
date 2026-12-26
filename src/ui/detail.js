@@ -9,9 +9,10 @@ import { isPark } from '../layout/garden.js';
 import { polyArea } from '../layout/clip.js';
 import { groundOf, parkingArea, spacesIn } from '../layout/edits.js';
 import { floorsOf, wallsIn } from '../layout/form.js';
-import { MOST_PARKING, USES } from '../layout/uses.js';
+import { USES } from '../layout/uses.js';
 import { sizeText, turn, turned, bounds } from '../layout/shape.js';
-import { balconiesOf, MAIN, STYLES, styleOf, useOf } from '../look/facade.js';
+import { balconiesOf, MAIN, SLAT, STYLES, styleOf, useOf } from '../look/facade.js';
+import { MOST_PARKING } from '../rules/zones.js';
 import { closeUp, flyBack, viewNow } from '../scene/cameras.js';
 import { envelopeMark, floorsMark, mark, onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
@@ -332,7 +333,7 @@ function changed(e) {
   // when there is no other shape for it, the mark goes back
   if (e.target.name === 'cover') change({ do: 'shape', id, fit: e.target.id === 'shapeBox' ? 'box' : 'lot' }) || draw();
   if (e.target.closest('.boxes')) change(boxed(e.target.id, e.target.checked, now())) || draw();
-  if (e.target.id === 'use') change({ do: 'use', id, from, to, use: v || null });
+  if (e.target.id === 'use') change({ do: 'use', id, from, to, use: v || null, ...(v === 'parking' && { slats: SLAT }) });
   if (e.target.id === 'face') change({ do: 'face', id, from, to, style: v || null });
   if (e.target.id === 'balconies') change({ do: 'balcony', id, from, to, n: v === '' ? null : +v });
 }

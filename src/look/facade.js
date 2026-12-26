@@ -1,6 +1,8 @@
 // The faces of the blocks in the Render look: every setting of the windows, the shops and the edges of parking, and where
 // they go on a wall. Colors are in palette.js, the windows are drawn in skins.js, and the shops are built in scene/shops.js.
 
+import { MOST_PARKING } from '../rules/zones.js';
+
 /** For a window as wide as the space from one to the next, or as tall as its floor lets it be. */
 export const FULL = 1000;
 
@@ -62,11 +64,28 @@ export const FACADES = {
   plants: { name: 'Plants', deep: 1.9, bay: 12, box: 0.6, front: 0.6, screen: 0.9, climb: [0, 0.3, 0.45], leaves: 2.1, frame: 'deckplanter' }, // box: how far a planter sticks up over the floor. climb: how much of the blades behind them the plants cover, one bay after another. leaves: for each sq ft
   // two sheets, one behind the other, and the slots of one are in front of the metal of the other
   panels: { name: 'Metal panels', deep: 1.6, bay: 5, fold: 1, gap: 0.04, back: 0.3, slot: { every: 0.6, open: 0.49, rim: 0.1 }, turn: [0.5, 0.42], frame: 'deckrail' }, // back: from one sheet to the other. turn: how much of a slot the one behind is moved, on the ground and above it, where one looks up from the street. open: the share of slots in each. rim: metal at both ends of a slot
-  // drawn like a building, floor by floor: the one that the parking is in, or for a deck the closest one on its block
-  match: { name: 'Match building', deep: 0.7, out: 0.35 }, // out: how far the frame around the opening stands out from the wall
+  // the wall of a building goes on around the parking as columns and beams, with wide openings full of slats: the building that
+  // the parking is in, or for a deck the closest one on its block. bays: windows from one column to the next. head: the beam
+  // over an opening. back: how far the wall under it is behind the columns. sill: the stone on that, where the windows have some.
+  // set: how far in the slats start. out: how far the frame around the way in stands out from the wall
+  match: { name: 'Match building', deep: 1.7, bays: 2, post: 2.6, head: 1.8, back: 0.35, sill: 0.35, set: 0.6, out: 0.35, slat: { every: 0.75, deep: 1.1, thick: 0.1 } },
   neighbors: { name: 'Match neighbors' },
+  // how matching parking was drawn before it had slats: the windows of the building with a screen in each. Boards that were
+  // saved with it keep it until a style is picked there
+  windows: { name: 'Earlier match', deep: 0.7, out: 0.35 },
 };
 FACADES.plants.grown = FACADES.plants.climb.reduce((a, v) => a + v, 0) / FACADES.plants.climb.length;
+
+/**
+ * The slats of matching parking: how many degrees they are turned, from lying flat to standing up. Each one goes in on a slant and
+ * back again, by as much as from one to the next, so no straight line gets between two of them, whichever way they are turned.
+ */
+export const SLATS = { horizontal: { name: 'Horizontal', turn: 0 }, vertical: { name: 'Vertical', turn: 90 }, angled: { name: 'Angled', turn: 45 } };
+/** The ones that new parking has. */
+export const SLAT = 'horizontal';
+/** The columns of matching parking for a style, as something with windows as wide as its openings. */
+const columns = {};
+export const columnsOf = (style) => (columns[style] ??= (({ bays, post }, { bay }) => ({ bay: bays * bay, window: { w: bays * bay - post, frame: 0 } }))(FACADES.match, STYLES[style]));
 
 /** The blades that fit between two heights: how many, and the ft from one to the next. */
 export const bladesIn = (high) => {
@@ -86,19 +105,21 @@ function bladesOpen(high) {
 export const parkWindow = ({ bay, window: { w, sill, h } }, high) => ({ w: Math.min(w, bay), low: Math.max(common.deck.base, sill), top: Math.min(sill + h, high - 1) });
 /** The share of the outside wall of a level that is open for air, from the slab it stands on to the next one. high: of the level. style: of the building, for one that matches it. */
 export function airOf(kind, high, style) {
-  if (kind === 'match') {
+  if (kind === 'windows') {
     const { w, low, top } = parkWindow(style, high);
     return ((w < style.bay ? w : w - 2 * style.window.frame) * (top - low) * style.park.free) / (style.bay * high);
   }
   const { slab, base } = common.deck,
     band = high - slab - base,
-    { brick, fins, plants, panels } = FACADES,
+    { brick, fins, plants, panels, match } = FACADES,
     side = fins.bay - fins.thick, // from one fin to the next, along the wall
+    slit = match.slat.every - match.slat.thick, // the same for slats
     { every, open, rim } = panels.slot,
     of = {
       brick: () => (1 - brick.pier / brick.bay) * bladesOpen(band),
       fins: () => (side * Math.cos(Math.atan2(side, fins.deep / 2))) / fins.bay,
       plants: () => (1 - plants.grown) * bladesOpen(band),
+      match: () => (((1 - match.post / (match.bays * style.bay)) * slit) / match.slat.every) * Math.cos(Math.atan2(slit, match.slat.deep / 2)),
       // through one slot, then up or down to one in the other sheet
       panels: () => (Math.min(open, (2 * panels.back) / every) * (panels.bay - 2 * (panels.gap + rim)) * Math.hypot(1, panels.fold / panels.bay)) / panels.bay,
     };
@@ -106,11 +127,33 @@ export function airOf(kind, high, style) {
 }
 /** What a whole deck can have, and what a building can have around its parking floors, in the order of their menus. The first one is the usual one. */
 export const DECK_FACADES = ['brick', 'fins', 'plants', 'panels', 'neighbors'],
-  PARKING_FRONTS = ['match', 'brick', 'fins', 'plants', 'panels'];
-/** The facade of a deck, or the front of the parking floors in a building. A deck remembers its own while it is a building. */
-export const facadeOf = (b) => {
-  const [list, own] = b.deck ? [DECK_FACADES, b.facade] : [PARKING_FRONTS, b.front];
-  return list.includes(own) ? own : list[0];
+  PARKING_FRONTS = ['match', 'panels', 'plants', 'brick', 'fins'];
+/** The facade of a deck. It remembers its own while it is a building. */
+export const facadeOf = (b) => (DECK_FACADES.includes(b.facade) ? b.facade : DECK_FACADES[0]);
+/** What matching parking is: with slats since a style or a use was picked there, or as it was before. */
+const matching = (b) => (b.slats ? 'match' : 'windows');
+/** What each parking floor of a building has around it, the lowest one first. front: one for all of them, or a list. */
+export function frontsOf(b) {
+  const own = [b.front].flat();
+  return Array.from({ length: MOST_PARKING }, (_, i) => ((f) => (f === 'windows' || PARKING_FRONTS.includes(f) ? f : matching(b)))(own[Math.min(i, own.length - 1)]));
+}
+/**
+ * A building with another front around its parking floors, or around one of them, counted from the lowest one (at). slats: the
+ * ones that matching parking gets when it has none yet. Without any it gets the earlier look, as in a board from before them.
+ * What is the usual one leaves nothing behind. Returns { front, slats }.
+ */
+export function withFront(b, to, at, slats) {
+  const kind = to === 'match' && !b.slats && !slats ? 'windows' : to,
+    list = frontsOf(b).map((f, i) => (at === undefined || at === i ? kind : f)),
+    now = b.slats ?? (kind === 'match' ? slats : undefined),
+    all = list.every((f) => f === list[0]);
+  return { front: !all ? list : list[0] === matching({ slats: now }) ? undefined : list[0], slats: now };
+}
+/** The same after it got more parking: matching parking has slats now. */
+export const withSlats = (b, slats) => {
+  const front = frontsOf(b).map((f) => (f === 'windows' ? 'match' : f)),
+    all = front.every((f) => f === front[0]);
+  return { front: !all ? front : front[0] === 'match' ? undefined : front[0], slats: b.slats ?? slats };
 };
 
 /**

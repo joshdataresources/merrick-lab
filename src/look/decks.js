@@ -1,10 +1,10 @@
-// Pure: what goes around the levels of parking: brick, wood fins, plants or metal panels, with one opening for cars on the
-// ground. All of it stays inside the outline, and under the top other than the wall around the cars on a roof. The settings
-// are in facade.js, and scene/decks.js draws it. Parking that matches a building is in scene/decks.js too.
+// Pure: what goes around the levels of parking: brick, wood fins, plants, metal panels, or the wall of a building with slats in
+// wide openings. There is one opening for cars on the ground. All of it stays inside the outline, and under the top other than
+// the wall around the cars on a roof. The settings are in facade.js, and scene/decks.js draws it.
 import { minus, overlap, ringArea } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
 import { GATE } from '../layout/gate.js';
-import { BLADES, bladesIn, FACADES, rimOf, STYLES, wallsAround } from './facade.js';
+import { BLADES, bladesIn, columnsOf, FACADES, rimOf, shopStyle, SLAT, SLATS, STYLES, wallsAround } from './facade.js';
 
 const { slab: SLAB, base: BASE, thick: THICK, curb: GROUND } = STYLES.common.deck,
   CURB = 0.4, // ft. The stone edge under a level that has no slab of its own below it
@@ -104,7 +104,97 @@ function maker(o) {
 /** The solid wall around each level, and around the cars on the roof: y is the floor it stands on. */
 const basesOf = ({ floors, top, roof }) => [...floors.map((f) => f.y0), ...(roof ? [top] : [])];
 
+/**
+ * The slats in an opening of a wall, from s0 to s1 along it and from y0 to y1, as flat pieces: [{ name, pts: [[x, y, height], …], n }].
+ * Each slat goes in and across by one step to its middle, and then back again. n is the side of the piece that shows.
+ */
+function slatsIn(w, s0, s1, y0, y1, turn) {
+  const { set, slat } = FACADES.match,
+    a = (turn * Math.PI) / 180,
+    m = [-Math.sin(a), Math.cos(a)], // from one slat to the next, along the wall and up
+    corners = [[s0, y0], [s1, y0], [s1, y1], [s0, y1]],
+    at = corners.map(([s, y]) => s * m[0] + y * m[1]),
+    [lo, hi] = [Math.min(...at), Math.max(...at)],
+    count = Math.max(1, Math.round((hi - lo) / slat.every)),
+    step = (hi - lo) / count, // so whole ones fill it
+    [p, q] = [w.at((s0 + s1) / 2, 0), w.at((s0 + s1) / 2 + 0.01, 0)],
+    l = Math.hypot(q[0] - p[0], q[1] - p[1]),
+    u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l],
+    half = slat.deep / 2,
+    out = [],
+    // the piece between two lines along a slat, c0 and c1 up from the first one, that is d0 deep at the one and d1 at the other
+    piece = (c0, d0, c1, d1, [up, front]) => {
+      let ring = corners;
+      for (const [c, sign] of [[Math.min(c0, c1), 1], [Math.max(c0, c1), -1]]) {
+        const off = ([s, y]) => (s * m[0] + y * m[1] - c) * sign;
+        ring = ring.flatMap((a_, i) => {
+          const b = ring[(i + 1) % ring.length],
+            [e, f] = [off(a_), off(b)],
+            cut = e >= 0 !== f >= 0 ? [[0, 1].map((k) => a_[k] + ((b[k] - a_[k]) * e) / (e - f))] : [];
+          return e >= 0 ? [a_, ...cut] : cut;
+        });
+      }
+      if (ring.length < 3) return;
+      const n = [m[0] * up * u[0] + front * u[1], m[0] * up * u[1] - front * u[0], m[1] * up],
+        k = Math.hypot(...n);
+      out.push({ name: 'deckslat', pts: ring.map(([s, y]) => [...w.at(s, set + d0 + ((d1 - d0) * (s * m[0] + y * m[1] - c0)) / (c1 - c0 || 1)), y]), n: n.map((v) => v / k) });
+    };
+  for (let i = 0; i < count; i++) {
+    const c = lo + i * step,
+      t = slat.thick,
+      far = step - t;
+    piece(c, 0, c + t, 0, [0, 1]); // its edge
+    piece(c + t, 0, c + step, half, [half, far]); // on top, and under it, on the way in
+    piece(c, 0, c + far, half, [-half, -far]);
+    piece(c, slat.deep, c + far, half, [-half, far]); // under it on the way back. Nobody sees the top of that
+  }
+  return out;
+}
+
 const MAKE = {
+  match(o) {
+    const { poly, floors, low, top, end, roof, coarse, street, gate, open, put, out, style } = o,
+      { deep, post, head, back, set, slat } = FACADES.match,
+      { turn } = SLATS[o.slats],
+      sill = STYLES[style].window.sills && !coarse ? FACADES.match.sill : 0,
+      list = walls(poly, columnsOf(style).bay, 3.5 * post),
+      // the columns go from the ground, or from the wall under them, up to the beam that the floor over them stands on
+      [foot, neck] = [street ? low : low + BASE, top - head],
+      round = (name, d, y0, y1) => rimOf(poly, deep, d).forEach((ring) => put.box(name, ring, y0, y1));
+    floors.forEach(({ y0 }, i) => {
+      // under the openings, from the top of the ones below. Over another wall it is in line with it
+      const flush = !i && !street;
+      round('wall', flush ? 0 : back, i ? y0 - head : low, y0 + BASE - sill);
+      if (sill) round('deckstone', flush ? 0 : back - 0.12, y0 + BASE - sill, y0 + BASE);
+    });
+    round('wall', 0, neck, roof ? end : top);
+    for (const w of list) {
+      const corner = cornerPost(w, post, deep);
+      // around a corner in two parts, so each one goes on with the bricks of its own wall
+      if (corner) for (const k of [[0, 1, 4, 5], [1, 2, 3, 4]]) put.box('wall', k.map((i) => corner[i]), foot, neck);
+      if (!w.count) put.box('wall', block(w, 0, w.l, 0, deep), foot, neck);
+      for (let i = 1; i < w.count; i++) put.box('wall', block(w, i * w.ft - post / 2, i * w.ft + post / 2, 0, deep), foot, neck);
+    }
+    for (const { y0, y1 } of floors) {
+      const [a, b] = [y0 + BASE, y1 - head];
+      if (coarse) round('deckslat', set, a, b);
+      else
+        for (const w of list) for (let i = 0; i < w.count; i++) {
+          // up to the columns, and into a corner that goes in, where the slats of both walls meet
+          const [lo, hi] = [postAt(w, post, deep), postAt(w.after, post, deep)],
+            into = (t) => (t < 0 ? deep * Math.tan(Math.min(-t, 2) / 2) : 0),
+            s0 = i ? i * w.ft + post / 2 : lo || -into(w.turn),
+            s1 = i < w.count - 1 ? (i + 1) * w.ft - post / 2 : w.l - (hi || -into(w.after.turn)),
+            inWay = a < open && blocks(block(w, s0, s1, 0, deep), gate, GATE.jamb);
+          for (const [p, q] of inWay ? spans(w, s0, s1, gate) : [[s0, s1]]) if (q - p > 0.05) out.slats.push(...slatsIn(w, p, q, a, b, turn));
+          if (!inWay) continue;
+          // the wall goes on over the way in
+          const [[, p], [q]] = spans(w, s0, s1, gate);
+          if (q > p) out.boxes.push({ name: 'wall', ring: block(w, p, q, back, deep), y0: open, y1: b });
+        }
+    }
+  },
+
   brick(o) {
     const { poly, floors, low, top, end, roof, put } = o,
       { deep, bay, pier, back, cap, screen } = FACADES.brick,
@@ -285,22 +375,26 @@ export function runsOf(layers) {
 }
 
 /**
- * The facade of some levels with one outline: { boxes: [{ name, ring, y0, y1 }], blades, panels, vines }. floors: [{ y0, y1 }, …]
+ * The facade of some levels with one outline: { boxes: [{ name, ring, y0, y1 }], blades, slats, panels, vines }. floors: [{ y0, y1 }, …]
  * from the lowest up. street: the lowest one is on the ground. gate: the opening there, from gateOf. roof: cars park on the top,
  * so a wall goes around them, other than where something stands (built). coarse: only the big parts, for a line drawing. Blades
- * are [outer, outer, inner, inner] and go up by rise from the outer edge to the inner one, panels are folded sheets from one
- * point to another, and vines are the places for so many leaves. Names are the ones in palette.js.
+ * are [outer, outer, inner, inner] and go up by rise from the outer edge to the inner one, slats are flat pieces, panels are
+ * folded sheets from one point to another, and vines are the places for so many leaves. Names are the ones in palette.js, and
+ * 'wall' for the wall of the building that it matches. style, slats: of matching parking.
  */
-export function dressing(poly, floors, kind, { street = true, coarse = false, roof = false, gate = null, built = [] } = {}) {
-  const out = { boxes: [], blades: [], panels: [], vines: [] },
+export function dressing(poly, floors, kind, { street = true, coarse = false, roof = false, gate = null, built = [], style = 'common', slats = SLAT } = {}) {
+  const out = { boxes: [], blades: [], slats: [], panels: [], vines: [] },
     top = floors[floors.length - 1].y1,
     // no height in a drawing goes over the one on the card
     over = roof && !coarse,
     door = street && gate && gateIn(poly, gate) ? gate : null,
-    o = { poly, floors, coarse, street, gate: door, top, built, out, roof: over, end: top + (over ? BASE : 0), low: floors[0].y0 + (!street ? CURB : coarse ? 0 : GROUND), open: door ? floors[0].y1 - SLAB : -1 };
+    // a wall goes down to the ground, and everything else stands on a curb
+    wall = kind === 'match',
+    o = { poly, floors, coarse, street, gate: door, top, built, out, style, slats, roof: over, end: top + (over ? BASE : 0), low: floors[0].y0 + (wall ? 0 : !street ? CURB : coarse ? 0 : GROUND), open: door ? floors[0].y1 - SLAB : -1 };
   o.put = maker(o);
-  if (!street) for (const ring of rimOf(poly, FACADES[kind].deep)) out.boxes.push({ name: 'deckstone', ring, y0: floors[0].y0, y1: floors[0].y0 + CURB });
+  if (!street && !wall) for (const ring of rimOf(poly, FACADES[kind].deep)) out.boxes.push({ name: 'deckstone', ring, y0: floors[0].y0, y1: floors[0].y0 + CURB });
   MAKE[kind](o);
-  if (door) out.boxes.push(...frameOf(poly, door, o.open, { name: FACADES[kind].frame, deep: FACADES[kind].deep }));
+  // a building has the frame of its shops there
+  if (door) out.boxes.push(...frameOf(poly, door, o.open, wall ? { name: 'wall', deep: FACADES.match.deep, set: -FACADES.match.out, lintel: shopStyle(style).shop.lintel } : { name: FACADES[kind].frame, deep: FACADES[kind].deep }));
   return out;
 }

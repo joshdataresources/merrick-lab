@@ -15,7 +15,7 @@ import { hasGate } from '../layout/gate.js';
 import { addressOn, facing } from '../layout/streets.js';
 import { floorsOf } from '../layout/form.js';
 import known from '../data/streets.json';
-import { airOf, DECK_FACADES, FACADES, facadeOf, PARKING_FRONTS, styleOf, STYLES, useOf } from '../look/facade.js';
+import { airOf, DECK_FACADES, FACADES, facadeOf, frontsOf, PARKING_FRONTS, SLAT, SLATS, styleOf, STYLES, useOf } from '../look/facade.js';
 import { gateNow, parkingLook, townNow } from '../scene/decks.js';
 import { ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
@@ -99,22 +99,54 @@ export const coverage = (b) => {
 };
 
 const menu = (id, list, on) => `<select id="${id}">${Object.entries(list).map(([k, v]) => `<option value="${k}" ${k === on ? 'selected' : ''}>${v.name}</option>`).join('')}</select>`;
+/** Whether the board shows plain massing, with no facades. */
+const plainLook = () => app.S.colors || app.S.white || app.S.uses;
 /** The look of a building. The plain looks do not show it. */
 const style = (b) =>
   `${labeled('style', 'Building type', 'The windows, colors, shops and balconies, and whether the floors are homes or offices. A type never changes a height or a footprint.', menu('style', STYLES, styleOf(b)))}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no building type.</p>' : ''}`;
 const parked = (b) => floorsOf(b).filter((l) => useOf(b, l) === 'parking');
-const some = (list) => Object.fromEntries(list.map((k) => [k, FACADES[k]]));
-/** What a real one would need. A front that matches a building keeps the size of its windows, which can be too little for air. */
-function air(b) {
-  const all = b.deck ? b.layers : parked(b),
-    { kind, style } = parkingLook(b, all[0]),
-    open = Math.min(...all.map((l) => airOf(kind, l.y1 - l.y0, STYLES[style])));
-  return `${facadeOf(b) === 'neighbors' && kind !== 'match' ? '<p class="note">No building stands on this block, so this is brick.</p>' : ''}${open < 0.2 ? `<p class="note">Only about ${Math.round(open * 100)}% of each parking level is open to the air. A real one would need fans.</p>` : ''}`;
+const NOTE = '<p class="note">White mass and the colors of zones and floor uses show no facade.</p>';
+/** A menu of facades. on: the one there is now. It has the earlier look of matching parking only while that is what is there. */
+const facades = (id, list, on) => menu(id, { ...(on === 'mixed' && { mixed: { name: 'Mixed' } }), ...(on === 'windows' && { windows: FACADES.windows }), ...Object.fromEntries(list.map((k) => [k, FACADES[k]])) }, on);
+/** The slats in the openings of parking that matches a building. */
+const slats = (b) => labeled('slats', 'Slats', 'What fills the openings. All of them hide the cars and let air through.', menu('slats', SLATS, b.slats ?? SLAT));
+/** What a real one would need. The earlier look of matching parking has openings the size of windows, which can be too little for air. */
+function air(b, all) {
+  const open = all.map((l) => {
+      const { kind, style } = parkingLook(b, l);
+      return airOf(kind, l.y1 - l.y0, STYLES[style]);
+    }),
+    low = Math.min(...open);
+  if (low >= 0.2) return '';
+  const what = open.every((v) => v < 0.2) ? 'each parking level' : `Parking F${open.indexOf(low) + 1}`;
+  return `<p class="note">Only about ${Math.round(low * 100)}% of ${what} is open to the air. A real one would need fans.</p>`;
 }
-/** What a deck has around its levels, or a building around its parking. A paved lot has nothing there. */
-const around = (b, id, label, tip, list) => `${labeled(id, label, `${tip} It never changes a height or a footprint.`, menu(id, some(list), facadeOf(b)))}${air(b)}${app.S.colors || app.S.white || app.S.uses ? '<p class="note">White mass and the colors of zones and floor uses show no facade.</p>' : ''}`;
-const facade = (b) => around(b, 'facade', 'Facade', 'What goes around the levels. It hides the cars and lets air through. Match neighbors takes the look of the closest building on the block.', DECK_FACADES);
-const front = (b) => (parked(b).length ? around(b, 'front', 'Parking front', 'What goes around the parking in this building. Match building goes on with its walls and windows, with screens in place of the glass.', PARKING_FRONTS) : '');
+/** What a deck has around its levels. A paved lot has nothing there. */
+function facade(b) {
+  const own = facadeOf(b),
+    { kind } = parkingLook(b, b.layers[0]);
+  return `${labeled('facade', 'Facade', 'What goes around the levels. It hides the cars and lets air through. Match neighbors takes the walls of the closest building on the block. It never changes a height or a footprint.', facades('facade', DECK_FACADES, own === 'neighbors' && !b.slats ? 'windows' : own))}
+    ${kind === 'match' ? slats(b) : ''}
+    ${own === 'neighbors' && kind === 'brick' ? '<p class="note">No building stands on this block, so this is brick.</p>' : ''}${air(b, b.layers)}${plainLook() ? NOTE : ''}`;
+}
+const TIP_PARK = 'What goes around the parking in this building. Match building goes on with its walls as columns and beams, with slats in the openings. It never changes a height or a footprint.';
+/** What a building has around its parking: a menu for each parking floor, and one for all of them. */
+function front(b) {
+  const all = parked(b),
+    on = frontsOf(b).slice(0, all.length);
+  if (!all.length) return '';
+  const every = on.every((f) => f === on[0]) ? on[0] : 'mixed',
+    one = all.length < 2;
+  return `${one ? labeled('front', 'Parking style', TIP_PARK, facades('front', PARKING_FRONTS, every)) : `<h3 class="next">Parking style${help(TIP_PARK, 'parking style')}</h3>${labeled('front', 'All floors', 'Gives every parking floor the same one.', facades('front', PARKING_FRONTS, every))}${on.map((f, i) => labeled(`front${i}`, `Parking F${i + 1}`, '', facades(`front${i}`, PARKING_FRONTS, f))).join('')}`}
+    ${on.includes('match') ? slats(b) : ''}
+    ${air(b, all)}${plainLook() ? NOTE : ''}`;
+}
+/** The change that a menu of parking makes. Matching parking gets slats when it has none yet. */
+function parkingPick(b, id, to) {
+  if (id === 'slats') return { do: 'slats', id: b.id, to };
+  const at = /^front(\d)$/.exec(id)?.[1];
+  return { do: id === 'facade' ? 'facade' : 'front', id: b.id, to, ...(at !== undefined && { at: +at }), ...((to === 'match' || to === 'neighbors') && { slats: SLAT }) };
+}
 /** The street that cars come from. */
 function way(b) {
   if (!hasGate(b)) return '';
@@ -208,10 +240,10 @@ function builtInfo(b) {
     facts = (list) => list.map(([t, d]) => row(t, d)).join('');
   return `<div class="inner">${tabs(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
-    ${b.deck ? facade(b) : parking ? '' : `${style(b)}${front(b)}`}
+    ${b.deck ? facade(b) : parking ? '' : style(b)}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
     ${off ? `<p class="note">${says}${help(free, 'the rule')}</p>` : ''}
-    ${b.lot ? `${coverage(b)}${buttons(CLEAR)}` : b.deck ? '' : useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}</div>
+    ${b.lot ? `${coverage(b)}${buttons(CLEAR)}` : b.deck ? '' : `${useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}${front(b)}`}</div>
     ${specs(
       [
         row('Height', b.lot ? 'Surface parking' : `${fmt(b.H)} ft, ${many(b.floors)}`),
@@ -283,7 +315,8 @@ export function info() {
   }
   for (const box of ['useShops', 'usePark1', 'usePark2']) if ($(box)) $(box).onchange = (e) => change(boxed(box, e.target.checked, b)) || info();
   if ($('zone')) $('zone').onchange = () => change({ do: 'zone', ids: b.cell ? [b.id] : b.cells, to: $('zone').value });
-  for (const look of ['style', 'facade', 'front']) if ($(look)) $(look).onchange = () => change({ do: look, id: b.id, to: $(look).value });
+  if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value });
+  for (const what of ['facade', 'front', 'front0', 'front1', 'slats']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
   // pressing what it already is changes nothing. What is new gets picked, and that is a building again
   for (const tab of ['putB', 'putD', 'putP']) on(tab, () => tab !== kindOf(b) && change(turnInto(b, tab), { pick: true }) && tab !== 'putP' && setLayer('mass'));
   for (const [id, fit] of [['fitLot', 'lot'], ['fitBox', 'box']]) on(id, () => ((app.S.fit = fit), hint()));

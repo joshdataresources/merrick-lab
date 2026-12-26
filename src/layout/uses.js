@@ -4,11 +4,11 @@
  * with a parking floor is still a building, and a whole parking deck has no uses.
  */
 import { MAIN, useOf } from '../look/facade.js';
+import { MOST_PARKING } from '../rules/zones.js';
 import { polyArea } from './clip.js';
-import { MOST_PARKING, withUses } from './edits.js';
+import { withUses } from './edits.js';
 import { floorsOf } from './form.js';
 
-export { MOST_PARKING };
 /** In the order they are shown in. */
 export const USES = { shops: 'Shops', homes: 'Homes', offices: 'Offices', parking: 'Parking' };
 

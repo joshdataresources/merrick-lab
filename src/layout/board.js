@@ -11,7 +11,7 @@
  * Every lot and mass has one number: first the masses in the Blender model, then the lots in the plan, then whatever is
  * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
-import { DECK_FACADES, PARKING_FRONTS, STYLES } from '../look/facade.js';
+import { DECK_FACADES, PARKING_FRONTS, SLATS, STYLES, withFront, withSlats } from '../look/facade.js';
 import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
 import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, roofOf, setFloors, shift, spacesIn } from './edits.js';
@@ -245,7 +245,7 @@ function follow(S, was, wants = (c) => was.things[c.id]?.zone !== c.zone || !rul
       const b = mine.get(c.id);
       if (!(b || wants(c)) || !filling(S, c) || overlap(hand, c.foot) > SLIVER) continue;
       const id = b ? b.id : things.length;
-      things[id] = { ...block(S, id, c), ...(b?.style && { style: b.style }), ...(b?.facade && { facade: b.facade }), ...(b?.gate && { gate: b.gate }) };
+      things[id] = { ...block(S, id, c), ...(b?.style && { style: b.style }), ...(b?.facade && { facade: b.facade }), ...(b?.slats && { slats: b.slats }), ...(b?.gate && { gate: b.gate }) };
     }
     S = { ...S, things };
   }
@@ -502,6 +502,8 @@ function joinTwo(S, a, b) {
     near = a.up || b.cell || between(groundOf(A), groundOf(B)),
     strips = near ? minus(a.up ? between(groundOf(A), groundOf(B)) : gaps(S, [groundOf(A), groundOf(B)]), others, true) : bridge(S, A, B),
     c = { ...combine(A, B, strips, S.board.usual), id: a.id, part: undefined, box: undefined, min: undefined };
+  // the look of its parking comes along with it
+  if (b.slats && !b.deck && !stackOf(a)?.parking && stackOf(b)?.parking) Object.assign(c, { front: b.front, slats: b.slats });
   return next(S, b.cell ? [c] : [c, { ...b, into: a.id }]);
 }
 
@@ -752,10 +754,17 @@ export function step(S, o) {
     return { ...S, things: S.things.map((x) => (x === b ? (to ? { ...plain, style: to } : plain) : x)), made: [b.id] };
   }
   // the looks of parking: what goes around it, and where the cars go in. The usual ones leave nothing behind
-  const looks = (key, to) => (`${b[key]}` === `${to}` ? S : { ...S, things: S.things.map((x) => (x === b ? withLook(b, key, to) : x)), made: [b.id] });
-  if (o.do === 'facade') return b.deck && DECK_FACADES.includes(o.to) ? looks('facade', o.to === DECK_FACADES[0] ? undefined : o.to) : S;
-  if (o.do === 'front') return stackOf(b)?.parking && PARKING_FRONTS.includes(o.to) ? looks('front', o.to === PARKING_FRONTS[0] ? undefined : o.to) : S;
-  if (o.do === 'gate') return o.at === null || (isPoint(o.at) && hasGate(find(S, b.id))) ? looks('gate', o.at?.map((v, i) => Math.round((v - (b.at?.[i] || 0)) * 10) / 10)) : S;
+  const looks = (set) => {
+      const to = Object.entries(set).filter(([k, v]) => `${b[k]}` !== `${v}`);
+      return to.length ? { ...S, things: S.things.map((x) => (x === b ? to.reduce((c, [k, v]) => withLook(c, k, v), b) : x)), made: [b.id] } : S;
+    },
+    // a change from before there were slats has none, so an old board looks the way it did
+    slats = Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined,
+    parks = (c) => stackOf(c)?.parking || 0;
+  if (o.do === 'facade') return b.deck && DECK_FACADES.includes(o.to) ? looks({ facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: b.slats ?? (o.to === 'neighbors' ? slats : undefined) }) : S;
+  if (o.do === 'front') return parks(b) && PARKING_FRONTS.includes(o.to) && (o.at === undefined || (Number.isInteger(o.at) && o.at >= 0 && o.at < parks(b))) ? looks(withFront(b, o.to, o.at, slats)) : S;
+  if (o.do === 'slats') return b.slats && (b.deck || parks(b)) && Object.hasOwn(SLATS, `${o.to}`) ? looks({ slats: o.to }) : S;
+  if (o.do === 'gate') return o.at === null || (isPoint(o.at) && hasGate(find(S, b.id))) ? looks({ gate: o.at?.map((v, i) => Math.round((v - (b.at?.[i] || 0)) * 10) / 10) }) : S;
   if (o.do === 'erase') return next(S, [{ ...b, into: null }]);
   if (o.do === 'more') return to(b.floors + 1) > b.floors ? keep(addFloor(b, usual), byHand) : S;
   if (o.do === 'less') return b.floors - 1 >= least && to(b.floors - 1) < b.floors ? keep(removeFloor(b, usual), byHand) : S;
@@ -776,9 +785,10 @@ export function step(S, o) {
   if (b.deck) return S;
   if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(dress(b, o.from, o.to, { face: o.style ?? undefined })) : S;
   if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
-  // what the floors are for: some of them, or shops and parking from the ground up
-  if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(useOn(b, o.from, o.to, o.use ?? undefined, usual)) : S;
-  if (o.do === 'stack') return stackFits(b, o) ? keep(stacked(b, o, usual)) : S;
+  // what the floors are for: some of them, or shops and parking from the ground up. New parking that matches has slats
+  const slatted = (c) => (slats && !b.slats && parks(c) > parks(b) ? Object.entries(withSlats(c, slats)).reduce((d, [k, v]) => withLook(d, k, v), c) : c);
+  if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(slatted(useOn(b, o.from, o.to, o.use ?? undefined, usual))) : S;
+  if (o.do === 'stack') return stackFits(b, o) ? keep(slatted(stacked(b, o, usual))) : S;
   return S;
 }
 

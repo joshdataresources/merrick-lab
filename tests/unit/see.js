@@ -18,8 +18,24 @@ function through(ring, [px, py], [qx, qy]) {
   return Array.from({ length: at.length >> 1 }, (_, i) => [at[2 * i], at[2 * i + 1]]);
 }
 
+const minus3 = (a, b) => a.map((v, i) => v - b[i]),
+  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Whether a line from p to q goes through a flat piece with straight sides. */
+function hits(pts, p, q) {
+  const n = cross(minus3(pts[1], pts[0]), minus3(pts[2], pts[0])),
+    d = minus3(q, p),
+    k = dot(n, d);
+  if (Math.abs(k) < 1e-12) return false;
+  const t = dot(n, minus3(pts[0], p)) / k;
+  if (!(t > 0 && t < 1)) return false;
+  const at = p.map((v, i) => v + d[i] * t),
+    sides = pts.map((a, i) => dot(n, cross(minus3(pts[(i + 1) % pts.length], a), minus3(at, a))));
+  return sides.every((v) => v >= -1e-9) || sides.every((v) => v <= 1e-9);
+}
+
 /** Whether something stands between p and q, each [x, y, height]. made: from dressing(). Leaves do not count, as wind and winter move them. */
-export function hidden({ boxes, blades, panels }, p, q) {
+export function hidden({ boxes, blades, slats = [], panels }, p, q) {
   const h = (t) => p[2] + (q[2] - p[2]) * t,
     { slot } = FACADES.panels;
   for (const { ring, y0, y1 } of boxes)
@@ -33,6 +49,7 @@ export function hidden({ boxes, blades, panels }, p, q) {
         off = [a, b].map((t) => h(t) - y0 - (rise * in_([0, 1].map((k) => p[k] + (q[k] - p[k]) * t))) / in_(i));
       if (Math.min(...off) < thick && Math.max(...off) > 0) return true;
     }
+  for (const { pts } of slats) if (hits(pts, p, q)) return true;
   for (const { ring: [a, b], y0, y1, turn } of panels) {
     const k = (q[0] - p[0]) * (b[1] - a[1]) - (q[1] - p[1]) * (b[0] - a[0]),
       t = ((a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0])) / k,
@@ -55,11 +72,13 @@ export function seen(made, y, { deep, from = [40, 60, 100], eye = 5.5, x: [x0, x
   // only what is close to where a line goes through the wall can be in its way
   const near = {},
     CELL = 10;
-  for (const kind of ['boxes', 'blades', 'panels'])
-    for (const m of made[kind]) {
-      const xs = m.ring.map((p) => p[0]);
-      if (Math.min(...m.ring.map((p) => p[1])) > deep + 8) continue;
-      for (let c = Math.floor((Math.min(...xs) - CELL) / CELL); c <= (Math.max(...xs) + CELL) / CELL; c++) ((near[c] ??= { boxes: [], blades: [], panels: [] }), near[c][kind].push(m));
+  for (const kind of ['boxes', 'blades', 'slats', 'panels'])
+    for (const m of made[kind] ?? []) {
+      const ring = m.ring ?? m.pts,
+        xs = ring.map((p) => p[0]);
+      if (Math.min(...ring.map((p) => p[1])) > deep + 8) continue;
+      if (kind === 'slats' && (Math.max(...ring.map((p) => p[2])) < y || Math.min(...ring.map((p) => p[2])) > y + 12)) continue;
+      for (let c = Math.floor((Math.min(...xs) - CELL) / CELL); c <= (Math.max(...xs) + CELL) / CELL; c++) ((near[c] ??= { boxes: [], blades: [], slats: [], panels: [] }), near[c][kind].push(m));
     }
   const none = { boxes: [], blades: [], panels: [] };
   for (const far of from)

@@ -12,7 +12,7 @@ export const TOWN = {
   trim: '#fbf8f2',
   pane: '#5f8596',
   // the facades of parking
-  decks: { deckbrick: '#c66d52', deckstone: '#efe7da', deckrail: '#4b4e53', deckfin: '#c08a58', 'deckfin-b': '#8f6440', deckplanter: '#b98d62', deckpanel: '#e9e2d2', 'deckpanel-b': '#a39c8e', deckbase: '#857c72', deckleaf0: '#6fa352', deckleaf1: '#83b85f', deckleaf2: '#5d9447' },
+  decks: { deckbrick: '#c66d52', deckstone: '#efe7da', deckrail: '#4b4e53', deckslat: '#6a675f', deckfin: '#c08a58', 'deckfin-b': '#8f6440', deckplanter: '#b98d62', deckpanel: '#e9e2d2', 'deckpanel-b': '#a39c8e', deckbase: '#857c72', deckleaf0: '#6fa352', deckleaf1: '#83b85f', deckleaf2: '#5d9447' },
   // what is in the openings of parking that looks like its building, and behind it
   screens: { grille: '#6d7377', screen: '#8b857b', louvers: '#c9c1b2', glass: '#dfeef0', dark: '#2c2f33' },
   awnings: ['#c8452f', '#2f7a5c', '#e0a12c', '#2f5f9a', '#7d3f6d', '#d9733a'],
@@ -64,6 +64,7 @@ export const PALETTE = {
   joint: { deckbrick: '#b9ac9e' },
   deckstone: '#cfc8ba',
   deckrail: '#3a3c3e',
+  deckslat: '#57544e', // the slats of parking that matches a building
   deckfin: '#a9764a',
   'deckfin-b': '#7d5638',
   deckplanter: '#8a6a4c',

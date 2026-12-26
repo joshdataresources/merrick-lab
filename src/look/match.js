@@ -1,7 +1,7 @@
 // Pure: whose look the parking has. In a building it is the building's own, and a deck can have the one of its neighbor.
 import { overlap, polyArea } from '../layout/clip.js';
 import { groundOf } from '../layout/edits.js';
-import { facadeOf, styleOf } from './facade.js';
+import { facadeOf, frontsOf, SLAT, styleOf } from './facade.js';
 
 const off = ([x, y], [ax, ay], [bx, by]) => {
   const [dx, dy] = [bx - ax, by - ay],
@@ -27,14 +27,20 @@ export function neighborOf(b, { P, blocks }) {
   return mine.get(b);
 }
 
+/** Which parking floor of a building this is, counted from the lowest one. */
+const nth = (b, l) => new Set(b.layers.filter((m) => m.use === 'parking' && m.y0 < l.y0 - 0.01).map((m) => m.y0)).size;
 /**
- * What is around the parking of a deck, or on one parking floor of a building: { kind } for one of the facades with a shape of
- * its own, or { kind: 'match', style, seed }: drawn like a floor of a building in that style, with the colors of the building of that number.
+ * What is around the parking of a deck, or on one parking floor of a building: { kind } for one of the facades with materials of
+ * its own, or { kind: 'match', style, seed, slats }: the walls of a building in that style, in the colors of the building of that
+ * number. kind is 'windows' in place of 'match' for the earlier look, which has no slats.
  */
 export function lookOf(b, l, town) {
-  const kind = facadeOf(b);
-  if (kind === 'match') return { kind, style: styleOf(b, l), seed: b.id };
-  if (kind !== 'neighbors') return { kind };
-  const n = neighborOf(b, town);
-  return n ? { kind: 'match', style: styleOf(n), seed: n.id } : { kind: 'brick' };
+  const like = (kind, style, seed) => ({ kind, style, seed, ...(kind === 'match' && { slats: b.slats ?? SLAT }) });
+  if (!b.deck) {
+    const kind = frontsOf(b)[nth(b, l)];
+    return kind === 'match' || kind === 'windows' ? like(kind, styleOf(b, l), b.id) : { kind };
+  }
+  const kind = facadeOf(b),
+    n = kind === 'neighbors' && neighborOf(b, town);
+  return n ? like(b.slats ? 'match' : 'windows', styleOf(n), n.id) : { kind: kind === 'neighbors' ? 'brick' : kind };
 }
