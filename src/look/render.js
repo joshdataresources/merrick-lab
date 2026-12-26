@@ -350,9 +350,9 @@ function sunAhead() {
 /** Puts the light of a picture on the screen. part: how much of the ones laid over each other, against the one from when it moved. */
 const onScreen = (part, sum, moves = false, same = false) => develop({ view: bits.view.texture, sum: sum.texture, life: moves ? bits.life.texture : null, part, w: bits.w, h: bits.h, exposure, air, sun: sunAhead(), same });
 
-/** The view as it moves: one picture, with the whole sky at once. */
+/** One picture with the whole sky at once. life: with what moves in it, or without. */
 let whole = '';
-function moving() {
+function quick(life = true) {
   const key = `${version} ${renderer.shadowMap.needsUpdate}`;
   fill.color.setRGB(...calm(sky.up));
   fill.groundColor.setRGB(...sky.ground.map((v) => v * 0.9));
@@ -364,10 +364,15 @@ function moving() {
     whole = `${version} false`;
   }
   prepare();
-  app.cam.layers.enable(LAYER);
+  if (life) app.cam.layers.enable(LAYER);
+  else app.cam.layers.disable(LAYER);
   over.uMask.value = 0;
   renderer.setRenderTarget(bits.view);
   renderer.render(scene, app.cam);
+}
+/** The view as it moves. */
+function moving() {
+  quick();
   onScreen(0, bits.sum[0]);
   count = 0;
 }
@@ -475,6 +480,8 @@ export function draw() {
   }
   const full = () => Math.min(1, (count - SHOWN[0]) / (SHOWN[1] - SHOWN[0]));
   if (count >= STILL) return alive() ? result() : undefined;
+  // from the next one on, the finished picture comes through the quick one. A car in that would stay behind as a faint copy
+  if (count === SHOWN[0] - 1 && alive()) quick(false);
   still(count);
   // by day nothing that moves glows, and the shadows of the sun already take their time
   if (count >= SHOWN[0]) result(full(), bright(sky.sun) > 0 && count < STILL && !SHOWN.includes(count));
