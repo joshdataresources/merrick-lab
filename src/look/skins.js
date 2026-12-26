@@ -60,16 +60,46 @@ const SKIN = {
   asphalt: `
     c *= 0.86 + 0.28 * cloudy(g * 0.06) + 0.1 * cloudy(g * 0.9);
     c *= 1.0 + (hash(floor(g * 14.0)) - 0.5) * 0.34 * (1.0 - smoothstep(0.03, 0.25, px));`,
+  // slabs of 5 ft. Each was poured on its own day, a few are new, dirt sits in the joints and here and there one has cracked
   concrete: `
-    c *= 0.9 + 0.22 * cloudy(g * 0.13) + 0.06 * hash(floor(g / 5.0));
+    c *= 0.9 + 0.22 * cloudy(g * 0.13);
     c *= 1.0 + (noise(g * 9.0) - 0.5) * 0.08 * (1.0 - smoothstep(0.05, 0.4, px));
-    if (up > 0.5) c *= 1.0 - 0.42 * max(ruled(g.x, 5.0, 0.09, px), ruled(g.y, 5.0, 0.09, px));`,
+    if (up > 0.5) {
+      vec2 slab = floor(g / 5.0), at = (fract(g / 5.0) - 0.5) * 5.0;
+      float near = 1.0 - smoothstep(0.08, 0.5, px), own = hash(slab + 0.5), other = hash(slab * 1.7 + 3.3);
+      c *= 0.95 + 0.1 * own;
+      c = mix(c, c * vec3(1.13, 1.12, 1.1), step(0.94, other));
+      c = mix(c, c * vec3(0.87, 0.88, 0.89), step(other, 0.07));
+      float in_ = 2.5 - max(abs(at.x), abs(at.y));
+      c *= 1.0 - 0.13 * exp(-in_ * 4.5) * (0.4 + 1.2 * noise(g * 0.7 + 5.0));
+      if (px < 0.4) {
+        // old gum and drops of oil
+        vec2 spot = floor(g / 1.7), to = (spot + 0.15 + 0.7 * vec2(hash(spot + 2.0), hash(spot + 9.0))) * 1.7;
+        float gum = step(0.8, hash(spot + 4.0)) * (1.0 - smoothstep(0.035, 0.075, length((g - to) * vec2(1.0, 0.8 + 0.5 * own))));
+        c *= 1.0 - 0.3 * gum * (1.0 - smoothstep(0.015, 0.08, px));
+        // a crack from one side of the slab to another
+        float a = 6.283 * hash(slab + 31.0), off = dot(at, vec2(cos(a), sin(a))) + (noise(g * 1.1) - 0.5) * 1.3 + (noise(g * 4.7) - 0.5) * 0.24;
+        c *= 1.0 - 0.5 * near * step(0.9, hash(slab + 17.0)) * clamp((0.02 - abs(off)) / max(px, 0.004) + 0.5, 0.0, 1.0) * min(1.0, 0.04 / max(px, 0.004));
+      }
+      // wider joints every 20 ft
+      c *= 1.0 - max(0.42 * max(ruled(g.x, 5.0, 0.07, px), ruled(g.y, 5.0, 0.07, px)), 0.52 * max(ruled(g.x, 20.0, 0.1, px), ruled(g.y, 20.0, 0.1, px)));
+    }`,
   grass: `
     // a lawn over an open hall is a concrete ceiling from below
     bool lawn = gl_FrontFacing;
     float tuft = noise(g * 2.3) * 0.5 + noise(g * 6.1) * 0.5;
-    c *= 0.74 + 0.5 * cloudy(g * 0.045) + 0.24 * (tuft - 0.5) * (1.0 - smoothstep(0.2, 1.6, px));
+    c *= 0.74 + 0.5 * cloudy(g * 0.045) + 0.3 * (tuft - 0.5) * (1.0 - smoothstep(0.2, 1.6, px));
     c = mix(c, c * vec3(1.16, 1.04, 0.72), noise(g * 0.021 + 9.0) * 0.45);
+    // dry spots and clover. From close by there are blades, and leaves that came down
+    c = mix(c, c * vec3(1.42, 1.16, 0.8), 0.6 * smoothstep(0.62, 0.86, noise(g * 0.16 + 3.0) * 0.6 + noise(g * 0.9) * 0.4));
+    c = mix(c, c * vec3(0.7, 0.86, 0.8), 0.7 * smoothstep(0.6, 0.8, noise(g * 0.33 + 31.0) * 0.65 + noise(g * 1.7 + 4.0) * 0.35));
+    if (px < 0.3) {
+      // short strokes that lie two ways
+      vec2 u = vec2(dot(g, vec2(0.89, 0.45)), dot(g, vec2(-0.45, 0.89))), v = vec2(dot(g, vec2(0.6, -0.8)), dot(g, vec2(0.8, 0.6)));
+      float blades = max(noise(u * vec2(34.0, 6.0)), noise(v * vec2(37.0, 7.0) + 19.0));
+      c *= 1.0 + (blades - 0.62) * 0.75 * (1.0 - smoothstep(0.02, 0.16, px));
+      c = mix(c, vec3(0.3, 0.2, 0.06), 0.8 * step(0.93, hash(floor(g * 2.2))) * step(length(fract(g * 2.2) - 0.5), 0.16) * (1.0 - smoothstep(0.05, 0.3, px)));
+    }
     if (!lawn) c = vec3(0.4, 0.38, 0.35) * (0.9 + 0.22 * cloudy(g * 0.13)) * (1.0 - 0.35 * max(ruled(g.x, 12.0, 0.12, px), ruled(g.y, 12.0, 0.12, px)));`,
   far: `
     c *= 0.62 + 0.7 * cloudy(g * 0.012);`,
@@ -120,12 +150,19 @@ const SKIN = {
     if (up < 0.5) c *= 1.0 - 0.24 * ruled(w.y, 0.5, 0.06, px);`,
   shingle: `
     c *= 0.8 + 0.36 * cloudy(g * 0.35) + 0.2 * (hash(floor(vec2(g.x * 1.0, vAt.y * 2.2))) - 0.5) * (1.0 - smoothstep(0.2, 0.9, px));`,
+  // no two leaves are quite as bright. From further away only the crown has its lighter and darker parts
   leaf: `
-    c *= 0.72 + 0.6 * noise(vAt.xz * 0.35 + vAt.y * 0.3);`,
+    c *= 0.82 + 0.4 * noise(vAt.xz * 0.35 + vAt.y * 0.3);
+    #ifdef USE_ALPHAMAP
+      c *= 0.42 + 0.78 * texture2D(alphaMap, vFloor).r;
+    #endif`,
   bark: `
     c *= 0.7 + 0.6 * noise(vec2(w.x * 3.0 + g.x, vAt.y * 0.5));`,
+  // where tires ran over it for years, the street shows through
   paint: `
-    c *= 0.82 + 0.18 * cloudy(g * 1.1);`,
+    c *= 0.82 + 0.18 * cloudy(g * 1.1);
+    float gone = smoothstep(0.52, 0.62, noise(g * 1.3) * 0.25 + noise(g * 6.1) * 0.35 + noise(g * 17.0) * 0.4) * (0.3 + 0.7 * smoothstep(0.35, 0.65, noise(g * 0.07)));
+    c = mix(c, joint, 0.5 * gone * (1.0 - smoothstep(0.1, 0.7, px)) + 0.08);`,
   deck: `
     c *= 0.88 + 0.22 * cloudy((up > 0.5 ? g : w) * 0.12) - 0.05 * noise(vec2(w.x * 0.7, w.y * 0.07));
     if (up > 0.5) c *= 1.0 - 0.2 * max(ruled(g.x, 18.0, 0.1, px), ruled(g.y, 18.0, 0.1, px));`,

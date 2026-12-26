@@ -57,6 +57,7 @@ test.describe('at night', () => {
 
   test('a street lamp lights the ground under it, and by day it does not', async ({ page }) => {
     await page.locator('[data-show=life]').uncheck(); // so nobody walks through the picture
+    await page.locator('[data-show=trees]').uncheck(); // and by day no crown has its shadow there
     await stand(page, [22, 300]);
     // under the next lamp up the street, and on the same sidewalk between it and the one who looks
     const [x, y, h] = await page.evaluate(() => {

@@ -21,6 +21,7 @@ export const NIGHT = {
   home: { bright: 0.62, share: [0.3, 0.62] }, // share: how many windows of a building are lit, from the least to the most
   office: { bright: 0.5, share: [0.2, 0.55] },
   sign: 0.75, // the signs over the shops
+  leaves: { up: 0.75, bright: 1.8 }, // how much of a lamp gets up into a crown, and how much more than a wall takes of it
   deck: { bright: 0.15, color: [1, 0.7, 0.38] }, // the ceilings of parking, which show between the screens
   car: { front: 0.36, back: 0.2, glare: 0.9 }, // the light of a car on the road, and the shine of its lamps
   train: 0.95, // its windows

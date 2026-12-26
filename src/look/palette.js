@@ -76,7 +76,7 @@ export const PALETTE = {
   deckbrick: '#8c5f4d',
   deckfloor: '#7f8182', // darker than the concrete, so the lines of the spaces show
   decktop: '#7f8182', // the same under the open sky
-  joint: { deckbrick: '#b9ac9e' },
+  joint: { deckbrick: '#b9ac9e', 'paint-white': '#77777a', 'paint-yellow': '#77777a' }, // between bricks, and the street under worn paint
   deckstone: '#cfc8ba',
   deckrail: '#3a3c3e',
   deckslat: '#57544e', // the slats of parking that matches a building
@@ -109,6 +109,6 @@ export const PALETTE = {
   awning: '#8f3c30',
   rail: '#3a3c3e', // the railing of a balcony
   unit: '#a5a6a4', // machines on the roofs
-  leaf: ['#5f7a35', '#6e8a3c', '#55702f'],
-  trunk: '#5b4a3c',
+  leaf: ['#637f38', '#58742f', '#547036', '#768f3f'], // one for each shape in growth.js
+  trunk: '#6b5d50',
 };

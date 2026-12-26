@@ -50,7 +50,7 @@ vec3 lampsOn(vec3 p, vec3 n, float soft) {
     vec3 to = vec3(l.x, l.z + K.x, l.y) - p;
     float d2 = dot(to, to), away = 1.0 - off * off;
     to *= inversesqrt(d2);
-    float e = K.z * min(K.x * K.x / d2, 3.0) * away * away * mix(smoothstep(0.0, 0.5, to.y), 1.0, max(K.w, soft * 0.35));
+    float e = K.z * min(K.x * K.x / d2, 3.0) * away * away * mix(smoothstep(0.0, 0.5, to.y), 1.0, max(K.w, soft * ${NIGHT.leaves.up.toFixed(2)})) * (1.0 + soft * ${(NIGHT.leaves.bright - 1).toFixed(2)});
     sum += (l.w < 0.5 ? uTint[0] : l.w < 1.5 ? uTint[1] : uTint[2]) * e * mix(max(dot(n, to), 0.0), 0.45 + 0.3 * dot(n, to), soft);
   }
   // the shops. A wall gets what falls on the ground in front of it, less further up

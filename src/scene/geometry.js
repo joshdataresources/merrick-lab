@@ -2,7 +2,8 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { ringArea } from '../layout/clip.js';
 import { baysOf } from '../look/facade.js';
-import { leafyTrees } from '../look/trees.js';
+import { growth } from '../look/growth.js';
+import { leafyTrees, stood, TRUNK } from '../look/trees.js';
 import { facing } from './facing.js';
 import { C, follow } from './materials.js';
 import { mapTrees } from './trees.js';
@@ -172,15 +173,23 @@ export function treeGroup(list) {
     crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), lambert(C.crown), n),
     trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lambert(C.trunk), n),
     o = new THREE.Object3D();
-  list.forEach(([x, y, z, r, t], i) => {
+  list.forEach((tree, i) => {
+    const [x, y, z, r, t] = tree;
+    if (app.drawing === 'slim') {
+      // each as it has grown in the Render look
+      const how = growth(tree),
+        w = how.wide * TRUNK * 0.95;
+      crowns.setMatrixAt(i, stood(tree, how, how.mid, [how.wide, how.half, how.wide]));
+      trunks.setMatrixAt(i, stood(tree, how, how.mid * 0.45, [w, how.mid * 0.9, w]));
+      return;
+    }
     // in the Rhino model a crown fills 0.38 to 1.02 of the height and 0.975 of the width
     o.position.set(x, z + t * 0.7, -y);
     o.scale.set(r * 0.975, t * 0.32, r * 0.975);
     o.updateMatrix();
     crowns.setMatrixAt(i, o.matrix);
     o.position.set(x, z + t * 0.26, -y);
-    const w = app.drawing === 'slim' ? t * 0.017 : r * 0.1; // as thin as in the Render look
-    o.scale.set(w, t * 0.52, w);
+    o.scale.set(r * 0.1, t * 0.52, r * 0.1);
     o.updateMatrix();
     trunks.setMatrixAt(i, o.matrix);
   });

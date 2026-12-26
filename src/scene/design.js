@@ -11,6 +11,7 @@ import { seams } from '../layout/seam.js';
 import { frontKind, mainOf, rimOf, shopStyle, STYLES, styleOf, useOf } from '../look/facade.js';
 import { GATE } from '../layout/gate.js';
 import { beside, gateIn, inGate, runsOf, wayIn } from '../look/decks.js';
+import { footing, worn } from '../look/ground.js';
 import { faceOf, glassOf, parkFace } from '../look/skins.js';
 import { frontOf, parkFront, town } from '../look/town.js';
 import { behind, gateNow, parkingLook, pushFacade, pushLines, pushMatch } from './decks.js';
@@ -21,6 +22,7 @@ import { C, floorTex, follow, surface } from './materials.js';
 import { props } from './props.js';
 import { scene } from './renderer.js';
 import * as life from '../life/life.js';
+import { ground as anyOf, roadsFrom } from '../life/roads.js';
 import { knock } from '../life/sound.js';
 import { pushShops } from './shops.js';
 
@@ -87,7 +89,7 @@ const stays = (g, key) => !!g && g.parent === app.designG && g.userData.key === 
 /** The ground of the main park, as it is drawn. */
 const mainPark = () => app.board.lots.find((l) => l.main).foot;
 
-let trees, kind, held;
+let trees, kind, held, under;
 const grown = new Map(); // the trees made for each park lot, by its outline
 /** Trees for every lot that is a park, other than the main park, which has its own. They keep off the houses and the buildings that stay. */
 function parks() {
@@ -119,6 +121,11 @@ function plant() {
   app.treesNow = t;
   if (stays(app.designTrees, key)) return;
   app.designTrees = swap(app.designTrees, treeGroup(t));
+  if (app.look) {
+    const land = (...keys) => anyOf(keys.flatMap((k) => D.land[k].map((p) => p.map(pairs))));
+    under = under || { paved: land('walk', 'brick', 'paving'), street: land('road', 'bike', 'drive') };
+    app.designTrees.add(footing(t, under, WALK_Y));
+  }
   app.designTrees.userData.key = key;
 }
 
@@ -206,6 +213,15 @@ function splash() {
 const boxed = (polys) => polys.map((p) => [p, [0, 1].flatMap((k) => [Math.min(...p[0].map((c) => c[k])), Math.max(...p[0].map((c) => c[k]))])]);
 const over = (list, [x, y]) => list.some(([p, b]) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inside(p, [x, y]));
 
+let ways; // the lanes, which the wear of the streets follows
+/** How the streets are worn, for the Render look. It lies over the paint too. */
+function wearOf(D, { road, walk, bike, brick }) {
+  const frame = D.base.map((v) => v / 10),
+    onRoad = anyOf(road);
+  ways = ways || roadsFrom(D.ways, frame, onRoad);
+  return worn(ways, road, { road: onRoad, walk: anyOf([...walk, ...bike, ...brick]), frame }, { road: ROAD_Y + 0.13, walk: WALK_Y + 0.02 });
+}
+
 /** What stays the same when buildings change. */
 export function buildDesignContext() {
   const D = app.design;
@@ -242,6 +258,7 @@ export function buildDesignContext() {
     }
     G.add(mesh(A, surface('paint-' + k)));
   }
+  if (app.look) G.add(wearOf(D, shapes));
   const rail = acc();
   for (const [, f] of D.rail) faces(rail, f, -1);
   app.railG = mesh(rail, surface('rail3d', { side: THREE.DoubleSide }), { cast: true });
