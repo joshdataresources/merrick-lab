@@ -16,6 +16,9 @@ export const lit = {
   uKind: { value: KINDS.map((k) => new THREE.Vector4(k.high, k.reach, k.bright, k.up)) },
   uTint: { value: KINDS.map((k) => new THREE.Vector3(...k.color)) },
   uSpill: { value: null },
+  // and the haze: the sky, which is what things fade into, and how fast they do
+  uSky: { value: null },
+  uHaze: { value: 0 },
 };
 
 export const LAMPS = `
@@ -55,11 +58,23 @@ vec3 lampsOn(vec3 p, vec3 n, float soft) {
   if (h < 24.0 && p.y > -1.0) sum += texture2D(uSpill, onBoard(p.xz + n.xz * 3.0)).rgb * exp(-h * h / 90.0) * (n.y > 0.5 ? 1.0 : mix(0.42, 0.3, flat_));
   return sum * uLampGlow;
 }`;
+/** The haze: what is far away takes the color of the sky behind it. at: the name of the place in the scene. */
+export const HAZE = `
+uniform sampler2D uSky;
+uniform float uHaze;
+vec3 hazy(vec3 c, vec3 at) {
+  if (uHaze <= 0.0) return c;
+  vec3 d = at - cameraPosition;
+  float l = length(d), f = 1.0 - exp(-pow(l * uHaze, 1.35));
+  d.y = max(abs(d.y) * 0.3, l * 0.012);
+  d /= length(d);
+  return mix(c, texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb, f);
+}`;
 /** The part of a shader that adds it. at: the name of the place in the scene. face: the way it faces, where that is not its normal. */
 export const addLamps = (at, soft = '0.0', face = '') => `
   if (uLampGlow > 0.0) reflectedLight.directDiffuse += lampsOn(${at}, ${face || 'inverseTransformDirection(geometry.normal, viewMatrix)'}, ${soft}) * material.diffuseColor;`;
 
-/** Lets the lamps light a material that is not one of the skins. Goes into its onBeforeCompile. */
+/** Lets the lamps light a material that is not one of the skins, and lets it fade in the haze. Goes into its onBeforeCompile. */
 export function lamplit(s) {
   Object.assign(s.uniforms, lit);
   s.vertexShader = `varying vec3 vLit;\n${s.vertexShader}`.replace(
@@ -71,7 +86,7 @@ export function lamplit(s) {
     #endif
     vLit = (modelMatrix * litAt).xyz;`,
   );
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLit;\n${LAMPS}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${addLamps('vLit', '0.15')}`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLit;\n${LAMPS}\n${HAZE}`).replace('#include <fog_fragment>', 'gl_FragColor.rgb = hazy(gl_FragColor.rgb, vLit);').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${addLamps('vLit', '0.15')}`);
 }
 
 /** The color of the light in a shop: warm in most, whiter in some, and a few have closed. c: the middle of its window. Needs noise(). */

@@ -129,3 +129,17 @@ export const covers = (page, id) =>
   }, id);
 /** Sq ft of a block that is over a street, a sidewalk or the main park. */
 export const overEdge = (page, id) => page.evaluate((i) => window.__merrick.off(i), id);
+/** The colors of a picture at some places, red, green and blue from 0 to 255: of 9 by 9 points around each, the one in the middle by brightness. */
+export const colors = (page, png, places) =>
+  page.evaluate(async ([src, at]) => {
+    const i = new Image();
+    i.src = `data:image/png;base64,${src}`;
+    await i.decode();
+    const c = new OffscreenCanvas(innerWidth, innerHeight).getContext('2d'),
+      l = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    c.drawImage(i, 0, 0, innerWidth, innerHeight);
+    return at.map(({ x, y }) => {
+      const d = c.getImageData(Math.round(x) - 4, Math.round(y) - 4, 9, 9).data;
+      return Array.from({ length: 81 }, (_, k) => [...d.slice(k * 4, k * 4 + 3)]).sort((a, b) => l(a) - l(b))[40];
+    });
+  }, [png.toString('base64'), places]);

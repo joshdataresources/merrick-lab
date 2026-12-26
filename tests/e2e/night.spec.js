@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { button, expect, reload, spot, tab, test } from './helpers.js';
+import { button, colors, expect, reload, spot, tab, test } from './helpers.js';
 
 /** Goes down to a place on the board, in the Render look. */
 const stand = async (page, [x, y]) => {
@@ -52,22 +52,8 @@ test.describe('at night', () => {
   });
   const lamps = (page) => page.evaluate(() => window.__merrick.lamps());
   const still = (page) => expect.poll(() => page.evaluate(() => window.__merrick.still()), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
-  /** How bright some places on the screen are, 0 to 255: the middle of 9 by 9 points around each. */
-  const bright = async (page, places) => {
-    const png = (await page.screenshot()).toString('base64');
-    return page.evaluate(async ([src, at]) => {
-      const i = new Image();
-      i.src = `data:image/png;base64,${src}`;
-      await i.decode();
-      const c = new OffscreenCanvas(i.width, i.height).getContext('2d');
-      c.drawImage(i, 0, 0);
-      return at.map(({ x, y }) => {
-        const d = c.getImageData(Math.round(x) - 4, Math.round(y) - 4, 9, 9).data,
-          l = Array.from({ length: 81 }, (_, k) => 0.2126 * d[k * 4] + 0.7152 * d[k * 4 + 1] + 0.0722 * d[k * 4 + 2]).sort((a, b) => a - b);
-        return l[40];
-      });
-    }, [png, places]);
-  };
+  /** How bright some places on the screen are, 0 to 255. */
+  const bright = async (page, places) => (await colors(page, await page.screenshot(), places)).map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b);
 
   test('a street lamp lights the ground under it, and by day it does not', async ({ page }) => {
     await page.locator('[data-show=life]').uncheck(); // so nobody walks through the picture

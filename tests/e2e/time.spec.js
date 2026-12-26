@@ -114,7 +114,7 @@ test('the shadows on the map come from the real sun, and there are none at night
 
 test('quick picks go by the sun of the day, and so do the colors of the slider', async ({ page }) => {
   await expect(page.locator('#time [data-pick]')).toHaveText(['Sunrise', 'Day', 'Golden hour', 'Dusk', 'Night']);
-  for (const [name, time, night] of [['Sunrise', '6:45 am', 0], ['Day', '12:45 pm', 0], ['Golden hour', '6:15 pm', 0], ['Dusk', '7:05 pm', null], ['Night', '8:25 pm', 1]]) {
+  for (const [name, time, night] of [['Sunrise', '6:45 am', 0], ['Day', '12:45 pm', 0], ['Golden hour', '5:35 pm', 0], ['Dusk', '7:05 pm', null], ['Night', '8:25 pm', 1]]) {
     await button(page, name).click();
     await timeIs(page, time);
     await expect(page.locator('#time [aria-pressed="true"]')).toHaveText([name]);

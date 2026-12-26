@@ -53,13 +53,15 @@ export function lateness(up) {
   return k * k * (3 - 2 * k) + 0;
 }
 
-/** Times to jump to on a day: the sun coming up, at its highest, 6 degrees over the horizon before it sets, 3 under it, and dark for good. */
+/** How high the sun is at Golden hour, about an hour before it sets: low enough for long shadows, and high enough to get into the streets. */
+export const GOLDEN = 14;
+/** Times to jump to on a day: the sun coming up, at its highest, GOLDEN degrees over the horizon before it sets, 3 under it, and dark for good. */
 export function picks(key) {
   const all = Array.from({ length: 288 }, (_, i) => i / 12), // each 5 minutes, one step of the slider
     high = all.reduce((a, h) => (sunAt(key, h).up > sunAt(key, a).up ? h : a)),
     /** The time that comes closest to so many degrees, after midday or before it. */
     at = (up, before) => all.filter((h) => (before ? h < high : h > high)).reduce((a, h) => (Math.abs(sunAt(key, h).up - up) < Math.abs(sunAt(key, a).up - up) ? h : a));
-  return { rise: at(0, true), day: high, golden: at(6), dusk: at(-3), night: at(-18) };
+  return { rise: at(0, true), day: high, golden: at(GOLDEN), dusk: at(-3), night: at(-18) };
 }
 
 /** How much of the sun is in the shadows, 0 to 1. It goes as the sun comes down to the horizon, and at night there is none. */

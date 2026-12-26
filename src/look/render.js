@@ -8,8 +8,11 @@ import { app } from '../app.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
 import { PALETTE } from './palette.js';
 import { mirror, shared, skin } from './skins.js';
+import { airAt, tamed } from './air.js';
 import { dim, paintSpill, uFar } from './lamps.js';
+import { develop } from './lens.js';
 import { glow } from './night.js';
+import { pass, VS } from './pass.js';
 import { between, bright, H, late, light, read, spread, W } from './sky.js';
 import { DAYS, goneAt, lateness, sunAt, sunShare, towardSun } from './sun.js';
 import { alive, LAYER } from '../life/life.js';
@@ -22,7 +25,7 @@ const STILL = 144, // pictures laid over each other
   SUN_LESS = 0.42, // the sun against the sky
   FILL = 0.5, // sky that gets into shade after bouncing off other walls
   CALM = 0.5, // how much of the blue in the light of the sky is taken out
-  HAZE = 0.00021, // for each ft
+  ABOVE = 0.22, // how much of the haze is left when the board is seen from above
   EXPOSE = 1.2,
   REACH = { street: 800, dome: 600 }, // ft around the camera that shadows are worked out for, on the street
   CORNER = { street: 3.5, above: 12 }, // ft around a corner where it darkens a little more
@@ -32,12 +35,13 @@ const group = new THREE.Group(),
   sun = new THREE.DirectionalLight(0xffffff, 1),
   dome = new THREE.DirectionalLight(0xffffff, 0),
   fill = new THREE.HemisphereLight(0xffffff, 0x888888, 1),
-  flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
   color = (c) => new THREE.Color(c).convertSRGBToLinear(),
   // eyes get used to the blue of shade, so some of it is taken out
-  calm = (c) => c.map((v) => v + (bright(c) - v) * CALM);
+  calm = (c) => c.map((v, i) => (v + (bright(c) - v) * CALM) * air.shade[i]),
+  low = (c) => c.map((v, i) => v * air.sun[i]);
 
 let sky, // the light at this time of day
+  air, // and how it shows: see air.js
   lift = 1, // see lifted()
   fresh = false, // whether it is the light for the time that is set now
   rough = 0, // a timer, while the light is a rough one because the time moves
@@ -52,15 +56,6 @@ let sky, // the light at this time of day
   exposure = 1;
 
 // ---- Passes over the whole picture
-
-const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-export const pass = (uniforms, fragmentShader) => {
-  const s = new THREE.Scene(),
-    m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false }));
-  m.frustumCulled = false;
-  s.add(m);
-  return { u: uniforms, draw: (to) => (renderer.setRenderTarget(to), renderer.render(s, flat)) };
-};
 
 /** Lays one more picture over the ones before. Close to corners it is a little darker, by the depth around each point. */
 const add = pass(
@@ -90,32 +85,8 @@ const add = pass(
       }
       c *= 1.0 - 0.55 * hid / 6.0;
     }
-    gl_FragColor = vec4(mix(texture2D(tSum, vUv).rgb, c, 1.0 / n), 1.0);
-  }`,
-);
-
-/** From light to the colors of a screen: the ACES film curve, then sRGB. */
-const show = pass(
-  { tView: { value: null }, tSum: { value: null }, tLife: { value: null }, part: { value: 0 }, lively: { value: 0 }, exposure: { value: 1 } },
-  `
-  uniform sampler2D tView, tSum, tLife;
-  uniform float part, lively, exposure;
-  varying vec2 vUv;
-  vec3 film(vec3 c) {
-    const mat3 A = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
-    const mat3 B = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
-    c = A * (c * exposure / 0.6);
-    c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
-    return clamp(B * c, 0.0, 1.0);
-  }
-  void main() {
-    vec3 seen = mix(texture2D(tView, vUv).rgb, texture2D(tSum, vUv).rgb, part);
-    // what moves lies over it
-    vec4 l = lively > 0.5 ? texture2D(tLife, vUv) : vec4(0.0);
-    vec3 c = film(seen * (1.0 - l.a) + l.rgb);
-    c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-    c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-    gl_FragColor = vec4(c, 1.0);
+    // how much of it is not open sky goes along
+    gl_FragColor = mix(texture2D(tSum, vUv), vec4(c, texture2D(tNow, vUv).a), 1.0 / n);
   }`,
 );
 
@@ -153,9 +124,12 @@ function build() {
           float lit = clamp(0.5 + 1.8 * (fbm(p) - fbm(p + normalize(sunDir.xz + 1e-4) * 0.16)), 0.0, 1.0);
           vec3 cloud = cloudCol + sunCol * (0.06 + 0.17 * lit);
           c = mix(c, cloud, max(puff * 0.85, thin) * smoothstep(0.015, 0.22, d.y));
-          c += sunCol * 14.0 * smoothstep(0.99994, 0.99998, dot(d, sunDir)) * (1.0 - puff);
+          // the sun, and the bright air around it
+          float off = 1.0 - dot(d, sunDir);
+          c += sunCol * (12.0 * smoothstep(0.00008, 0.00001, off) + 0.9 * exp(-900.0 * off) + 0.22 * exp(-110.0 * off)) * (1.0 - puff);
         }
-        gl_FragColor = vec4(c, 1.0);
+        // the open sky has no cover, which is how the light of the sun finds it. See lens.js
+        gl_FragColor = vec4(c, 0.0);
       }`,
     }),
   );
@@ -256,12 +230,13 @@ export function setLight() {
   sunDir = towardSun({ from: s.from, up: Math.max(s.up, 0.5) });
   // it is as bright as eyes that got used to the last of the day see it, so the night is dark
   const day = light(sunDir, land, moves ? 4 : 1);
-  exposure = EXPOSE / (bright(day.sun) * SUN_LESS * Math.max(sunDir[1], 0.32) + bright(day.up));
+  air = airAt(s.up);
+  exposure = (EXPOSE * air.expose) / (bright(day.sun) * SUN_LESS * Math.max(sunDir[1], 0.32) + bright(day.up));
   sky = n ? between(day, late(land, 1 / exposure, sunDir, lateness(s.up)), n, sunShare(s.up)) : between(day, day, 0, sunShare(s.up));
   lift = lifted(sky);
   glow.value = n / exposure;
   const table = (data) => new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType, THREE.EquirectangularReflectionMapping, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping);
-  const map = table(sky.sky);
+  const map = table(tamed(sky.sky, exposure, air));
   // smooth between the directions where the card can do that for such numbers
   map.magFilter = map.minFilter = renderer.extensions.has('OES_texture_float_linear') ? THREE.LinearFilter : THREE.NearestFilter;
   shared.uSky.value?.dispose();
@@ -278,13 +253,14 @@ export function setLight() {
   }
   const u = backdrop.material.uniforms;
   u.sunDir.value.set(...sunDir);
-  u.sunCol.value.setRGB(...sky.sun);
+  u.sunCol.value.setRGB(...low(sky.sun));
   u.upCol.value.setRGB(...sky.up);
   u.cloudCol.value.setRGB(...sky.cloud);
   // without a sun there are no shadows of it to work out
   sun.shadow.autoUpdate = bright(sky.sun) > 0;
   dim();
-  sun.color.setRGB(...sky.sun.map((v) => v * SUN_LESS));
+  sun.color.setRGB(...low(sky.sun).map((v) => v * SUN_LESS));
+  shared.uLeaf.value = air.leaf;
   touch();
 }
 function exact() {
@@ -353,9 +329,26 @@ function prepare() {
   backdrop.material.uniforms.back.value.copy(cam.matrixWorld).multiply(cam.projectionMatrixInverse);
   backdrop.material.uniforms.plain.value = far ? 0 : 1;
   beyond.visible = far;
-  uFar.value = shared.uHaze.value = far ? HAZE * (app.street ? 1 : 0.3) : 0;
+  uFar.value = shared.uHaze.value = far ? air.haze * (app.street ? 1 : ABOVE) : 0;
   paintSpill();
 }
+
+const ahead_ = new THREE.Vector4();
+/** Where the sun is on the picture, 0 to 1, and the color of its light, or nothing when none of it streams this way. */
+function sunAhead() {
+  const cam = app.cam,
+    share = sunShare(sunAt(app.S.day, app.S.hour).up);
+  if (cam !== pcam || !(share * air.rays > 0)) return null;
+  const p = ahead_.set(...sunDir, 0).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
+  if (p.w < 0.05) return null;
+  const [x, y] = [p.x / p.w, p.y / p.w],
+    k = share * (1 - Math.max(0, Math.min(1, Math.max(Math.abs(x), Math.abs(y)) - 1))),
+    c = low(sky.sun),
+    most = Math.max(...c);
+  return k > 0 ? { at: [x * 0.5 + 0.5, y * 0.5 + 0.5], light: c.map((v) => (v / most) * k) } : null;
+}
+/** Puts the light of a picture on the screen. part: how much of the ones laid over each other, against the one from when it moved. */
+const onScreen = (part, sum, moves = false, same = false) => develop({ view: bits.view.texture, sum: sum.texture, life: moves ? bits.life.texture : null, part, w: bits.w, h: bits.h, exposure, air, sun: sunAhead(), same });
 
 /** The view as it moves: one picture, with the whole sky at once. */
 let whole = '';
@@ -375,12 +368,7 @@ function moving() {
   over.uMask.value = 0;
   renderer.setRenderTarget(bits.view);
   renderer.render(scene, app.cam);
-  show.u.tView.value = bits.view.texture;
-  show.u.tSum.value = bits.sum[0].texture;
-  show.u.part.value = 0;
-  show.u.lively.value = 0;
-  show.u.exposure.value = exposure;
-  show.draw(null);
+  onScreen(0, bits.sum[0]);
   count = 0;
 }
 
@@ -451,18 +439,10 @@ function lively() {
   over.tStill.value = null; // the next still picture is drawn to it, and nothing can be drawn that reads it then
 }
 /** Puts the pictures laid over each other on the screen. part: how much of them, against the one from when it moved. */
-function result(part = 1) {
-  show.u.lively.value = 0;
-  if (alive()) {
-    lively();
-    show.u.tLife.value = bits.life.texture;
-    show.u.lively.value = 1;
-  }
-  show.u.tView.value = bits.view.texture;
-  show.u.tSum.value = bits.sum[1].texture;
-  show.u.part.value = part;
-  show.u.exposure.value = exposure;
-  show.draw(null);
+function result(part = 1, same = false) {
+  const moves = alive();
+  if (moves) lively();
+  onScreen(part, bits.sum[1], moves, same);
 }
 
 /** The picture of a moving view again, without starting over. */
@@ -496,7 +476,8 @@ export function draw() {
   const full = () => Math.min(1, (count - SHOWN[0]) / (SHOWN[1] - SHOWN[0]));
   if (count >= STILL) return alive() ? result() : undefined;
   still(count);
-  if (count >= SHOWN[0]) result(full());
+  // by day nothing that moves glows, and the shadows of the sun already take their time
+  if (count >= SHOWN[0]) result(full(), bright(sky.sun) > 0 && count < STILL && !SHOWN.includes(count));
   // the first few pictures are not shown yet, so the town goes on in the one from when the view moved
   else if (alive()) ahead();
 }

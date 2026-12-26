@@ -3,13 +3,13 @@
 // It is the only place for it, and it is there on the map and on the street.
 import { app } from '../app.js';
 import { isPlaying, onTime, play, setTime, stop } from '../look/time.js';
-import { clock, DAYS, daylight, picks } from '../look/sun.js';
+import { clock, DAYS, daylight, picks, GOLDEN } from '../look/sun.js';
 
 const $ = (id) => document.getElementById(id),
   PICKS = [
     ['rise', 'Sunrise', ({ rise }) => `The sun comes up at ${clock(rise)}.`],
     ['day', 'Day', () => 'When the sun is highest.'],
-    ['golden', 'Golden hour', ({ set }) => `The sun is 6 degrees over the horizon, before it sets at ${clock(set)}.`],
+    ['golden', 'Golden hour', ({ set }) => `The sun is ${GOLDEN} degrees over the horizon, before it sets at ${clock(set)}.`],
     ['dusk', 'Dusk', () => 'The sun is 3 degrees under the horizon, and the lights come on.'],
     ['night', 'Night', () => 'When it is fully dark.'],
   ],

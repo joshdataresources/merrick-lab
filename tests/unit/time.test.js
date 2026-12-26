@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clock, DAYS, daylight, nightAt, picks, START, sunAt, timeFrom, towardSun } from '../../src/look/sun.js';
+import { clock, DAYS, daylight, GOLDEN, nightAt, picks, START, sunAt, timeFrom, towardSun } from '../../src/look/sun.js';
 import { between, bright, dark, H, light, W } from '../../src/look/sky.js';
 import { cameraText } from '../../src/view/place.js';
 
@@ -23,7 +23,7 @@ describe('day and night go by the sun', () => {
       expect(Math.max(...Array.from({ length: 288 }, (_, i) => sunAt(d, i / 12).up))).toBeCloseTo(up('day'), 1);
       expect(Math.abs(up('rise'))).toBeLessThan(0.6);
       expect(p.rise).toBeLessThan(p.day);
-      expect(Math.abs(up('golden') - 6)).toBeLessThan(0.6);
+      expect(Math.abs(up('golden') - GOLDEN)).toBeLessThan(0.6);
       expect(Math.abs(up('dusk') + 3)).toBeLessThan(0.6);
       expect(up('night')).toBeLessThanOrEqual(-17.4);
       expect(p.golden).toBeLessThan(set);

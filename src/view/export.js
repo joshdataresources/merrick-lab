@@ -2,7 +2,8 @@
 // that paints over the massing, so heights and footprints have to stay exactly where they are.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { finish, lightNow, pass, setLook } from '../look/render.js';
+import { finish, lightNow, setLook } from '../look/render.js';
+import { pass } from '../look/pass.js';
 import { night } from '../look/night.js';
 import { clock } from '../look/sun.js';
 import { show as showLife } from '../life/life.js';

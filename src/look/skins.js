@@ -4,7 +4,7 @@ import THREE from '../three-global.js';
 import { DAY } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { HOLES } from './holes.js';
-import { addLamps, LAMPS, lit, NOISE, SHOP_LIGHT } from './lamplit.js';
+import { addLamps, HAZE, LAMPS, lit, NOISE, SHOP_LIGHT } from './lamplit.js';
 import { glow, NIGHT } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
@@ -12,11 +12,10 @@ import { PALETTE } from './palette.js';
 const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', deckslat: 'slat', deckrail: 'slat' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
 
-/** Shared by every skin, and set in render.js. turn: the design's streets. haze: how fast things fade with distance. */
+/** Shared by every skin, and set in render.js. turn: the design's streets. leaf: how much sun comes through one. */
 export const shared = {
-  uSky: { value: null },
   uTurn: { value: new THREE.Vector2(1, 0) },
-  uHaze: { value: 0 },
+  uLeaf: { value: 0 },
   uRoof: { value: new THREE.Color() },
   uFrame: { value: new THREE.Color() },
   uGlass: { value: new THREE.Color() },
@@ -30,9 +29,7 @@ export const shared = {
 const COMMON = `
 varying vec3 vAt;
 varying vec2 vFloor;
-uniform sampler2D uSky;
 uniform vec2 uTurn;
-uniform float uHaze;
 uniform vec3 uRoof;
 uniform vec3 uFrame;
 uniform vec3 uJoint;
@@ -46,8 +43,8 @@ float ruled(float x, float size, float wide, float px) {
 }
 // how much of a pixel "soft" wide at x lies between a and b
 float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }
-vec3 skyIn(vec3 d) { return texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb; }
 ${LAMPS}
+${HAZE}
 `;
 /** A color of night.js in a shader, as bright as it is there. */
 const shine = ({ color, bright }) => `vec3(${color.map((v) => (v * bright).toFixed(4)).join()})`,
@@ -433,6 +430,20 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, s
       ${bays ? 'vBay = bay;' : ''}
       ${w ? 'vHome = home;' : ''}`,
     );
+    // the sun behind a leaf comes through it, warmer than it is
+    if (kind === 'leaf')
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <lights_physical_pars_fragment>',
+        `#include <lights_physical_pars_fragment>
+        uniform float uLeaf;
+        void throughLeaf(const in IncidentLight l, const in GeometricContext g, const in PhysicalMaterial m, inout ReflectedLight r) {
+          RE_Direct_Physical(l, g, m, r);
+          float behind = max(0.0, -dot(g.normal, l.direction)), toward = pow(max(0.0, -dot(g.viewDir, l.direction)), 3.0);
+          r.directDiffuse += l.color * m.diffuseColor * vec3(1.15, 1.08, 0.55) * uLeaf * (0.35 * behind + 0.9 * toward);
+        }
+        #undef RE_Direct
+        #define RE_Direct throughLeaf`,
+      );
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}${bays ? 'varying vec2 vBay;' : ''}${w ? openings.head : ''}${shop ? SHOP : ''}${many ? many.head : ''}`)
       .replace(
@@ -470,12 +481,7 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, s
       )
       .replace(
         '#include <fog_fragment>',
-        `if (uHaze > 0.0) {
-          vec3 d = vAt - cameraPosition;
-          float l = length(d), f = 1.0 - exp(-pow(l * uHaze, 1.35));
-          d.y = max(abs(d.y) * 0.3, l * 0.012);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, skyIn(normalize(d)), f);
-        }`,
+        'gl_FragColor.rgb = hazy(gl_FragColor.rgb, vAt);',
       );
   };
   m.userData.keep = true; // shared, so it outlives the shapes it is on
