@@ -4,7 +4,8 @@ import { along, beside, green, greenLeft, track, trimmed } from './roads.js';
 /** The user's walking speed for the times on the cards is 3 mph, 4.4 ft in a second. People go a little faster or slower. */
 const PACE = 4.4,
   CLEAR = 3, // ft from the middle of someone to the middle of whoever walks around them
-  SEES = 16; // ft ahead, where they start to step aside
+  SEES = 16, // ft ahead, where they start to step aside
+  TURN = 3.4; // how fast they turn around a corner, in a second
 
 /**
  * The sidewalks: a path along each side of each street that has one, the widest where there are two. walk(p): true where a point
@@ -50,7 +51,7 @@ export function crowd(paths, n, rnd, draw) {
   let time = 0;
   for (let i = 0; i < n && paths.length; i++) {
     const on = pick(paths, (p) => p.len * draw(p));
-    people.push({ id: i, on, s: rnd() * on.len, way: rnd() < 0.5 ? 1 : -1, pace: PACE * (0.75 + 0.45 * rnd()), aside: rnd() - 0.5, dodge: 0, gone: rnd() * 9, wait: 0, tall: 0.9 + 0.2 * rnd() });
+    people.push({ id: i, on, s: rnd() * on.len, way: rnd() < 0.5 ? 1 : -1, pace: PACE * (0.75 + 0.45 * rnd()), aside: rnd() - 0.5, dodge: 0, gone: rnd() * 9, wait: 0, tall: 0.9 + 0.2 * rnd(), go: 1 });
   }
   /** How far to the right of the middle of the path someone walks when nobody is in the way. */
   const offset = (p) => p.aside * (p.on.wide || 4) * (p.link || p.next ? 0.25 : 1);
@@ -75,51 +76,82 @@ export function crowd(paths, n, rnd, draw) {
     p.dodge += Math.max(-CLEAR * dt, Math.min(CLEAR * dt, to - p.dodge));
     return wait;
   }
+  /** One of them goes on, if nothing is in the way. */
+  function go(p, dt, you) {
+    if ((you || p.dodge) && around(p, you, dt)) return;
+    if (p.wait > 0) {
+      p.wait -= dt;
+      return;
+    }
+    if (p.next) {
+      // at the curb, until it is green for long enough to get across
+      const { next } = p;
+      if (next.over && next.node.light && !(green(next.node, next.group, time) && greenLeft(next.node, next.group, time) > next.len / (p.pace * 1.6))) {
+        p.wait = 0.4 + rnd() * 0.5;
+        return;
+      }
+      p.link = next;
+      p.next = null;
+      p.on = next;
+      p.s = 0;
+      p.way = 1;
+    }
+    const d = p.pace * (p.link?.over ? 1.35 : 1) * dt;
+    p.s += d * p.way;
+    p.gone += d;
+    if (p.link && p.s >= p.link.len) {
+      const { to, end } = p.link;
+      p.link = null;
+      p.on = to;
+      p.s = end ? to.len : 0;
+      p.way = end ? -1 : 1;
+    } else if (!p.link && (p.s <= 0 || p.s >= p.on.len)) {
+      const end = p.s <= 0 ? 0 : 1,
+        links = p.on.links[end];
+      p.s = end ? p.on.len : 0;
+      if (links.length && rnd() < 0.85) p.next = pick(links, (l) => draw(l.to) * (l.over ? 0.6 : 1));
+      else p.way = end ? -1 : 1;
+    }
+  }
+  /** Where the paths have someone, and the way they go there. */
+  function on(p) {
+    const [x, y, dx, dy] = along(p.on, p.s),
+      off = offset(p) + p.dodge;
+    return [x + dy * off, y - dx * off, dx * p.way, dy * p.way];
+  }
   /** you: where someone stands, as [x, y], or nothing. */
   function step(dt, you = null) {
     time += dt;
     for (const p of people) {
-      if ((you || p.dodge) && around(p, you, dt)) continue;
-      if (p.wait > 0) {
-        p.wait -= dt;
-        continue;
+      const { gone, dodge, was } = p;
+      go(p, dt, you);
+      const now = (p.was = on(p)),
+        walked = p.gone - gone,
+        [x, y] = [now[0] - was[0], now[1] - was[1]];
+      // they start and stop walking within a step
+      p.go = Math.max(0, Math.min(1, p.go + (walked > 0 ? 3 : -3) * dt));
+      // the paths do not meet at the same place on a corner. What is missing there is walked, and not jumped
+      if (Math.hypot(x, y) > walked + Math.abs(p.dodge - dodge) + 0.01) (p.off[0] -= x, p.off[1] -= y);
+      if (p.off[0] || p.off[1]) {
+        const left = Math.hypot(...p.off),
+          keep = Math.max(0, 1 - (p.pace * 0.8 * dt) / left);
+        p.off = p.off.map((v) => v * keep);
       }
-      if (p.next) {
-        // at the curb, until it is green for long enough to get across
-        const { next } = p;
-        if (next.over && next.node.light && !(green(next.node, next.group, time) && greenLeft(next.node, next.group, time) > next.len / (p.pace * 1.6))) {
-          p.wait = 0.4 + rnd() * 0.5;
-          continue;
-        }
-        p.link = next;
-        p.next = null;
-        p.on = next;
-        p.s = 0;
-        p.way = 1;
-      }
-      const d = p.pace * (p.link?.over ? 1.35 : 1) * dt;
-      p.s += d * p.way;
-      p.gone += d;
-      if (p.link && p.s >= p.link.len) {
-        const { to, end } = p.link;
-        p.link = null;
-        p.on = to;
-        p.s = end ? to.len : 0;
-        p.way = end ? -1 : 1;
-      } else if (!p.link && (p.s <= 0 || p.s >= p.on.len)) {
-        const end = p.s <= 0 ? 0 : 1,
-          links = p.on.links[end];
-        p.s = end ? p.on.len : 0;
-        if (links.length && rnd() < 0.85) p.next = pick(links, (l) => draw(l.to) * (l.over ? 0.6 : 1));
-        else p.way = end ? -1 : 1;
+      // and they turn, on the shorter side
+      const [ahead, side] = [p.face[0] * now[2] + p.face[1] * now[3], p.face[0] * now[3] - p.face[1] * now[2]];
+      if (ahead < 0.99999) {
+        const turn = Math.max(-TURN * dt, Math.min(TURN * dt, Math.atan2(side, ahead))),
+          [c, s] = [Math.cos(turn), Math.sin(turn)];
+        p.face = [p.face[0] * c - p.face[1] * s, p.face[0] * s + p.face[1] * c];
       }
     }
   }
   /** Where someone is, and the way they face. */
-  function at(p) {
-    const [x, y, dx, dy] = along(p.on, p.s),
-      off = offset(p) + p.dodge;
-    return [x + dy * off, y - dx * off, dx * p.way, dy * p.way];
+  const at = (p) => [p.was[0] + p.off[0], p.was[1] + p.off[1], p.face[0], p.face[1]];
+  for (const p of people) {
+    p.was = on(p);
+    p.off = [0, 0];
+    p.face = p.was.slice(2);
   }
   return { people, step, at };
 }

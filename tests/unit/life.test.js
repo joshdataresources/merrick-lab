@@ -150,6 +150,25 @@ describe('the people', () => {
     paths = sidewalks(roads, walk),
     c = crowd(paths, 150, dice(9), () => 1);
 
+  it('go on without a jump, also around a corner', () => {
+    const c = crowd(paths, 150, dice(9), () => 1);
+    let was = c.people.map((p) => c.at(p)),
+      far = 0,
+      spin = 0;
+    for (let i = 0; i < 3000; i++) {
+      c.step(1 / 30);
+      const now = c.people.map((p) => c.at(p));
+      now.forEach(([x, y, dx, dy], k) => {
+        far = Math.max(far, Math.hypot(x - was[k][0], y - was[k][1]) * 30);
+        spin = Math.max(spin, Math.abs(Math.atan2(was[k][2] * dy - was[k][3] * dx, was[k][2] * dx + was[k][3] * dy)) * 30);
+      });
+      was = now;
+    }
+    // ft in a second, and turns in a second
+    expect(far).toBeLessThan(12);
+    expect(spin / (2 * Math.PI)).toBeLessThan(1);
+  });
+
   it('walk on the sidewalks, and only cross at a corner', () => {
     expect(paths.length).toBeGreaterThan(80);
     let off = 0,

@@ -1,4 +1,4 @@
-// The shapes of what moves: cars, people, the train and birds. Each is one small mesh, drawn many times with other colors.
+// The shapes of what moves: cars, the train and birds. The people are in figures.js. Each is one small mesh, drawn many times with other colors.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { lamplit } from '../look/lamplit.js';
@@ -10,15 +10,15 @@ function maker() {
     n = [],
     tone = [],
     limb = [],
-    add = (g, t, l = [0, 0]) => {
+    add = (g, t) => {
       const q = g.index ? g.toNonIndexed() : g;
       p.push(...q.attributes.position.array);
       n.push(...q.attributes.normal.array);
-      for (let i = 0; i < q.attributes.position.count; i++) (tone.push(t), limb.push(...l));
+      for (let i = 0; i < q.attributes.position.count; i++) (tone.push(t), limb.push(0, 0));
     };
   return {
     /** A box from x0 to x1, y0 to y1 and z0 to z1. top: how far its top is drawn in at the back, the front and the sides. */
-    box(x0, x1, y0, y1, z0, z1, t, [back = 0, front = 0, side = 0] = [], l) {
+    box(x0, x1, y0, y1, z0, z1, t, [back = 0, front = 0, side = 0] = []) {
       const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(),
         a = g.attributes.position;
       for (let i = 0; i < a.count; i++) {
@@ -26,13 +26,13 @@ function maker() {
         a.setXYZ(i, x ? x1 - (y ? front : 0) : x0 + (y ? back : 0), y ? y1 : y0, z ? z1 - (y ? side : 0) : z0 + (y ? side : 0));
       }
       g.computeVertexNormals();
-      add(g, t, l);
+      add(g, t);
     },
     wheel(x, z, r, w, t, sides = 10) {
       add(new THREE.CylinderGeometry(r, r, w, sides).rotateX(Math.PI / 2).translate(x, r, z), t);
     },
-    ball(x, y, z, r, t, high = 1, l) {
-      add(new THREE.IcosahedronGeometry(r, 1).scale(1, high, 1).translate(x, y, z), t, l);
+    ball(x, y, z, r, t) {
+      add(new THREE.IcosahedronGeometry(r, 1).translate(x, y, z), t);
     },
     done() {
       const g = new THREE.BufferGeometry();
@@ -134,23 +134,6 @@ const SHAPE = {
     wheels(m, -11, 12, 1.6, 4.2);
     return m.done();
   },
-  /** Someone 5.6 ft tall who faces x. limb: which way a part swings, and how high it hangs from. */
-  person() {
-    const m = maker();
-    for (const [z, way] of [[-0.27, 1], [0.27, -1]]) {
-      m.box(-0.24, 0.24, 0.25, 2.85, z - 0.21, z + 0.21, 1, [], [way, 2.8]);
-      m.box(-0.26, 0.5, 0, 0.27, z - 0.2, z + 0.2, DARK, [], [way, 2.8]);
-    }
-    m.box(-0.3, 0.3, 2.75, 4.75, -0.52, 0.52, 0, [0.02, 0.02, 0.0]);
-    m.box(-0.24, 0.24, 4.72, 4.9, -0.4, 0.4, 0, [0.05, 0.05, 0.2]);
-    for (const [z, way] of [[-0.68, -1], [0.68, 1]]) {
-      m.box(-0.17, 0.17, 2.95, 4.68, z - 0.15, z + 0.15, 0, [], [way * 0.8, 4.6]);
-      m.box(-0.14, 0.14, 2.6, 2.98, z - 0.13, z + 0.13, 2, [], [way * 0.8, 4.6]);
-    }
-    m.ball(0.03, 5.26, 0, 0.4, 2, 1.12);
-    m.ball(-0.06, 5.39, 0, 0.42, DARK, 1.02);
-    return m.done();
-  },
   /** One car of the train, 84 ft long. */
   train() {
     const m = maker();
@@ -197,8 +180,8 @@ export const over = { uMask: { value: 0 }, tStill: { value: null }, uOne: { valu
 const FIXED = ['#2b3a45', '#26272a', '#fff3cf', '#c8322a', '#e9ebea', '#3a322e'];
 
 /**
- * A material that colors faces by their tone, swings limbs, and in the Render look hides what is behind the still picture.
- * wing: limbs flap up and down instead. ends: the board from west to east, past which nothing of a train shows.
+ * A material that colors faces by their tone, and in the Render look hides what is behind the still picture.
+ * wing: its limbs flap up and down. ends: the board from west to east, past which nothing of a train shows.
  */
 export function moving({ wing = false, ends = null } = {}) {
   const real = app.look,
@@ -214,7 +197,7 @@ export function moving({ wing = false, ends = null } = {}) {
       attribute vec3 colorA;
       attribute vec3 colorB;
       attribute vec3 colorC;
-      attribute vec2 swing; // how far along a step, and how wide the steps are
+      attribute vec2 swing; // how far along a beat of the wings, and how wide it is
       uniform vec3 uFixed[6];
       varying vec3 vTint;
       varying float vTone;
@@ -223,11 +206,7 @@ export function moving({ wing = false, ends = null } = {}) {
       .replace(
         '#include <begin_vertex>',
         `vec3 transformed = position;
-        ${
-          wing
-            ? 'transformed.y += limb.x * sin(swing.x) * swing.y;'
-            : 'if (limb.x != 0.0 && swing.y != 0.0) { float a = limb.x * sin(swing.x) * swing.y, h = transformed.y - limb.y; transformed.x = transformed.x * cos(a) - h * sin(a); transformed.y = limb.y + h * cos(a) + position.x * sin(a); }'
-        }
+        ${wing ? 'transformed.y += limb.x * sin(swing.x) * swing.y;' : ''}
         vTone = tone;
         vTint = tone < 0.5 ? colorA : tone < 1.5 ? colorB : tone < 2.5 ? colorC : tone > 8.5 ? colorA : uFixed[int(tone - 2.5)];`,
       )
@@ -299,50 +278,6 @@ export function many(name, n, material) {
     moved() {
       m.instanceMatrix.needsUpdate = true;
       swing.needsUpdate = true;
-    },
-  };
-}
-
-let soft;
-/** The soft shade under a car or a person. The real shadow of something that moves would mean working out the shadows of the whole board again. */
-export function shade(n) {
-  if (!soft) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const g = c.getContext('2d'),
-      r = g.createRadialGradient(32, 32, 4, 32, 32, 32);
-    r.addColorStop(0, 'rgba(255,255,255,1)');
-    r.addColorStop(0.55, 'rgba(255,255,255,.65)');
-    r.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = r;
-    g.fillRect(0, 0, 64, 64);
-    soft = new THREE.CanvasTexture(c);
-  }
-  const mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: app.look ? 0.55 : 0.34, alphaMap: null, map: null, depthWrite: false });
-  mat.customProgramCacheKey = () => 'merrick shade';
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, over, { tSoft: { value: soft } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = uv;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vAt;\nuniform sampler2D tSoft;\nuniform float uMask;\nuniform sampler2D tStill;\nuniform vec2 uOne;')
-      .replace('void main() {', 'void main() {\nif (uMask > 0.5 && gl_FragCoord.z > texture2D(tStill, gl_FragCoord.xy * uOne).r + 0.00002) discard;')
-      .replace('#include <alphatest_fragment>', 'diffuseColor.a *= texture2D(tSoft, vAt).a;\n#include <alphatest_fragment>');
-  };
-  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, n);
-  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  m.frustumCulled = false;
-  m.renderOrder = 2;
-  return {
-    mesh: m,
-    set(i, [x, y, dx, dy], h, long, wide) {
-      spare.position.set(x, h, -y);
-      spare.rotation.set(0, Math.atan2(dy, dx), 0);
-      spare.scale.set(long, 1, wide);
-      spare.updateMatrix();
-      m.setMatrixAt(i, spare.matrix);
-    },
-    moved() {
-      m.instanceMatrix.needsUpdate = true;
     },
   };
 }

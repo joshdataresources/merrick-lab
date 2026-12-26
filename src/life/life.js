@@ -13,13 +13,17 @@ import { hasOwnPaths, parkGround, pathsOf } from '../scene/garden.js';
 import { scene } from '../scene/renderer.js';
 import { dice } from '../scene/dice.js';
 import { glowing, setLamps } from '../look/lamps.js';
+import { sunAt, sunShare, towardSun } from '../look/sun.js';
 import { beams } from './beams.js';
 import { crowd, sidewalks } from './crowd.js';
+import { folk } from './folk.js';
 import { ARM, lampMesh, playground, signMesh, smallLamps } from './furniture.js';
-import { CARS, many, moving, shade } from './models.js';
+import { JOINTS, pose, stand, STEP, stride } from './gait.js';
+import { CARS, many, moving } from './models.js';
 import { parkedCars } from './parked.js';
 import { besideLines, inHall, lamps, onPlatform, signs } from './posts.js';
 import { along, ground, roadsFrom } from './roads.js';
+import { cast, shade } from './shade.js';
 import { hear } from './sound.js';
 import { dropAt, drops } from './water.js';
 import { traffic } from './traffic.js';
@@ -28,10 +32,8 @@ import { traffic } from './traffic.js';
 export const LAYER = 1;
 const COUNT = { cars: 110, people: 420, birds: 16 },
   CLOSE = 0.85, // px for each ft. Closer than this the people show
+  SHADOW = 26, // ft. The longest shadow someone has
   PAINT = ['#d8dadb', '#f4f4f2', '#3b3f45', '#8d9298', '#a92f2a', '#2c5a94', '#23262a', '#7d8f7a', '#c9a24b', '#5b7f9b', '#b5532c', '#e4e1d8'],
-  SHIRT = ['#c9483b', '#2f6f9f', '#e0b04a', '#f1efe9', '#3c4a5c', '#5f8f63', '#d9835b', '#8a5b8f', '#6b7480', '#d8c7ae', '#263238', '#b7cbd6'],
-  PANTS = ['#2d3a4f', '#3d3d40', '#8a7a62', '#59667a', '#1f2430', '#a79a85'],
-  SKIN = ['#8d5a3c', '#c68e6a', '#e6b998', '#5c3a28', '#f0cdb0', '#a8714f'],
   TRACKS = [{ y: -349.6, way: -1 }, { y: -310, way: 1 }], // the two that run through the station. The first is on the near side of its roof
   RAIL_Y = 19.5,
   TRAIN = { cars: 5, long: 85, stop: 518, wait: 13, fast: 62, slow: 7, every: 46 }; // stop: the middle of the platform. ft and s
@@ -52,7 +54,8 @@ let G = null, // everything that is only there with the town life, in the design
   last = 0,
   still;
 
-const rnd = dice(20261222);
+const rnd = dice(20261222),
+  TWIST = JOINTS.indexOf('twist');
 const any = (list, k) => list[Math.floor(k * list.length) % list.length];
 
 /** How many px a foot is in the middle of the view. */
@@ -223,6 +226,7 @@ function clear() {
   });
   scene.remove(G);
   G = parts = null;
+  seen = '';
 }
 
 /** Draws all of it again, for another look or another color scheme. What moves goes on from where it is. */
@@ -234,10 +238,10 @@ export function rebuild() {
   const mat = moving(),
     kinds = CARS.map((k, i) => many(k.name, i === 3 ? 14 : COUNT.cars, mat)),
     under = shade(COUNT.cars),
-    folk = many('person', COUNT.people, mat),
     rest = resting(),
-    idle = many('person', rest.length, mat),
+    crew = folk(COUNT.people + rest.length),
     dots = shade(COUNT.people + rest.length),
+    sunny = app.look ? cast(COUNT.people + rest.length) : null, // in the usual view the sun always stands the same
     birds = many('bird', COUNT.birds, moving({ wing: true })),
     water = many('drop', Math.max(1, app.fountains.length * WET.length), mat),
     train = many('train', TRAIN.cars * 2, moving({ ends: [app.design.base[0] / 10 - 25, app.design.base[2] / 10 + 25] })),
@@ -251,11 +255,11 @@ export function rebuild() {
     lamp = many('lens', TRACKS.length, mat), // one place for each train, for the lamps at its ends
     shineT = app.look ? [beams('train', lamp.mesh, { front: (TRAIN.cars * TRAIN.long) / 2 - 1, wide: 3.4, high: 3.4 }, ends)] : [],
     field = app.P.some((c) => c.kept && !c.main && c.into === undefined) ? [playground()] : [];
-  people.people.forEach((p, i) => folk.paint(i, any(SHIRT, p.aside + 0.5), any(PANTS, (p.tall * 37) % 1), any(SKIN, (p.pace * 7) % 1)));
-  rest.forEach(({ at, h }, i) => {
-    idle.paint(i, any(SHIRT, (i * 0.618) % 1), any(PANTS, (i * 0.37) % 1), any(SKIN, (i * 0.77) % 1));
-    idle.set(i, at, h, 0.92 + 0.14 * ((i * 0.43) % 1));
-    dots.set(COUNT.people + i, at, h + 0.06, 2.4, 2.4);
+  rest.forEach((p, i) => {
+    p.tall = 0.92 + 0.14 * ((i * 0.43) % 1);
+    const s = stand(i);
+    p.bent = JOINTS.map((k) => s[k]);
+    dots.set(COUNT.people + i, p.at, p.h, 2.6, 2.6);
   });
   water.mesh.count = app.fountains.length * WET.length;
   for (let i = 0; i < water.mesh.count; i++) water.paint(i, app.look ? '#93aab4' : '#dff1f8');
@@ -268,23 +272,65 @@ export function rebuild() {
   }
   below.mesh.count = app.look ? 0 : spots.length;
   spots.forEach((s, i) => below.set(i, s.at, s.h + 0.07, 19, 8.8));
-  const movers = [...kinds.map((k) => k.mesh), under.mesh, folk.mesh, idle.mesh, dots.mesh, birds.mesh, train.mesh, water.mesh, lit.lit, ...shine, ...shineT];
+  const movers = [...kinds.map((k) => k.mesh), under.mesh, ...crew.meshes, dots.mesh, ...(sunny ? [sunny.mesh] : []), birds.mesh, train.mesh, water.mesh, lit.lit, ...shine, ...shineT];
   for (const m of movers) m.layers.set(LAYER);
   light();
   G.add(...movers, lit.mesh, ...field, below.mesh, ...parked.map(([, m]) => m.mesh));
   scene.add(G);
-  parts = { kinds, under, folk, idle, dots, birds, train, water, parked, below, lit, shine, lamp };
+  parts = { kinds, under, crew, rest, dots, sunny, birds, train, water, parked, below, lit, shine, lamp };
   colors = new Map();
   place();
   show();
 }
 let colors = new Map(); // which car has which paint, by its place among its kind
 
+/** Puts the people where they are now, as far as they are seen. dt: s since the last time. */
+function gather(dt = 0) {
+  const { crew, rest, dots, sunny } = parts,
+    close = (parts.close = scaleNow() > CLOSE);
+  for (const m of [...crew.meshes, dots.mesh, parts.water.mesh]) m.visible = close;
+  if (!close) return void (sunny && (sunny.mesh.visible = false));
+  crew.start(app.cam, G.matrixWorld);
+  const sun = sunny && sunAt(app.S.day, app.S.hour),
+    share = sun ? sunShare(sun.up) : 0,
+    away = share && new THREE.Vector3(...towardSun(sun)).transformDirection(G.matrixWorld.clone().invert()),
+    long = share && Math.min(SHADOW, 5.6 / Math.tan((Math.max(sun.up, 1) * Math.PI) / 180)),
+    flat = share && Math.hypot(away.x, away.z),
+    /** The shadow of person i, from their feet away from the sun. */
+    lay = (i, [x, y], h, tall) => sunny.set(i, [x - (away.x / flat) * (long * tall) * 0.46, y + (away.z / flat) * (long * tall) * 0.46, -away.x / flat, away.z / flat], h, long * tall * 1.12, 2.1 * tall);
+  if (sunny) {
+    sunny.mesh.visible = share > 0;
+    sunny.fade(share);
+  }
+  people.people.forEach((p, i) => {
+    const at = people.at(p),
+      h = p.link?.over ? ROAD_Y : WALK_Y;
+    // up and down the curb in half a step
+    p.h = p.h === undefined ? h : p.h + Math.max(-2 * dt, Math.min(2 * dt, h - p.h));
+    crew.put(i, at, p.h + 0.05, p.tall, (list, o) => {
+      const t = (p.gone / (STEP * p.tall)) * Math.PI;
+      if (p.go === 1) return stride(t, list, o);
+      const s = pose(t, p.go, i);
+      JOINTS.forEach((k, j) => (list[o + j] = s[k]));
+    });
+    dots.set(i, at, p.h + 0.05, 2.6, 2.6);
+    if (share) lay(i, at, p.h + 0.05, p.tall);
+  });
+  rest.forEach((p, i) => {
+    crew.put(COUNT.people + i, p.at, p.h, p.tall, (list, o) => {
+      list.set(p.bent, o);
+      list[o + TWIST] += 0.06 * Math.sin(time * 0.5 + i * 2.4);
+    });
+    if (share) lay(COUNT.people + i, p.at, p.h, p.tall);
+  });
+  crew.done();
+  dots.moved();
+  sunny?.moved();
+}
 /** Puts everything where it is now. */
-function place() {
-  const { kinds, under, folk, idle, dots, birds, train } = parts,
-    n = kinds.map(() => 0),
-    close = scaleNow() > CLOSE;
+function place(dt) {
+  const { kinds, under, birds, train } = parts,
+    n = kinds.map(() => 0);
   cars.cars.forEach((c, i) => {
     const at = cars.at(c),
       k = n[c.kind]++;
@@ -304,19 +350,8 @@ function place() {
     k.moved();
   });
   under.moved();
-  folk.mesh.visible = idle.mesh.visible = dots.mesh.visible = parts.water.mesh.visible = close;
-  if (close) {
-    fall();
-    people.people.forEach((p, i) => {
-      const at = people.at(p),
-        h = p.link?.over ? ROAD_Y : WALK_Y;
-      folk.set(i, at, h + 0.05, p.tall);
-      folk.swing(i, p.gone * 1.18, p.wait > 0 || p.next ? 0 : 0.52);
-      dots.set(i, at, h + 0.12, 2.4, 2.4);
-    });
-    folk.moved();
-    dots.moved();
-  }
+  gather(dt);
+  if (parts.close) fall();
   for (let i = 0; i < COUNT.birds; i++) {
     // two loose flocks that circle over the park and over the avenue
     const f = i % 2,
@@ -366,6 +401,16 @@ export function show() {
   for (const m of [parts.below, ...parts.parked.map(([, m]) => m)]) m.mesh.visible = app.S.layer !== 'lot' && !above;
 }
 
+let seen = '';
+/** Where nothing moves, the people are still drawn for the place one looks from. */
+function look() {
+  const { matrixWorld, projectionMatrix } = app.cam,
+    from = [...matrixWorld.elements, projectionMatrix.elements[0], projectionMatrix.elements[5], scaleNow() > CLOSE].join();
+  if (from === seen) return;
+  seen = from;
+  gather();
+}
+
 /** Called for each picture. */
 export function tick() {
   if (!G) return;
@@ -374,12 +419,12 @@ export function tick() {
     dt = Math.min(0.06, now - last);
   last = now;
   hear(parts.rumble);
-  if (!alive() || !G.visible || document.hidden) return;
+  if (!alive() || !G.visible || document.hidden) return void (G.visible && !alive() && look());
   time += dt;
   const you = app.street?.at;
   cars.step(dt, you);
-  if (parts.folk.mesh.visible || app.street) people.step(dt, you);
-  place();
+  if (parts.close || app.street) people.step(dt, you);
+  place(dt);
 }
 
 export function init() {
@@ -409,4 +454,4 @@ export const carAt = (at) => (present() ? cars.inside(at, 1.5) : undefined);
 /** The cars that move: { id, at, v, big }, in ft and s. */
 export const driving = () => (alive() && G.visible ? cars.cars.map((c) => ({ id: c.id, at: cars.at(c), v: c.v, big: c.big, long: c.long })) : []);
 /** For the tests. */
-export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, drops: G?.visible && parts.water.mesh.visible ? parts.water.mesh.count : 0, close: !!parts?.folk.mesh.visible, time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });
+export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, drops: G?.visible && parts.close ? parts.water.mesh.count : 0, close: !!parts?.close, drawn: parts?.crew.drawn(), time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });
