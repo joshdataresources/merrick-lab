@@ -242,7 +242,9 @@ describe('the facade of parking', () => {
           expect(d.slats.filter(({ pts }) => !pts.every((p) => inside(poly, p))), `${name} ${kind}`).toEqual([]);
           // the other slats have the same walls around them
           if (/vertical|angled/.test(kind)) continue;
-          const out = minus([...d.boxes, ...d.blades].map((b) => [b.ring]), [poly], true);
+          // the levels have the same shapes over each other, so each is looked at once
+          const rings = [...new Map([...d.boxes, ...d.blades].map((b) => [String(b.ring), [b.ring]])).values()],
+            out = minus(rings, [poly], true);
           expect(area(out) / d.boxes.length, `${name} ${kind}`).toBeLessThan(0.05);
         }
   });

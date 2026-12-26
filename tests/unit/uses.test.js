@@ -3,10 +3,10 @@ import { envelopeOf, neighbors, show, step } from '../../src/layout/board.js';
 import { groundOf } from '../../src/layout/edits.js';
 import { floorsOf, wallsIn } from '../../src/layout/form.js';
 import { MOST_PARKING } from '../../src/rules/zones.js';
-import { homesIn, stackFits, stackOf, usesIn, wholeUses } from '../../src/layout/uses.js';
+import { homesIn, mainNow, stackFits, stackOf, usesIn, wholeUses } from '../../src/layout/uses.js';
 import { frontKind, styleOf, STYLES, useOf } from '../../src/look/facade.js';
 import { bounds } from '../../src/layout/shape.js';
-import { area, board, on, open, solid } from './helpers.js';
+import { area, board, on, open, solid, written } from './helpers.js';
 
 const S = open(),
   { P } = show(S),
@@ -34,7 +34,7 @@ const S = open(),
   };
 
 describe('a building without uses of its own', () => {
-  it('has them from its type: shops where shop fronts are drawn, and homes or offices', () => {
+  it('has the ones that came with its style on a board from before the two were apart', () => {
     expect(uses(S)).toEqual(['shops', 'homes', 'homes', 'homes']);
     expect(uses(after(style('townhouses')))).toEqual(['shops', 'homes', 'homes', 'homes']);
     expect(uses(after(style('office')))).toEqual(['shops', 'offices', 'offices', 'offices']);
@@ -188,6 +188,93 @@ describe('the uses of a building stay', () => {
   it('when its type or its windows change', () => {
     const V = [{ do: 'style', id, to: 'office' }, { do: 'face', id, from: 0, to: 3, style: 'townhouses' }].reduce(step, T);
     expect(uses(V)).toEqual(['shops', 'parking', 'offices', 'offices']);
+  });
+});
+
+// the user, 2026-12-25: a style is picked apart from the use, and changing one does not change the other
+describe('the style and the use of a building', () => {
+  const look = (to, i = id) => ({ do: 'style', id: i, to, keep: true }),
+    main = (to, i = id) => ({ do: 'main', id: i, to }),
+    face = (from, to, s) => ({ do: 'face', id, from, to, style: s, keep: true }),
+    kind = (T, i = id) => mainNow(show(T).P[i]),
+    ALL = Object.keys(STYLES);
+
+  it('do not change each other', () => {
+    const homes = ['shops', 'homes', 'homes', 'homes'],
+      offices = ['shops', 'offices', 'offices', 'offices'];
+    for (const [i, s] of ALL.entries()) {
+      const T = after(...(s === 'common' ? [] : [look(s)]));
+      expect([uses(T), kind(T)], s).toEqual([homes, 'homes']);
+      const U = step(T, main('offices'));
+      expect([uses(U), kind(U), styleOf(show(U).P[id])], s).toEqual([offices, 'offices', s]);
+      expect(written(show(U).P), s).toEqual(written(show(T).P));
+      for (const next of [1, 3].map((k) => ALL[(i + k) % ALL.length])) expect(uses(step(U, look(next))), `${s}, then ${next}`).toEqual(offices);
+      expect(uses(step(U, main('homes'))), s).toEqual(homes);
+    }
+  });
+
+  it('do nothing twice, for parking, or for a name there is not', () => {
+    for (const bad of [main('homes'), main('shops'), main('parking'), main('constructor'), main(undefined), main('offices', 99999), look('common'), look('castle')]) expect(step(S, bad), JSON.stringify(bad)).toBe(S);
+    const deck = on(P).find((b) => b.deck).id;
+    expect(step(S, main('offices', deck))).toBe(S);
+    const T = after(main('offices'));
+    expect(step(T, main('offices'))).toBe(T);
+  });
+
+  it('keep what was picked on the ground floor and for parking', () => {
+    const T = after(stack(2, true), look('apartments'));
+    expect(uses(T)).toEqual(['shops', 'parking', 'parking', 'homes']);
+    expect(uses(step(T, main('offices')))).toEqual(['shops', 'parking', 'parking', 'offices']);
+    const none = after(stack(0, false), look('office'));
+    expect(uses(none)).toEqual(['homes', 'homes', 'homes', 'homes']);
+    expect(uses([main('offices'), look('townhouses')].reduce(step, none))).toEqual(['offices', 'offices', 'offices', 'offices']);
+    // and Shops still puts them there, and takes them away
+    expect(uses([stack(0, true), stack(0, false)].reduce(step, none))).toEqual(['homes', 'homes', 'homes', 'homes']);
+  });
+
+  it('stay when only the windows of some floors change', () => {
+    for (const s of ALL) for (const [a, b] of [[0, 0], [1, 2], [0, 3]]) expect(uses(after(face(a, b, s))), `${s} ${a} ${b}`).toEqual(['shops', 'homes', 'homes', 'homes']);
+  });
+
+  it('is mixed where some floors have a use of their own, and a pick gives all of them the same', () => {
+    const T = after(use(2, 2, 'offices'));
+    expect(kind(T)).toBe('mixed');
+    for (const to of ['homes', 'offices']) expect(uses(step(T, main(to))), to).toEqual(['shops', to, to, to]);
+    // the ground floor too when it has no shops, and not the shops or the parking higher up
+    const V = after(use(0, 0, 'homes'), use(1, 1, 'shops'), use(2, 2, 'parking'), main('offices'));
+    expect(uses(V)).toEqual(['offices', 'shops', 'parking', 'offices']);
+    expect(heights(V)).toEqual([G, U, L, U]);
+  });
+
+  it('are still there after floors are added and taken out, a cut, a merge, and parking in between', () => {
+    const ops = [look('stucco'), main('offices')],
+      T = after({ do: 'hold', on: false }, ...ops),
+      has = (V, i = id) => [styleOf(show(V).P[i]), kind(V, i)];
+    for (const more of [[{ do: 'more', id }], [{ do: 'less', id }], [{ do: 'more', id }, { do: 'less', id }], [{ do: 'less', id }, { do: 'more', id }], [{ do: 'put', id, as: 'deck' }, { do: 'put', id, as: 'building' }]]) expect(has(more.reduce(step, T)), JSON.stringify(more)).toEqual(['stucco', 'offices']);
+    // also when they were picked after the floor was added
+    expect(has([{ do: 'more', id }, ...ops, { do: 'less', id }].reduce(step, S))).toEqual(['stucco', 'offices']);
+    const C = step(T, { do: 'split', id, n: 2 });
+    for (const i of C.made) expect(has(C, i)).toEqual(['stucco', 'offices']);
+    expect(has(step(C, { do: 'merge', ids: C.made }), C.made[0])).toEqual(['stucco', 'offices']);
+  });
+
+  it('leave a plain block with its lot, and stay when that is drawn again', () => {
+    const b = plainOnes('T5')[0],
+      T = after(look('modern', b.id), main('offices', b.id), { do: 'zone', ids: [b.cells[0]], to: 'T4' }),
+      c = show(T).P[b.id];
+    expect(b.cells).toHaveLength(1);
+    expect([c.zone, c.floors, styleOf(c), kind(T, b.id)]).toEqual(['T4', 4, 'modern', 'offices']);
+    expect(uses(T, b.id)).toEqual(['shops', 'offices', 'offices', 'offices']);
+  });
+
+  it('come with a style on an old board, as they did', () => {
+    const old = after({ do: 'style', id, to: 'office' });
+    expect([uses(old), kind(old)]).toEqual([['shops', 'offices', 'offices', 'offices'], 'offices']);
+    expect(show(old).P[id].main).toBe(undefined);
+    // the next pick changes only what was picked
+    expect(uses(step(old, look('apartments')))).toEqual(['shops', 'offices', 'offices', 'offices']);
+    const flats = after({ do: 'style', id, to: 'apartments' });
+    expect(uses(step(flats, look('common')))).toEqual(['homes', 'homes', 'homes', 'homes']);
   });
 });
 

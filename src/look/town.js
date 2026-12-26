@@ -117,7 +117,7 @@ function build(kind, style, seed) {
     uSeed: { value: fronts ? seed : 0 },
     uKind: { value: parking ? 4 : shop ? (glassy ? 3 : 2) : glassy ? 1 : 0 },
     uRoof: { value: lin(TOWN.roofs[seed % TOWN.roofs.length]) },
-    uTrim: { value: lin(TOWN.trim) },
+    uTrim: { value: lin(s.colors === 'modern' ? TOWN.darkTrim : TOWN.trim) },
     uPane: { value: lin(TOWN.pane) },
     uPark: { value: new THREE.Vector4(parking || glassy ? FILL[s.park.fill] : 0, s.park.every, s.park.wide, STYLES.common.deck.base) },
     uBars: { value: lin(TOWN.screens[s.park.fill]) },

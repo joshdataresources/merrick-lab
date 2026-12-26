@@ -16,7 +16,7 @@ const pickT4 = async (page) => {
   }
   throw new Error('no T4 building to tap');
 };
-/** The use that was set for each floor. Without one it goes with the type of the building. */
+/** The use that was set for each floor. Without one it goes with the building. */
 const uses = (page, id) => page.evaluate((i) => window.__merrick.P[i].layers.map((l) => l.use ?? null), id);
 /** The numbers of a list of facts by their names, in sq ft or as they are. */
 const facts = (page, list) =>
@@ -69,8 +69,8 @@ test('a building gets shops and parking with three checkboxes that always show, 
   f = await facts(page, '#info dl');
   expect(f.Homes).toBe(f['Floor area']);
   expect(await page.evaluate((i) => window.__merrick.skins(i).map((s) => s.replace(/ \d$/, '')), id)).toEqual(['front common']);
-  // or offices, when the type says so
-  await page.locator('#style').selectOption('office');
+  // or offices, when that is its use
+  await page.locator('#main').selectOption('offices');
   f = await facts(page, '#info dl');
   expect(f.Offices).toBe(f['Floor area']);
   expect(f.Homes).toBeUndefined();
@@ -80,6 +80,78 @@ test('a building gets shops and parking with three checkboxes that always show, 
   while (await button(page, 'Undo').isEnabled()) await button(page, 'Undo').click();
   expect(await block(page, id)).toEqual(was);
   expect(await uses(page, id)).toEqual(none(n0));
+});
+
+test('the style and the use of a building are picked apart, and neither changes the other', async ({ page }) => {
+  const id = await pickT4(page),
+    info = page.locator('#info'),
+    main = page.locator('#main'),
+    style = page.locator('#style'),
+    skins = () => page.evaluate((i) => window.__merrick.skins(i).map((s) => s.replace(/ \d$/, '')).sort(), id),
+    size = () => page.evaluate((i) => [window.__merrick.P[i].floors, window.__merrick.P[i].H, JSON.stringify(window.__merrick.P[i].layers.map((l) => l.polys))], id),
+    was = await size(),
+    homes = await facts(page, '#info dl');
+  await expect(info.locator('label[for=main]')).toHaveText('Use');
+  await expect(info.locator('label[for=style]')).toHaveText('Style');
+  await expect(main.locator('option')).toHaveText(['Homes', 'Offices']);
+  await expect(main).toHaveValue('homes');
+  // every style keeps the homes and the shops, also the two that brought other uses along before
+  const drawn = { townhouses: ['front townhouses', 'shops townhouses'], office: ['front office', 'shops office'], apartments: ['front apartments', 'shops apartments'], stucco: ['front stucco', 'shops stucco'], modern: ['front modern', 'shops modern'] };
+  for (const [s, fronts] of Object.entries(drawn)) {
+    await style.focus();
+    await style.selectOption(s);
+    await expect(style).toBeFocused();
+    expect(await skins()).toEqual(fronts);
+    await expect(main).toHaveValue('homes');
+    expect(await facts(page, '#info dl')).toEqual(homes);
+    expect(await ticked(page)).toEqual([true, false, false]);
+  }
+  // and the use keeps the style
+  await main.focus();
+  await main.selectOption('offices');
+  await expect(main).toBeFocused();
+  await expect(style).toHaveValue('modern');
+  expect(await skins()).toEqual(drawn.modern);
+  const offices = await facts(page, '#info dl');
+  expect([offices.Shops, offices.Offices, offices.Homes]).toEqual([homes.Shops, homes.Homes, undefined]);
+  expect(await size()).toEqual(was);
+  await reload(page);
+  await tapId(page, id);
+  await expect(main).toHaveValue('offices');
+  await expect(style).toHaveValue('modern');
+  // one step each for Undo
+  await button(page, 'Undo').click();
+  await expect(main).toHaveValue('homes');
+  await expect(style).toHaveValue('modern');
+  await button(page, 'Undo').click();
+  await expect(style).toHaveValue('stucco');
+  // a floor with a use of its own makes it mixed, and a pick gives all of them the same
+  await button(page, up).click();
+  await page.locator('#use').selectOption('offices');
+  await button(page, 'Done').click();
+  await expect(main.locator('option:checked')).toHaveText('Mixed');
+  await main.selectOption('homes');
+  await expect(main.locator('option')).toHaveText(['Homes', 'Offices']);
+  expect(await facts(page, '#info dl')).toEqual(homes);
+});
+
+test('a board from before keeps the uses that came with its styles, until one is picked', async ({ page }) => {
+  const id = await pickT4(page),
+    main = page.locator('#main'),
+    skins = () => page.evaluate((i) => window.__merrick.skins(i).map((s) => s.replace(/ \d$/, '')).sort(), id);
+  for (const [style, use, fronts] of [['office', 'offices', ['front office', 'shops office']], ['apartments', 'homes', ['front apartments']]]) {
+    await page.locator('#style').selectOption(style);
+    // the same change, the way it was saved then
+    await page.evaluate((to) => localStorage.setItem('merrick-lab-one-board-3', localStorage.getItem('merrick-lab-one-board-3').replace(/\[\{.*\}\]/, JSON.stringify([to]))), { do: 'style', id, to: style });
+    await reload(page);
+    await tapId(page, id);
+    await expect(main).toHaveValue(use);
+    expect(await skins()).toEqual(fronts);
+  }
+  // from here on the two are apart: no shops come back with the style, and the homes stay
+  await page.locator('#style').selectOption('stucco');
+  expect(await skins()).toEqual(['front stucco']);
+  await expect(main).toHaveValue('homes');
 });
 
 test('a floor of parking needs a floor over it', async ({ page }) => {
@@ -159,11 +231,11 @@ test('a use is picked for one floor, for one and all above, or for all, and show
   expect(await skins()).toEqual(['front common', 'shops common']);
   await button(page, up).click();
   await expect(page.locator('#use')).toHaveValue('');
-  await expect(page.locator('#use option:checked')).toHaveText('Homes, by type');
+  await expect(page.locator('#use option:checked')).toHaveText('As the building, Homes');
   await pick(0, 'This one');
-  await expect(page.locator('#use option:checked')).toHaveText('Shops, by type');
+  await expect(page.locator('#use option:checked')).toHaveText('As the building, Shops');
   await pick(0, 'All');
-  await expect(page.locator('#use option:checked')).toHaveText('By type');
+  await expect(page.locator('#use option:checked')).toHaveText('As the building');
   await expect(page.locator('#use option[value=parking]')).toBeDisabled(); // two floors at most
   await page.locator('#use').selectOption('homes');
   expect(await uses(page, id)).toEqual(Array(floors).fill('homes'));
@@ -198,7 +270,7 @@ test('the Build tab adds up the floors by use, and counts homes only with a size
     size = page.locator('#homeSize'),
     park = async () => n((await page.locator('#park').innerText()).split('sq ft')[0].split('spaces,')[1]);
   await expect(size).toHaveValue('');
-  // every building counts from the start, by its type
+  // every building counts from the start
   const before = await list(),
     parkBefore = await park();
   expect(n(before.Shops) + n(before.Homes)).toBe(n(before['Floor area']));

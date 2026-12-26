@@ -8,8 +8,11 @@ export const TOWN = {
   // every house front of a row has the next one
   fronts: ['#c9705a', '#f0e4cc', '#8fb0bd', '#e2b464', '#a8b991'],
   curtain: ['#d7e3e6', '#cfd9d2', '#e6ded0'],
+  stucco: ['#f2dcb6', '#e6b08c', '#d3dabf', '#f3e9d8', '#ebcb94'],
+  modern: ['#5f6268', '#7a5146', '#b9b3a8', '#75706a'],
   roofs: ['#cfc8bd', '#c2c3c0', '#d8cfc2'],
   trim: '#fbf8f2',
+  darkTrim: '#3d4045', // around the windows of modern brick
   pane: '#5f8596',
   // the facades of parking
   decks: { deckbrick: '#c66d52', deckstone: '#efe7da', deckrail: '#4b4e53', deckslat: '#6a675f', deckfin: '#c08a58', 'deckfin-b': '#8f6440', deckplanter: '#b98d62', deckpanel: '#e9e2d2', 'deckpanel-b': '#a39c8e', deckbase: '#857c72', deckleaf0: '#6fa352', deckleaf1: '#83b85f', deckleaf2: '#5d9447' },
@@ -50,6 +53,17 @@ export const PALETTE = {
     { kind: 'plaster', color: '#d3cdc0' }, // cream
   ],
   curtain: '#cfcfca', // the strips at the floor lines of a glass office
+  stucco: [
+    { kind: 'stucco', color: '#d8c3a0', joint: '#ebe2d2' }, // sand. joint: the band at every floor, and the sills
+    { kind: 'stucco', color: '#c4967a', joint: '#e6dac8' }, // clay
+    { kind: 'stucco', color: '#dcd5c6', joint: '#c9bfae' }, // off white
+    { kind: 'stucco', color: '#b7b79c', joint: '#e2dfd0' }, // sage
+  ],
+  modern: [
+    { kind: 'longbrick', color: '#706c69', joint: '#918c87' }, // charcoal
+    { kind: 'longbrick', color: '#523a31', joint: '#7d6b61' }, // dark brown
+    { kind: 'longbrick', color: '#a9a297', joint: '#8f897f' }, // pale gray
+  ],
   flatRoof: '#b9b7b2', // the flat roofs of all of them
   stone: '#a9a499', // the ledges under shop windows, and the beams over them
   door: '#6a4a35', // the doors of shops, wood

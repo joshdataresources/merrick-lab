@@ -56,7 +56,7 @@ describe('the earlier look of a parking floor that matches its building', () => 
   });
 
   it('are filled the way their style is, and the card can say how open that is', () => {
-    expect(Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.park.fill]))).toEqual({ common: 'grille', townhouses: 'screen', office: 'glass', apartments: 'louvers' });
+    expect(Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.park.fill]))).toEqual({ common: 'grille', townhouses: 'screen', office: 'glass', apartments: 'louvers', stucco: 'grille', modern: 'grille' });
     for (const [name, s] of Object.entries(STYLES)) {
       const air = airOf('windows', 11.4, s),
         { w, low, top } = parkWindow(s, 11.4);

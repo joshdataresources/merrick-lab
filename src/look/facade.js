@@ -8,7 +8,7 @@ export const FULL = 1000;
 
 const common = {
   name: 'Common',
-  use: 'homes', // what its floors are for, other than shops on the ground floor: homes or offices
+  use: 'homes', // what the floors of a building in this style are for until its use is picked, other than shops on the ground floor: homes or offices
   colors: 'facades', // in palette.js. Buildings take turns with them
   bay: 11, // from the middle of one window to the next. A wall stretches it a little, so its windows come out even
   window: {
@@ -177,7 +177,7 @@ export const STYLES = {
   },
   // after the curved office in the renders: a band of glass on every floor, between thin strips at the floor lines
   office: {
-    name: 'Glass office',
+    name: 'Glass',
     use: 'offices',
     colors: 'curtain',
     bay: 10, // between mullions that go from floor to ceiling
@@ -187,7 +187,29 @@ export const STYLES = {
     park: { fill: 'glass', every: 2.3, wide: 1.5 }, // every second pane stands further in, so air gets in between them and nobody sees through
   },
   // the windows and colors of the common style, on the ground floor too
-  apartments: { name: 'Apartments', use: 'homes', colors: 'facades', bay: common.bay, window: common.window, balcony: { every: 1, deep: 4.5, floor: 1 }, shop: null, park: { fill: 'louvers', every: BLADES.every, wide: BLADES.thick } },
+  apartments: { name: 'Balconies', use: 'homes', colors: 'facades', bay: common.bay, window: common.window, balcony: { every: 1, deep: 4.5, floor: 1 }, shop: null, park: { fill: 'louvers', every: BLADES.every, wide: BLADES.thick } },
+  // smooth walls of stucco in warm colors, with a light band at every floor and tall windows
+  stucco: {
+    name: 'Stucco',
+    use: 'homes',
+    colors: 'stucco',
+    bay: 10,
+    window: { w: 4.2, sill: 2.2, h: 6.8, set: 0.8, frame: 0.26, panes: 2, blinds: 0.3, sills: 0.3 },
+    balcony: { every: 0, deep: 4, floor: 1 },
+    shop: { ...common.shop, pier: 2.8, lintel: 0 },
+    park: common.park,
+  },
+  // long thin bricks, most of them dark, and big windows far behind them with no sill
+  modern: {
+    name: 'Modern brick',
+    use: 'homes',
+    colors: 'modern',
+    bay: 12.5,
+    window: { w: 8.4, sill: 1, h: 8.4, set: 1.3, frame: 0.24, panes: 2, blinds: 0.2, sills: 0 },
+    balcony: { every: 0, deep: 4, floor: 1 },
+    shop: { ...common.shop, pier: 1.8, seat: 0, deep: 1.3, cap: 0, lip: 0, head: 2.2, lintel: 0, glassDoors: true },
+    park: common.park,
+  },
 };
 // how much of each opening the air can pass: between bars that cross, between blades on a slant, or between panes
 for (const { park } of Object.values(STYLES)) {
@@ -199,16 +221,21 @@ export const styleOf = (b, l) => {
   const s = l?.face ?? b.style;
   return b.deck || b.lot || !Object.hasOwn(STYLES, s) ? 'common' : s;
 };
-/** For a floor without shops, also on the ground: homes or offices, whichever the type of the building has. */
+/** For a floor without shops, also on the ground: homes or offices, whichever the building has. */
 export const MAIN = 'main';
+/** Whether a building is homes or offices, where a floor has no use of its own. */
+export const mainOf = (b) => b.main ?? STYLES[styleOf(b)].use;
+/** Whether it has shops on the ground floor when nothing was picked there. l: that floor. */
+export const shopsUnder = (b, l) => b.ground ?? !!STYLES[styleOf(b, l)].shop;
 /**
- * What a floor is for: 'shops', 'homes', 'offices' or 'parking'. Where nothing was picked it goes with the type of the
- * building: shops on the ground floor where the type has shop fronts, and homes or offices everywhere else.
+ * What a floor is for: 'shops', 'homes', 'offices' or 'parking'. Where nothing was picked it goes with the building: shops on
+ * the ground floor, and homes or offices everywhere else. A building says so itself (main and ground) since its style or its use
+ * was picked. Before that, and on boards from before the two were apart, it is what comes with its style.
  */
 export function useOf(b, l) {
   if (b.deck || b.lot) return 'parking';
   if (l.use && l.use !== MAIN) return l.use;
-  return !l.use && l.y0 === 0 && !b.up && STYLES[styleOf(b, l)].shop ? 'shops' : STYLES[styleOf(b)].use;
+  return !l.use && l.y0 === 0 && !b.up && shopsUnder(b, l) ? 'shops' : mainOf(b);
 }
 /**
  * What the front of a floor is, which goes with its use: 'shops' with doors to the street, 'store' for shop windows without

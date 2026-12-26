@@ -5,7 +5,7 @@ import { readBoard } from '../../src/layout/design.js';
 import { opening, show } from '../../src/layout/board.js';
 import { inside } from '../../src/layout/edits.js';
 import { balconiesOf, baysOf, frontKind, FULL, rimOf, shopsOf, shopStyle, styleOf, STYLES } from '../../src/look/facade.js';
-import { PALETTE } from '../../src/look/palette.js';
+import { PALETTE, TOWN } from '../../src/look/palette.js';
 
 const box = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]]; // prettier-ignore
 const { bay, window: win, shop, deck } = STYLES.common;
@@ -143,10 +143,10 @@ it('every block has the common style until one is picked for it', () => {
 });
 
 describe('the styles', () => {
-  it('are four, each with a name for the menu and its colors in the palette', () => {
-    expect(Object.keys(STYLES)).toEqual(['common', 'townhouses', 'office', 'apartments']);
-    expect(Object.values(STYLES).map((s) => s.name)).toEqual(['Common', 'Townhouses', 'Glass office', 'Apartments']);
-    for (const s of Object.values(STYLES)) expect(PALETTE[s.colors], s.name).toBeTruthy();
+  it('are six, each with a name for the menu and its colors in both looks', () => {
+    expect(Object.keys(STYLES)).toEqual(['common', 'townhouses', 'office', 'apartments', 'stucco', 'modern']);
+    expect(Object.values(STYLES).map((s) => s.name)).toEqual(['Common', 'Townhouses', 'Glass', 'Balconies', 'Stucco', 'Modern brick']);
+    for (const s of Object.values(STYLES)) for (const colors of [PALETTE, TOWN]) expect(colors[s.colors], s.name).toBeTruthy();
   });
 
   it('are the own one of a building, and common for parking or a name it does not know', () => {

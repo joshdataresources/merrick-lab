@@ -188,7 +188,7 @@ const TIP = {
   env: 'The glass box is what this building can fill: its lots, up to the most floors of the zone. The thin line is the least floors. Change the numbers on the Zones tab.',
   use: 'What the picked floors are for. A parking floor is open, and as high as a level of a parking deck. A building has two at most, and the floors above move with them.',
   cover: 'Draws the building again with straight floors. Steps go, and so do the windows and balconies of single floors. Undo brings them back.',
-  face: 'The windows of the picked floors. The type of the whole building is on its card.',
+  face: 'The windows of the picked floors. The style of the whole building is on its card.',
   level: 'Pick levels here or tap one on the deck. Then pull the handles on its walls: in to step a level back, out to push it over the levels below. The number of spaces follows.',
   straight: 'Draws the deck again with straight levels. Steps go. Undo brings them back.',
   spaces: 'A rough number that goes by the parking area of all levels, and by the number in the model for as long as nothing changed.',
@@ -276,9 +276,9 @@ function panel(el) {
     <section>${useBoxes(b, 'To set one floor at a time, pick it below.')}</section>
     ${list(b, floors, [from, to], { ghosts, name: (l) => USES[useOf(b, l)], color: (l) => useOf(b, l), less, more })}
     <section>${picks(b, TIP.pick)}
-    ${row('use', 'Use', TIP.use, `<select id="use" data-key="use">${use === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}<option value="" ${use === '' ? 'selected' : ''}>${use === '' && typed ? `${typed}, by type` : 'By type'}</option>${Object.entries(USES).map(([k, l]) => `<option value="${k}" ${k === use ? 'selected' : ''} ${k === 'parking' && full ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}
+    ${row('use', 'Use', TIP.use, `<select id="use" data-key="use">${use === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}<option value="" ${use === '' ? 'selected' : ''}>As the building${use === '' && typed ? `, ${typed}` : ''}</option>${Object.entries(USES).map(([k, l]) => `<option value="${k}" ${k === use ? 'selected' : ''} ${k === 'parking' && full ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}
     ${row('face', 'Windows', TIP.face, `<select id="face" data-key="face" ${open}><option value="" ${face === '' ? 'selected' : ''}>As the building, ${STYLES[styleOf(b)].name}</option>${face === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${Object.entries(STYLES).map(([k, s]) => `<option value="${k}" ${k === face ? 'selected' : ''}>${s.name}</option>`).join('')}</select>`)}
-    ${row('balconies', 'Balconies', '', `<select id="balconies" data-key="balconies" ${open}><option value="" ${bal === 'style' ? 'selected' : ''}>As its type${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}</option>${bal === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${[['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => `<option value="${k}" ${String(bal) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+    ${row('balconies', 'Balconies', '', `<select id="balconies" data-key="balconies" ${open}><option value="" ${bal === 'style' ? 'selected' : ''}>As its style${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}</option>${bal === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${[['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => `<option value="${k}" ${String(bal) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
     </section><section><h3>Envelope${help(TIP.env, 'the envelope')}</h3>
     <dl>
       ${useAreas([b]).slice(-1).map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}
@@ -334,7 +334,7 @@ function changed(e) {
   if (e.target.name === 'cover') change({ do: 'shape', id, fit: e.target.id === 'shapeBox' ? 'box' : 'lot' }) || draw();
   if (e.target.closest('.boxes')) change(boxed(e.target.id, e.target.checked, now())) || draw();
   if (e.target.id === 'use') change({ do: 'use', id, from, to, use: v || null, ...(v === 'parking' && { slats: SLAT }) });
-  if (e.target.id === 'face') change({ do: 'face', id, from, to, style: v || null });
+  if (e.target.id === 'face') change({ do: 'face', id, from, to, style: v || null, keep: true });
   if (e.target.id === 'balconies') change({ do: 'balcony', id, from, to, n: v === '' ? null : +v });
 }
 

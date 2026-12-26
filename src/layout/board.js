@@ -20,7 +20,7 @@ import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { isPark } from './garden.js';
 import { hasGate } from './gate.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
-import { stacked, stackFits, stackOf, useOn, USES } from './uses.js';
+import { freed, mainNow, MAINS, ownUses, stacked, stackFits, stackOf, useOn, USES } from './uses.js';
 
 const SLIVER = 25; // sq ft
 const HALF = 0.5; // share of a lot under a building that is too much for a new one to take its place
@@ -245,7 +245,7 @@ function follow(S, was, wants = (c) => was.things[c.id]?.zone !== c.zone || !rul
       const b = mine.get(c.id);
       if (!(b || wants(c)) || !filling(S, c) || overlap(hand, c.foot) > SLIVER) continue;
       const id = b ? b.id : things.length;
-      things[id] = { ...block(S, id, c), ...(b?.style && { style: b.style }), ...(b?.facade && { facade: b.facade }), ...(b?.slats && { slats: b.slats }), ...(b?.gate && { gate: b.gate }) };
+      things[id] = { ...block(S, id, c), ...looksOf(b) };
     }
     S = { ...S, things };
   }
@@ -751,12 +751,15 @@ export function step(S, o) {
     const { style, ...plain } = b,
       to = o.to === 'common' ? undefined : o.to;
     if (isParking(b) || !Object.hasOwn(STYLES, o.to) || style === to) return S;
+    // keep: what the floors are for stays as it is. Without it, as on a board from before the two were apart, a building that
+    // nothing was picked for gets the uses that come with the style
+    if (o.keep) return { ...S, things: S.things.map((x) => (x === b ? withLooks(b, { ...ownUses(b), style: to }) : x)), made: [b.id] };
     return { ...S, things: S.things.map((x) => (x === b ? (to ? { ...plain, style: to } : plain) : x)), made: [b.id] };
   }
   // the looks of parking: what goes around it, and where the cars go in. The usual ones leave nothing behind
   const looks = (set) => {
       const to = Object.entries(set).filter(([k, v]) => `${b[k]}` !== `${v}`);
-      return to.length ? { ...S, things: S.things.map((x) => (x === b ? to.reduce((c, [k, v]) => withLook(c, k, v), b) : x)), made: [b.id] } : S;
+      return to.length ? { ...S, things: S.things.map((x) => (x === b ? withLooks(b, Object.fromEntries(to)) : x)), made: [b.id] } : S;
     },
     // a change from before there were slats has none, so an old board looks the way it did
     slats = Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined,
@@ -783,11 +786,18 @@ export function step(S, o) {
   if (o.do === 'wall') return floors && isLine(o.wall) && Number.isFinite(o.by) && o.by ? keep(wall(S, b, o)) : S;
   if (o.do === 'plain') return keep(plain(S, b));
   if (b.deck) return S;
-  if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(dress(b, o.from, o.to, { face: o.style ?? undefined })) : S;
+  if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(((c) => (c !== b && o.keep ? withLooks(c, ownUses(b)) : c))(dress(b, o.from, o.to, { face: o.style ?? undefined }))) : S;
   if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
   // what the floors are for: some of them, or shops and parking from the ground up. New parking that matches has slats
-  const slatted = (c) => (slats && !b.slats && parks(c) > parks(b) ? Object.entries(withSlats(c, slats)).reduce((d, [k, v]) => withLook(d, k, v), c) : c);
+  const slatted = (c) => (slats && !b.slats && parks(c) > parks(b) ? withLooks(c, withSlats(c, slats)) : c);
   if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(slatted(useOn(b, o.from, o.to, o.use ?? undefined, usual))) : S;
+  if (o.do === 'main') {
+    if (isParking(b) || b.open || !MAINS.includes(o.to) || mainNow(b) === o.to) return S;
+    const set = { ...ownUses(b), main: o.to },
+      c = freed(b, usual);
+    // like a style, it leaves a block that nobody changed with its lot
+    return c === b ? looks(set) : keep(withLooks(c, set));
+  }
   if (o.do === 'stack') return stackFits(b, o) ? keep(slatted(stacked(b, o, usual))) : S;
   return S;
 }
@@ -799,6 +809,11 @@ function withLook(b, key, to) {
   for (const k of ['was', 'base', 'turned']) if (c[k]) c[k] = withLook(c[k], key, to);
   return c;
 }
+
+/** The same for some looks at once. */
+const withLooks = (b, set) => Object.entries(set).reduce((c, [k, v]) => withLook(c, k, v), b);
+/** The looks of a block, and what it says about its uses, which stay when it is drawn again. */
+const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', 'slats', 'gate'].filter((k) => b?.[k] !== undefined).map((k) => [k, b[k]]));
 
 /** A lot without what it got when it was made a park. */
 function unmade(c) {

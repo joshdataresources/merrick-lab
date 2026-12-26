@@ -92,6 +92,26 @@ const SKIN = {
       c *= 0.93 + 0.14 * cloudy(w * 0.1) - 0.05 * noise(vec2(w.x * 0.8, w.y * 0.05));
       c *= 1.0 - 0.34 * ruled(vFloor.y * 11.0, 11.0, 0.28, px) - 0.2 * ruled(w.x, panel, 0.12, px);
     }`,
+  // plaster with a grain, and a light band at every floor in place of joints
+  stucco: `
+    if (up > 0.5) { c = uRoof * (0.84 + 0.3 * cloudy(g * 0.09)); }
+    else {
+      c *= 0.92 + 0.16 * cloudy(w * 0.16) - 0.04 * noise(vec2(w.x * 0.7, w.y * 0.05));
+      c *= 1.0 + (noise(w * 7.0) - 0.5) * 0.16 * (1.0 - smoothstep(0.05, 0.35, px)) + (hash(floor(w * 26.0)) - 0.5) * 0.1 * (1.0 - smoothstep(0.02, 0.1, px));
+      float band = ruled(vFloor.y * 11.0, 11.0, 0.9, px), under_ = ruled((vFloor.y + 0.052) * 11.0, 11.0, 0.22, px);
+      c = mix(c, joint * (0.94 + 0.1 * cloudy(w * 0.3)), band * 0.85) * (1.0 - 0.25 * under_);
+    }`,
+  // bricks a foot long and 2 in high, each course a third further along than the one under it
+  longbrick: `
+    if (up > 0.5) { c = uRoof * (0.84 + 0.3 * cloudy(g * 0.09)); }
+    else {
+      float row = floor(w.y / 0.1667), shift = mod(row, 3.0) * 0.3333;
+      float near = 1.0 - smoothstep(0.04, 0.18, px);
+      float gap = max(ruled(w.y, 0.1667, 0.026, px), ruled(w.x + shift + 0.5, 1.0, 0.026, px));
+      c *= 0.9 + 0.2 * cloudy(w * 0.1) + near * 0.42 * (hash(vec2(floor(w.x + shift), row)) - 0.5);
+      c = mix(c, joint * 0.8, gap * near * 0.7);
+      c *= 1.0 - 0.35 * ruled(vFloor.y * 11.0, 11.0, 0.22, px);
+    }`,
   paver: `
     c *= 0.86 + 0.28 * hash(floor(g * vec2(1.5, 3.0) + vec2(mod(floor(g.y * 3.0), 2.0) * 0.5, 0.0))) * (1.0 - smoothstep(0.1, 0.5, px)) + 0.1 * cloudy(g * 0.1);`,
   siding: `

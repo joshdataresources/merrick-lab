@@ -15,6 +15,7 @@ import { hasGate } from '../layout/gate.js';
 import { addressOn, facing } from '../layout/streets.js';
 import { floorsOf } from '../layout/form.js';
 import known from '../data/streets.json';
+import { mainNow, MAINS, USES } from '../layout/uses.js';
 import { airOf, DECK_FACADES, FACADES, facadeOf, frontsOf, PARKING_FRONTS, SLAT, SLATS, styleOf, STYLES, useOf } from '../look/facade.js';
 import { gateNow, parkingLook, townNow } from '../scene/decks.js';
 import { ZONES } from '../rules/zones.js';
@@ -103,7 +104,12 @@ const menu = (id, list, on) => `<select id="${id}">${Object.entries(list).map(([
 const plainLook = () => app.S.colors || app.S.white || app.S.uses;
 /** The look of a building. The plain looks do not show it. */
 const style = (b) =>
-  `${labeled('style', 'Building type', 'The windows, colors, shops and balconies, and whether the floors are homes or offices. A type never changes a height or a footprint.', menu('style', STYLES, styleOf(b)))}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no building type.</p>' : ''}`;
+  `${labeled('style', 'Style', 'The walls, windows, shop fronts and balconies. It never changes what the floors are for, a height or a footprint.', menu('style', STYLES, styleOf(b)))}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no style.</p>' : ''}`;
+/** What a building is for, other than its shops and its parking. */
+const main = (b) => {
+  const on = mainNow(b);
+  return labeled('main', 'Use', 'What the floors are for, other than shops and parking. It never changes how the building looks.', menu('main', { ...(on === 'mixed' && { mixed: { name: 'Mixed' } }), ...Object.fromEntries(MAINS.map((k) => [k, { name: USES[k] }])) }, on));
+};
 const parked = (b) => floorsOf(b).filter((l) => useOf(b, l) === 'parking');
 const NOTE = '<p class="note">White mass and the colors of zones and floor uses show no facade.</p>';
 /** A menu of facades. on: the one there is now. It has the earlier look of matching parking only while that is what is there. */
@@ -240,7 +246,7 @@ function builtInfo(b) {
     facts = (list) => list.map(([t, d]) => row(t, d)).join('');
   return `<div class="inner">${tabs(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
-    ${b.deck ? facade(b) : parking ? '' : style(b)}
+    ${b.deck ? facade(b) : parking ? '' : `${main(b)}${style(b)}`}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
     ${off ? `<p class="note">${says}${help(free, 'the rule')}</p>` : ''}
     ${b.lot ? `${coverage(b)}${buttons(CLEAR)}` : b.deck ? '' : `${useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}${front(b)}`}</div>
@@ -315,7 +321,8 @@ export function info() {
   }
   for (const box of ['useShops', 'usePark1', 'usePark2']) if ($(box)) $(box).onchange = (e) => change(boxed(box, e.target.checked, b)) || info();
   if ($('zone')) $('zone').onchange = () => change({ do: 'zone', ids: b.cell ? [b.id] : b.cells, to: $('zone').value });
-  if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value });
+  if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value, keep: true });
+  if ($('main')) $('main').onchange = () => change({ do: 'main', id: b.id, to: $('main').value });
   for (const what of ['facade', 'front', 'front0', 'front1', 'slats']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
   // pressing what it already is changes nothing. What is new gets picked, and that is a building again
   for (const tab of ['putB', 'putD', 'putP']) on(tab, () => tab !== kindOf(b) && change(turnInto(b, tab), { pick: true }) && tab !== 'putP' && setLayer('mass'));

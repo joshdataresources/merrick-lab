@@ -219,7 +219,7 @@ test('a building keeps the style picked on its card, undo takes it back, and par
     style = page.locator('#style');
   await tapId(page, id);
   await expect(style).toHaveValue('common');
-  await expect(style.locator('option')).toHaveText(['Common', 'Townhouses', 'Glass office', 'Apartments']);
+  await expect(style.locator('option')).toHaveText(['Common', 'Townhouses', 'Glass', 'Balconies', 'Stucco', 'Modern brick']);
   await style.selectOption('townhouses');
   await expect(style).toHaveValue('townhouses');
   await reload(page);
@@ -243,7 +243,7 @@ test('Copy board puts the changes on the clipboard, as the text the browser keep
   await expect(page.locator('#hint')).toContainText('Your board is copied');
   // the same text a reload opens the board from, so pasted under that key in another browser it opens the same board
   const text = await page.evaluate(() => window.copied);
-  expect(JSON.parse(text).changes).toEqual([{ do: 'style', id, to: 'townhouses' }]);
+  expect(JSON.parse(text).changes).toEqual([{ do: 'style', id, to: 'townhouses', keep: true }]);
   expect(text).toBe(await page.evaluate(() => localStorage.getItem('merrick-lab-one-board-3')));
 });
 
