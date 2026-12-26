@@ -10,7 +10,7 @@ import { bounds, inset } from '../layout/shape.js';
 import { balconiesOf, frontKind, shopStyle, styleOf, wallsWith } from '../look/facade.js';
 import { TOWN } from '../look/palette.js';
 import { skin } from '../look/skins.js';
-import { lamplit } from '../look/lamps.js';
+import { lamplit } from '../look/lamplit.js';
 import { glow, night, NIGHT } from '../look/night.js';
 import { acc, ground, mesh, pushFlat, pushPrism } from './geometry.js';
 import { C, follow } from './materials.js';

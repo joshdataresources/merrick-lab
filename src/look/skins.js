@@ -4,7 +4,7 @@ import THREE from '../three-global.js';
 import { DAY } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
 import { HOLES } from './holes.js';
-import { addLamps, LAMPS, lit, NOISE, SHOP_LIGHT } from './lamps.js';
+import { addLamps, LAMPS, lit, NOISE, SHOP_LIGHT } from './lamplit.js';
 import { glow, NIGHT } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';

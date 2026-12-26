@@ -1,7 +1,7 @@
 // The shapes of what moves: cars, people, the train and birds. Each is one small mesh, drawn many times with other colors.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { lamplit } from '../look/lamps.js';
+import { lamplit } from '../look/lamplit.js';
 import { glow, night, NIGHT } from '../look/night.js';
 
 /** Collects boxes and wheels. tone: which color a face has. 0 to 2 are the ones of its own, the others are the same for all. */

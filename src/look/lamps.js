@@ -5,92 +5,10 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { renderer, scene } from '../scene/renderer.js';
 import { lampCells, PER } from './lampcells.js';
+import { KINDS, lit, NOISE, SHOP_LIGHT } from './lamplit.js';
 import { glow, NIGHT } from './night.js';
 
-const KINDS = [NIGHT.lamp, NIGHT.small, NIGHT.roof], // a lamp has the number of its kind
-  WIDE = 2048; // points across the map of the ground
-
-/** What everything that is lit by lamps needs. uAcross and uUpward turn a point of the scene into a place on the board, 0 to 1. */
-export const lit = {
-  uLampGlow: glow,
-  uLamps: { value: null },
-  uCells: { value: new THREE.Vector2(1, 1) },
-  uAcross: { value: new THREE.Vector3() },
-  uUpward: { value: new THREE.Vector3() },
-  uKind: { value: KINDS.map((k) => new THREE.Vector4(k.high, k.reach, k.bright, k.up)) },
-  uTint: { value: KINDS.map((k) => new THREE.Vector3(...k.color)) },
-  uSpill: { value: null },
-};
-
-export const LAMPS = `
-uniform float uLampGlow;
-uniform sampler2D uLamps;
-uniform sampler2D uSpill;
-uniform vec2 uCells;
-uniform vec3 uAcross;
-uniform vec3 uUpward;
-uniform vec4 uKind[3]; // high, reach, bright, and how much goes sideways and up
-uniform vec3 uTint[3];
-vec2 onBoard(vec2 p) { return vec2(dot(vec3(p, 1.0), uAcross), dot(vec3(p, 1.0), uUpward)); }
-/** The light of the lamps and the shops at p on a surface that faces n. soft: 1 for leaves, which light goes through. */
-vec3 lampsOn(vec3 p, vec3 n, float soft) {
-  vec2 q = onBoard(p.xz);
-  if (min(q.x, q.y) <= 0.0 || max(q.x, q.y) >= 1.0) return vec3(0.0);
-  vec2 cell = floor(q * uCells);
-  vec3 sum = vec3(0.0);
-  // what the lit ground throws back on walls and on what is over it
-  float back = (0.5 - 0.5 * n.y) * ${NIGHT.bounce.toFixed(3)} * exp(-max(p.y, 0.0) / 26.0);
-  for (int i = 0; i < ${PER}; i++) {
-    vec4 l = texture2D(uLamps, vec2((cell.x * ${PER}.0 + float(i) + 0.5) / (uCells.x * ${PER}.0), (cell.y + 0.5) / uCells.y));
-    if (l.w < -0.5) break;
-    vec4 K = l.w < 0.5 ? uKind[0] : l.w < 1.5 ? uKind[1] : uKind[2];
-    float off = length(l.xy - p.xz) / K.y;
-    if (p.y > l.z - 2.5) sum += uTint[0] * K.z * back * max(0.0, 1.0 - off * off);
-    // one that stands on a deck does not light the street under it
-    if (off >= 1.0 || p.y < l.z - 2.5) continue;
-    vec3 to = vec3(l.x, l.z + K.x, l.y) - p;
-    float d2 = dot(to, to), away = 1.0 - off * off;
-    to *= inversesqrt(d2);
-    float e = K.z * min(K.x * K.x / d2, 3.0) * away * away * mix(smoothstep(0.0, 0.5, to.y), 1.0, max(K.w, soft * 0.35));
-    sum += (l.w < 0.5 ? uTint[0] : l.w < 1.5 ? uTint[1] : uTint[2]) * e * mix(max(dot(n, to), 0.0), 0.45 + 0.3 * dot(n, to), soft);
-  }
-  // the shops. A wall gets what falls on the ground in front of it, less further up
-  float h = max(p.y - 1.0, 0.0), flat_ = abs(n.y);
-  if (h < 24.0 && p.y > -1.0) sum += texture2D(uSpill, onBoard(p.xz + n.xz * 3.0)).rgb * exp(-h * h / 90.0) * (n.y > 0.5 ? 1.0 : mix(0.42, 0.3, flat_));
-  return sum * uLampGlow;
-}`;
-/** The part of a shader that adds it. at: the name of the place in the scene. face: the way it faces, where that is not its normal. */
-export const addLamps = (at, soft = '0.0', face = '') => `
-  if (uLampGlow > 0.0) reflectedLight.directDiffuse += lampsOn(${at}, ${face || 'inverseTransformDirection(geometry.normal, viewMatrix)'}, ${soft}) * material.diffuseColor;`;
-
-/** Lets the lamps light a material that is not one of the skins. Goes into its onBeforeCompile. */
-export function lamplit(s) {
-  Object.assign(s.uniforms, lit);
-  s.vertexShader = `varying vec3 vLit;\n${s.vertexShader}`.replace(
-    '#include <project_vertex>',
-    `#include <project_vertex>
-    vec4 litAt = vec4(transformed, 1.0);
-    #ifdef USE_INSTANCING
-      litAt = instanceMatrix * litAt;
-    #endif
-    vLit = (modelMatrix * litAt).xyz;`,
-  );
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLit;\n${LAMPS}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${addLamps('vLit', '0.15')}`);
-}
-
-/** The color of the light in a shop: warm in most, whiter in some, and a few have closed. c: the middle of its window. Needs noise(). */
-export const SHOP_LIGHT = `
-vec3 shopLight(vec2 c) {
-  vec3 l = mix(vec3(1.0, 0.7, 0.4), vec3(1.0, 0.86, 0.66), smoothstep(0.3, 0.7, noise(c * 0.045 + 3.0)));
-  return l * mix(0.22, 1.0, smoothstep(0.2, 0.24, noise(c * 0.03 + 40.0)));
-}`;
-export const NOISE = `
-float hash(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}`;
+const WIDE = 2048; // points across the map of the ground
 
 // ---- The lamps
 

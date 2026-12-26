@@ -2,7 +2,7 @@
 // is part of the town life, so it goes with its switch and is never in an export.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { lamplit } from '../look/lamps.js';
+import { lamplit } from '../look/lamplit.js';
 import { glow as bright, NIGHT } from '../look/night.js';
 import { follow } from '../scene/materials.js';
 import { ROAD_Y, WALK_Y } from '../scene/design.js';
