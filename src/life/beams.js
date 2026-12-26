@@ -3,11 +3,13 @@
 import THREE from '../three-global.js';
 import { ADDS, uFar } from '../look/lamps.js';
 import { glow, NIGHT } from '../look/night.js';
+import { BODIES } from './carbodies.js';
 import { over } from './models.js';
 
-const OVER = 0.25; // ft over the road: over its paint, and lower than a curb
-/** One flat shape for all lights of a car. part: 0 the light ahead, 1 the red behind, 2 a front lamp, 3 a back lamp. */
-function shape({ front, back = front, wide, high, road }) {
+const OVER = 0.1; // ft over the road: over its paint, and lower than a curb
+const UNDER = 4; // ft under the car from where the red behind it comes up
+/** One flat shape for the lights of a car, those on the road or its lamps. part: 0 the light ahead, 1 the red behind, 2 a front lamp, 3 a back lamp. */
+function shape({ front, back = front, wide, high, wideB = wide, highB = high }, road) {
   const p = [],
     corner = [],
     part = [],
@@ -21,9 +23,8 @@ function shape({ front, back = front, wide, high, road }) {
     flat = (from, to, z, k, s) => quad([[from, OVER, -z], [to, OVER, -z], [to, OVER, z], [from, OVER, z]].map(([d, y, w]) => [s * d, y, w, d - (k ? back : front), w]), k);
   if (road) {
     flat(front, front + 62, 17, 0, 1);
-    flat(back, back + 16, 8, 1, -1);
-  }
-  for (const z of [-wide, wide]) for (const [k, x] of [[2, front], [3, -back]]) quad([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x, high, z, u, v]), k);
+    flat(back - UNDER, back + 16, 8, 1, -1);
+  } else for (const s of [-1, 1]) for (const [k, x, y, z] of [[2, front, high, wide], [3, -back, highB, wideB]]) quad([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x, y, s * z, u, v]), k);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
@@ -31,18 +32,22 @@ function shape({ front, back = front, wide, high, road }) {
   g.setIndex(ix);
   return g;
 }
-/** Where the lamps are on each kind of car: ft from the middle to the front, to one side, and up from the road. */
-const AT = {
-  sedan: { front: 7.8, wide: 2.15, high: 2, road: true },
-  suv: { front: 7.9, wide: 2.3, high: 2.45, road: true },
-  van: { front: 9.5, wide: 2.4, high: 2.5, road: true },
-  bus: { front: 19.2, wide: 3.2, high: 2.5, road: true },
-};
+/** Where the lamps are on each body: ft from the middle to the front, to one side, and up from the road. */
+const AT = Object.fromEntries(Object.entries(BODIES).map(([name, { long, wide, front: f, back: b, nose, tail }]) => {
+  const side = (z, corner) => (z + wide / 2 - corner) / 2 + 0.1;
+  return [name, { front: long / 2 + 0.05, wide: side(f[2], nose[1]), high: (f[0] + f[1]) / 2, wideB: side(b[2], tail[1]), highB: (b[0] + b[1]) / 2, road: true }];
+}));
 
-/** mesh: the cars, whose places these lights share. ends: the board from west to east, past which nothing shows. */
+/**
+ * mesh: the cars, whose places these lights share. ends: the board from west to east, past which nothing shows. What lies on the road
+ * is drawn before the shade of the cars, so it does not go on under the next one, and the lamps after it.
+ */
 export function beams(name, mesh, at = AT[name], ends = [-1e6, 1e6]) {
+  return (at.road ? [true, false] : [false]).map((road) => one(mesh, at, ends, road));
+}
+function one(mesh, at, ends, road) {
   const m = new THREE.InstancedMesh(
-    shape(at),
+    shape(at, road),
     new THREE.ShaderMaterial({
       ...ADDS,
       side: THREE.DoubleSide,
@@ -91,7 +96,7 @@ export function beams(name, mesh, at = AT[name], ends = [-1e6, 1e6]) {
           float side = abs(vAt.y) - 1.8 - vAt.x * 0.03, wide = 1.6 + vAt.x * 0.17;
           c = vec3(1.0, 0.92, 0.78) * uCar.x * smoothstep(0.0, 9.0, vAt.x) * exp(-vAt.x / 17.0) * smoothstep(62.0, 40.0, vAt.x) * exp(-side * side / (wide * wide)) * smoothstep(17.0, 9.0, abs(vAt.y));
         } else if (vPart < 1.5) {
-          c = vec3(1.0, 0.07, 0.03) * uCar.y * exp(-vAt.x * vAt.x / 40.0 - vAt.y * vAt.y / 14.0) * smoothstep(8.0, 5.0, abs(vAt.y));
+          c = vec3(1.0, 0.07, 0.03) * uCar.y * smoothstep(-${UNDER.toFixed(1)}, 1.0, vAt.x) * exp(-pow(max(vAt.x, 0.0), 2.0) / 40.0 - vAt.y * vAt.y / 14.0) * smoothstep(8.0, 5.0, abs(vAt.y));
         } else {
           float r = length(vAt), edge = max(0.0, 1.0 - r);
           c = (vPart < 2.5 ? vec3(1.0, 0.93, 0.8) : vec3(1.0, 0.1, 0.05) * 0.6) * uCar.z * edge * (2.2 * exp(-r * r * 70.0) + 0.3 * exp(-r * r * 8.0));
@@ -103,6 +108,6 @@ export function beams(name, mesh, at = AT[name], ends = [-1e6, 1e6]) {
   );
   m.instanceMatrix = mesh.instanceMatrix;
   m.frustumCulled = false;
-  m.renderOrder = 3;
+  m.renderOrder = road ? 1 : 3;
   return m;
 }

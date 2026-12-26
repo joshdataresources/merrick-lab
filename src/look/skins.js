@@ -528,5 +528,13 @@ const GLASS = /^(glass|face|park|pool)/;
 /** Every glass surface mirrors this. */
 export function mirror(texture) {
   seen = texture;
-  for (const [k, m] of made) if (GLASS.test(k)) ((m.envMap = texture), (m.needsUpdate = true));
+  for (const m of [...others, ...[...made].filter(([k]) => GLASS.test(k)).map(([, m]) => m)]) ((m.envMap = texture), (m.needsUpdate = true));
+}
+const others = new Set();
+/** Lets a material that is not one of these mirror the same, for as long as it is there. */
+export function mirrors(m) {
+  m.envMap = seen;
+  others.add(m);
+  m.addEventListener('dispose', () => others.delete(m));
+  return m;
 }

@@ -15,7 +15,9 @@ import { dice } from '../scene/dice.js';
 import { glowing, setLamps } from '../look/lamps.js';
 import { sunAt, sunShare, towardSun } from '../look/sun.js';
 import { beams } from './beams.js';
+import { BODIES } from './carbodies.js';
 import { crowd, sidewalks } from './crowd.js';
+import { dressed, fleet, FLEET } from './fleet.js';
 import { folk } from './folk.js';
 import { ARM, lampMesh, playground, signMesh, smallLamps } from './furniture.js';
 import { JOINTS, pose, stand, STEP, stride } from './gait.js';
@@ -23,7 +25,7 @@ import { CARS, many, moving } from './models.js';
 import { parkedCars } from './parked.js';
 import { besideLines, inHall, lamps, onPlatform, signs } from './posts.js';
 import { along, ground, roadsFrom } from './roads.js';
-import { cast, shade } from './shade.js';
+import { cast, castCars, shade, underCar } from './shade.js';
 import { hear } from './sound.js';
 import { dropAt, drops } from './water.js';
 import { traffic } from './traffic.js';
@@ -33,6 +35,7 @@ export const LAYER = 1;
 const COUNT = { cars: 110, people: 420, birds: 16 },
   CLOSE = 0.85, // px for each ft. Closer than this the people show
   SHADOW = 26, // ft. The longest shadow someone has
+  LONGEST = 5.5, // ft. The same for a car, for each ft of its height
   PAINT = ['#d8dadb', '#f4f4f2', '#3b3f45', '#8d9298', '#a92f2a', '#2c5a94', '#23262a', '#7d8f7a', '#c9a24b', '#5b7f9b', '#b5532c', '#e4e1d8'],
   TRACKS = [{ y: -349.6, way: -1 }, { y: -310, way: 1 }], // the two that run through the station. The first is on the near side of its roof
   RAIL_Y = 19.5,
@@ -236,8 +239,11 @@ export function rebuild() {
   G = placed();
   G.name = 'life';
   const mat = moving(),
-    kinds = CARS.map((k, i) => many(k.name, i === 3 ? 14 : COUNT.cars, mat)),
-    under = shade(COUNT.cars),
+    // the map from above has its own simple cars
+    kinds = app.look ? [] : CARS.map((k, i) => many(k.name, i === 3 ? 14 : COUNT.cars, mat)),
+    motor = app.look ? fleet(COUNT.cars) : null,
+    under = app.look ? underCar(COUNT.cars, FLEET.shade) : shade(COUNT.cars),
+    sunlit = app.look ? castCars(COUNT.cars) : null,
     rest = resting(),
     crew = folk(COUNT.people + rest.length),
     dots = shade(COUNT.people + rest.length),
@@ -248,12 +254,14 @@ export function rebuild() {
     spots = park(),
     // the Render look has their real shadows, as they stand still. In the usual view those are too coarse for something this small
     below = shade(Math.max(1, spots.length)),
-    parked = ['still', 'stillTall'].map((name, k) => { const l = spots.filter((s) => s.kind === k); return [l, many(name, Math.max(1, l.length), mat)]; }),
+    lot = app.look ? fleet(Math.max(1, spots.length)) : null,
+    parked = (app.look ? [] : ['still', 'stillTall']).map((name, k) => { const l = spots.filter((s) => s.kind === k); return [l, many(name, Math.max(1, l.length), mat)]; }),
     lit = signMesh(posts.signs, mat),
-    shine = app.look ? kinds.map((k, i) => beams(CARS[i].name, k.mesh)) : [],
+    places = app.look ? Object.keys(BODIES).map((name) => ({ name, n: 0, instanceMatrix: new THREE.InstancedBufferAttribute(new Float32Array(COUNT.cars * 16), 16).setUsage(THREE.DynamicDrawUsage) })) : [],
+    shine = places.map((p) => beams(p.name, p)),
     ends = [app.design.base[0] / 10 - 25, app.design.base[2] / 10 + 25],
     lamp = many('lens', TRACKS.length, mat), // one place for each train, for the lamps at its ends
-    shineT = app.look ? [beams('train', lamp.mesh, { front: (TRAIN.cars * TRAIN.long) / 2 - 1, wide: 3.4, high: 3.4 }, ends)] : [],
+    shineT = app.look ? beams('train', lamp.mesh, { front: (TRAIN.cars * TRAIN.long) / 2 - 1, wide: 3.4, high: 3.4 }, ends) : [],
     field = app.P.some((c) => c.kept && !c.main && c.into === undefined) ? [playground()] : [];
   rest.forEach((p, i) => {
     p.tall = 0.92 + 0.14 * ((i * 0.43) % 1);
@@ -272,18 +280,27 @@ export function rebuild() {
   }
   below.mesh.count = app.look ? 0 : spots.length;
   spots.forEach((s, i) => below.set(i, s.at, s.h + 0.07, 19, 8.8));
-  const movers = [...kinds.map((k) => k.mesh), under.mesh, ...crew.meshes, dots.mesh, ...(sunny ? [sunny.mesh] : []), birds.mesh, train.mesh, water.mesh, lit.lit, ...shine, ...shineT];
+  const movers = [...kinds.map((k) => k.mesh), ...(motor ? [...motor.meshes, sunlit.mesh] : []), under.mesh, ...crew.meshes, dots.mesh, ...(sunny ? [sunny.mesh] : []), birds.mesh, train.mesh, water.mesh, lit.lit, ...shine.flat(), ...shineT];
   for (const m of movers) m.layers.set(LAYER);
   light();
-  G.add(...movers, lit.mesh, ...field, below.mesh, ...parked.map(([, m]) => m.mesh));
+  for (const m of lot?.meshes || []) m.castShadow = true;
+  G.add(...movers, lit.mesh, ...field, below.mesh, ...parked.map(([, m]) => m.mesh), ...(lot?.meshes || []));
   scene.add(G);
-  parts = { kinds, under, crew, rest, dots, sunny, birds, train, water, parked, below, lit, shine, lamp };
+  parts = { kinds, motor, places, sunlit, lot, spots: spots.map((s) => ({ ...s, car: dressed(s.kind, s.c) })), levels: '', under, crew, rest, dots, sunny, birds, train, water, parked, below, lit, shine, lamp };
   colors = new Map();
+  G.updateMatrixWorld(true);
   place();
+  settle();
   show();
 }
 let colors = new Map(); // which car has which paint, by its place among its kind
 
+/** The sun as the shadows of what moves need it: how much of it there is, the way to it in the group's axes, and how high it is. */
+function sunNow() {
+  const sun = sunAt(app.S.day, app.S.hour),
+    share = sunShare(sun.up);
+  return { share, up: sun.up, to: share && new THREE.Vector3(...towardSun(sun)).transformDirection(G.matrixWorld.clone().invert()) };
+}
 /** Puts the people where they are now, as far as they are seen. dt: s since the last time. */
 function gather(dt = 0) {
   const { crew, rest, dots, sunny } = parts,
@@ -291,10 +308,8 @@ function gather(dt = 0) {
   for (const m of [...crew.meshes, dots.mesh, parts.water.mesh]) m.visible = close;
   if (!close) return void (sunny && (sunny.mesh.visible = false));
   crew.start(app.cam, G.matrixWorld);
-  const sun = sunny && sunAt(app.S.day, app.S.hour),
-    share = sun ? sunShare(sun.up) : 0,
-    away = share && new THREE.Vector3(...towardSun(sun)).transformDirection(G.matrixWorld.clone().invert()),
-    long = share && Math.min(SHADOW, 5.6 / Math.tan((Math.max(sun.up, 1) * Math.PI) / 180)),
+  const { share, up, to: away } = sunny ? sunNow() : { share: 0 },
+    long = share && Math.min(SHADOW, 5.6 / Math.tan((Math.max(up, 1) * Math.PI) / 180)),
     flat = share && Math.hypot(away.x, away.z),
     /** The shadow of person i, from their feet away from the sun. */
     lay = (i, [x, y], h, tall) => sunny.set(i, [x - (away.x / flat) * (long * tall) * 0.46, y + (away.z / flat) * (long * tall) * 0.46, -away.x / flat, away.z / flat], h, long * tall * 1.12, 2.1 * tall);
@@ -327,11 +342,71 @@ function gather(dt = 0) {
   dots.moved();
   sunny?.moved();
 }
+const outfits = new WeakMap(); // the body and the paint of each car, for as long as it is on the board
+/** The body of a car that drives. */
+function carOf(c) {
+  const o = outfits.get(c);
+  if (o?.color === c.color) return o;
+  const car = { ...dressed(c.kind, c.color), color: c.color };
+  outfits.set(c, car);
+  return car;
+}
+const closeUp = () => scaleNow() > 7; // px for each ft. Closer than this the cars are not the plainest ones
+/** Puts the cars on the street and in the Render look where they are now, as far as they are seen. */
+function drive() {
+  const { motor, places, sunlit, under, shine } = parts,
+    { share, to } = sunNow(),
+    near = closeUp();
+  motor.look(app.cam, G.matrixWorld);
+  motor.start();
+  for (const p of places) p.n = 0;
+  sunlit.mesh.visible = share > 0;
+  sunlit.fade(share);
+  if (share) {
+    const k = 1 / Math.max(to.y, Math.hypot(to.x, to.z) / LONGEST);
+    sunlit.sun(-to.x * k, -to.z * k);
+  }
+  cars.cars.forEach((c, i) => {
+    const at = cars.at(c),
+      car = carOf(c),
+      b = BODIES[car.name],
+      level = motor.level(at, ROAD_Y, b.long, near);
+    if (motor.seen()) motor.put(car, level, at, ROAD_Y + 0.03, -(c.gone / b.r) % (2 * Math.PI), c.acc < -1.5 || c.v < 0.6 ? 1 : 0);
+    const p = places.find((q) => q.name === car.name),
+      l = Math.hypot(at[2], at[3]) || 1,
+      [x, z] = [at[2] / l, at[3] / l];
+    p.instanceMatrix.array.set([x, 0, -z, 0, 0, 1, 0, 0, z, 0, x, 0, at[0], ROAD_Y + 0.05, -at[1], 1], p.n++ * 16);
+    under.set(i, at, ROAD_Y + 0.1, b.long + 1.6, b.wide + 2);
+    if (share) sunlit.set(i, at, ROAD_Y + 0.12, b);
+  });
+  motor.done();
+  places.forEach((p, i) => {
+    for (const m of shine[i]) Object.assign(m, { count: p.n, visible: p.n > 0 });
+    p.instanceMatrix.needsUpdate = true;
+  });
+  under.moved();
+  if (share) sunlit.moved();
+}
+/** Draws the parked cars as fine as they look from here. */
+function settle() {
+  const { lot, spots } = parts;
+  if (!lot) return;
+  const near = closeUp();
+  lot.look(app.cam, G.matrixWorld);
+  const levels = spots.map((s) => lot.level(s.at, s.h, 16, near));
+  if (levels.join('') !== parts.levels) {
+    parts.levels = levels.join('');
+    lot.start();
+    spots.forEach((s, i) => lot.put(s.car, levels[i], s.at, s.h));
+    lot.done();
+  }
+}
 /** Puts everything where it is now. */
 function place(dt) {
-  const { kinds, under, birds, train } = parts,
+  const { kinds, motor, under, birds, train } = parts,
     n = kinds.map(() => 0);
-  cars.cars.forEach((c, i) => {
+  if (motor) drive();
+  else cars.cars.forEach((c, i) => {
     const at = cars.at(c),
       k = n[c.kind]++;
     if (k >= kinds[c.kind].mesh.instanceMatrix.count) return void n[c.kind]--;
@@ -346,10 +421,9 @@ function place(dt) {
   });
   kinds.forEach((k, i) => {
     k.mesh.count = n[i];
-    if (parts.shine[i]) parts.shine[i].count = n[i];
     k.moved();
   });
-  under.moved();
+  if (!motor) under.moved();
   gather(dt);
   if (parts.close) fall();
   for (let i = 0; i < COUNT.birds; i++) {
@@ -398,7 +472,9 @@ export function show() {
   G.visible = present() && !(above && !app.detail.park);
   L.visible = app.look ? !(above && !app.detail.park) : G.visible;
   // the blocks under them fade while the lots are worked on, and around a park that is designed
-  for (const m of [parts.below, ...parts.parked.map(([, m]) => m)]) m.mesh.visible = app.S.layer !== 'lot' && !above;
+  const shown = app.S.layer !== 'lot' && !above;
+  for (const m of [parts.below, ...parts.parked.map(([, m]) => m)]) m.mesh.visible = shown;
+  for (const m of parts.lot?.meshes || []) m.visible = shown && m.count > 0;
 }
 
 let seen = '';
@@ -409,11 +485,13 @@ function look() {
   if (from === seen) return;
   seen = from;
   gather();
+  if (parts.motor) drive();
 }
 
 /** Called for each picture. */
 export function tick() {
   if (!G) return;
+  settle();
   show();
   const now = performance.now() / 1000,
     dt = Math.min(0.06, now - last);
@@ -454,4 +532,4 @@ export const carAt = (at) => (present() ? cars.inside(at, 1.5) : undefined);
 /** The cars that move: { id, at, v, big }, in ft and s. */
 export const driving = () => (alive() && G.visible ? cars.cars.map((c) => ({ id: c.id, at: cars.at(c), v: c.v, big: c.big, long: c.long })) : []);
 /** For the tests. */
-export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.parked.reduce((a, [l]) => a + l.length, 0), shown: !!G?.visible, drops: G?.visible && parts.close ? parts.water.mesh.count : 0, close: !!parts?.close, drawn: parts?.crew.drawn(), time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });
+export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.spots.length, shown: !!G?.visible, drops: G?.visible && parts.close ? parts.water.mesh.count : 0, close: !!parts?.close, drawn: parts?.crew.drawn(), fleet: parts && { map: parts.kinds.reduce((a, k) => a + k.mesh.count, 0), moving: parts.motor?.drawn(), parked: parts.lot?.drawn() }, time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });
