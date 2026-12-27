@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pairs } from '../../src/layout/clip.js';
 import { sidewalks } from '../../src/life/crowd.js';
-import { atEdge, besideLines, inHall, lamps, onPlatform } from '../../src/life/posts.js';
+import { amid, atEdge, besideLines, inHall, lamps, onPlatform } from '../../src/life/posts.js';
 import { ground, roadsFrom } from '../../src/life/roads.js';
 import { AWAY, lampCells, PER } from '../../src/look/lampcells.js';
 import { NIGHT } from '../../src/look/night.js';
@@ -53,6 +53,13 @@ describe('small lamps', () => {
     const at = besideLines(halves, { ...o, free: (p) => (atEdge(p, open) ? free(p) : null) });
     expect(at.length).toBeGreaterThan(5);
     for (const [x, y] of at) expect(Math.min(x, 80 - x, y, 90 - y)).toBeCloseTo(2, 6);
+  });
+
+  it('can tell the middle of a narrow path from the side of a wide one', () => {
+    const path = (wide) => ([x]) => x > 0 && x < wide;
+    expect(amid([6, 0], path(12))).toBe(true);
+    expect(amid([6, 0], path(40))).toBe(false);
+    expect(amid([20, 0], path(40))).toBe(false);
   });
 
   it('stand along an edge that is drawn in short pieces, and still not too close to each other', () => {

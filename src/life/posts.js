@@ -75,6 +75,10 @@ const HANG = 48; // ft from one lamp on the platform to the next
 /** Whether the open ground ends within so many ft of a point. open(p): whether a point is on it. */
 export const atEdge = ([x, y], open, far = 6) => Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4).some((a) => !open([x + Math.cos(a) * far, y + Math.sin(a) * far]));
 
+/** Whether a point is in the middle of something narrow, that ends within so many ft on two sides across from each other. */
+export const amid = ([x, y], open, far = 12) =>
+  Array.from({ length: 4 }, (_, i) => (i * Math.PI) / 4).some((a) => [far, -far].every((d) => !open([x + Math.cos(a) * d, y + Math.sin(a) * d])));
+
 /** The lamps over the middle of a platform, as [x, y, how high the platform is]. */
 export function onPlatform({ x: [x0, x1], y: [y0, y1], h }) {
   const n = Math.round((x1 - x0) / HANG);

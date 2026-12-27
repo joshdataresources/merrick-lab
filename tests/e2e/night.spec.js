@@ -85,6 +85,13 @@ test.describe('at night', () => {
     for (const l of up) expect(near(l, 21)).toBe(1);
     expect(near([400, -140, 25], 30)).toBeGreaterThan(1);
     expect(near([400, -205, 23], 30)).toBeGreaterThan(1);
+    // those of the square with the fountain stand in it, and not in the way of its paths
+    const square = all.filter(([x, , h, kind]) => kind === 1 && h < 20 && x < 0);
+    expect(square.length).toBeGreaterThan(3);
+    for (const [x, y] of square) {
+      expect([x, y, x > -174 && x < -75 && y > -273 && y < -179]).toEqual([x, y, true]);
+      expect([x, y, Math.abs(x + 125) > 5 && Math.abs(y + 226) > 4]).toEqual([x, y, true]);
+    }
     expect(all.filter(([, , h, kind]) => kind === 2 && h > 15).length).toBeGreaterThan(8);
     await page.getByLabel('Main park', { exact: true }).uncheck();
     await expect.poll(async () => park(await lamps(page))).toBe(0);
