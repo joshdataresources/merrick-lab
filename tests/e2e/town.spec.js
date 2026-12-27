@@ -1,4 +1,4 @@
-import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, PARK, places, pull, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool, flat, way } from './helpers.js';
+import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, opts, PARK, places, pull, ready, reload, roof, SINGLE, spot, tab, tap, tapId, test, tool, flat, way } from './helpers.js';
 
 const AVE = [60, -60]; // a T5 block on the east side of Merrick Ave
 
@@ -36,7 +36,7 @@ test('the Build tab says whether buildings or lots are worked on, and the same p
   await is(page, 'Building', 3);
 });
 
-test('a cut can be turned 90 degrees, with the button, the R key and on the Build tab', async ({ page }) => {
+test('a cut can be turned 90 degrees, with the button and the R key', async ({ page }) => {
   const id = await blockAt(page, HOUSE),
     n = await masses(page),
     sizes = async () => (await page.locator('#tag').innerText()).split('\n').slice(1),
@@ -48,25 +48,20 @@ test('a cut can be turned 90 degrees, with the button, the R key and on the Buil
   await page.mouse.move(p.x, p.y);
   const one = await sizes();
   await page.keyboard.press('r');
-  await expect(button(page, 'Turn 90°')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'The other way')).toHaveAttribute('aria-pressed', 'true');
   const two = await sizes();
   expect(two).not.toEqual(one);
   await page.mouse.click(p.x, p.y);
   await expect.poll(() => masses(page)).toBe(n + 1);
   const turned = await dims(await made());
   await button(page, 'Undo').click();
-  await button(page, 'Turn 90°').click();
+  await button(page, 'Straight across').click();
   await page.mouse.move(p.x + 1, p.y);
   await page.mouse.click(p.x, p.y);
   await expect.poll(() => masses(page)).toBe(n + 1);
   const straight = await dims(await made());
   // the parts share one side one way, and the other side the other way
   expect(Math.abs(turned[0][0] - turned[1][0]) < 3).not.toBe(Math.abs(straight[0][0] - straight[1][0]) < 3);
-  await button(page, 'Undo').click();
-  await page.keyboard.press('Escape');
-  await tapId(page, id);
-  await button(page, 'Cut the other way').click();
-  await expect.poll(() => masses(page)).toBe(n + 1);
 });
 
 test('merging goes on with taps, shows what it gives, and says why two can not be merged', async ({ page }) => {
@@ -81,7 +76,7 @@ test('merging goes on with taps, shows what it gives, and says why two can not b
   const pts = [];
   for (const i of row) pts.push(await roof(page, i));
   await page.mouse.click(pts[0].x, pts[0].y);
-  await expect(page.locator('#hint')).toContainText('outlined in violet');
+  await expect(opts(page)).toContainText('outlined in violet');
   await page.mouse.click(pts[1].x, pts[1].y);
   await expect.poll(() => masses(page)).toBe(n - 1);
   // the next tap adds one more, without starting over
@@ -102,35 +97,30 @@ test('merging goes on with taps, shows what it gives, and says why two can not b
   await expect.poll(() => masses(page)).toBe(n - 1);
 });
 
-test('the whole school is on its lot, which can be edited: its lines move, and so can its zone', async ({ page }) => {
+test('the school and the other buildings of the town stay as they are, and so do their lots', async ({ page }) => {
   await page.goto('/merrick-lab.html');
   await ready(page);
-  const school = await page.evaluate(() => window.__merrick.P.find((b) => b.cell && b.into === undefined && b.name === 'School' && b.zone === 'public').id),
-    size = () => page.evaluate((i) => { const r = window.__merrick.P[i].foot[0][0]; return Math.abs(r.reduce((a, [x, y], k) => { const [u, v] = r[(k + 1) % r.length]; return a + x * v - u * y; }, 0)) / 2; }, school);
+  const says = page.locator('#hint'),
+    ofIt = () => page.evaluate(() => window.__merrick.P.filter((b) => b.cell && b.into === undefined && b.name === 'School' && b.zone === 'public').map((b) => JSON.stringify(b.foot))),
+    was = await ofIt();
   await flat(page, 3); // clear of the cards
   await layer(page, 'Edit lots');
   const p = await spot(page, 200, 980);
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('#info .ihead h2')).toHaveText('School');
-  const was = await size(),
-    lines = page.locator('#walls button:visible');
-  await expect(lines.first()).toBeVisible();
-  // there are streets around the yard, other than on its north side: the longer line there goes up, onto the lot behind it
-  const handles = await lines.all();
-  let line = handles[0];
-  for (const h of handles) if ((await h.boundingBox()).x > (await line.boundingBox()).x) line = h;
-  await pull(page, line, 14);
-  await expect(page.locator('#tag')).toContainText('Lot');
-  await expect(page.locator('#tag')).toContainText('+');
-  await page.mouse.up();
-  await expect.poll(size).toBeGreaterThan(was + 500);
-  await expect(page.locator('#info .ihead h2')).toHaveText('School'); // it stays picked
-  await button(page, 'Undo').click();
-  expect(await size()).toBeCloseTo(was, 0);
-  await expect(page.locator('#zone')).toHaveValue('public');
-  await page.locator('#zone').selectOption('T4');
-  await expect(page.locator('#info .ihead h2')).toHaveText('Lot, 108 Merrick Ave, 11566');
-  await expect(page.locator('#putB')).toBeEnabled();
+  // nothing on its card or on the board changes it
+  await expect(page.locator('#info')).toContainText('The school stays as it is.');
+  for (const id of ['#zone', '#type']) await expect(page.locator(id)).toHaveCount(0);
+  await expect(page.locator('#walls button:visible')).toHaveCount(0);
+  for (const name of ['Cut', 'Building', 'Erase', 'Cut']) {
+    // the message of the one before is gone when another tool is picked
+    await tool(page, name).click();
+    await expect(says).not.toContainText('The school');
+    await page.mouse.click(p.x, p.y);
+    await expect(says, name).toContainText('The school stays as it is.');
+  }
+  expect(await ofIt()).toEqual(was);
+  await expect(button(page, 'Undo')).toBeDisabled();
 });
 
 test('shapes a building floor by floor inside its envelope', async ({ page }) => {
@@ -240,11 +230,11 @@ test('the town holds still where less motion is asked for, and can be switched o
   await tab(page, 'Display');
   await page.locator('[data-show=life]').uncheck();
   await expect.poll(async () => (await life()).shown).toBe(false);
-  // parking that is taken off the board takes its cars along
+  // parking that is taken off the board takes its cars along. The library stays, and so do the few at its spaces
   await page.locator('[data-show=life]').check();
   await tab(page, 'Build');
   await button(page, 'Clear board').click();
-  await expect.poll(async () => (await life()).parked).toBe(0);
+  await expect.poll(async () => (await life()).parked).toBeLessThan(26);
   expect(PARK.length + BIG.length).toBe(4);
   expect(await covers(page, await lotAt(page, HOUSE))).toBeGreaterThan(400);
 });

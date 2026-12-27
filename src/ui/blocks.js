@@ -2,17 +2,18 @@
 // new ones on the board. The Build tab says whether they work on the buildings, or on the lots under them. Select, which picks,
 // moves and stretches, is the first one and the one to come back to. Move and Orbit are tools too, and are with the buttons of
 // the view (rail.js). An object can be dragged onto the board, or picked with a tap and then put on it. What a tool does shows
-// when one hovers over it.
+// when one hovers over it. Under the tools of a card a row opens that says what to do now, with the options of the tool.
 import { app, onBoard } from '../app.js';
 import { standing } from '../layout/board.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
 import { renderer } from '../scene/renderer.js';
+import * as features from './features.js';
 import { info } from './info.js';
 import { ICONS } from './icons.js';
 import { place } from './labels.js';
 import { hands } from '../scene/cameras.js';
 import { restyle, showTools } from './panel.js';
-import { clear, drop, preview, target, turnCut } from './pointer.js';
+import { clear, cutWay, drop, preview, target } from './pointer.js';
 import { lightStreets } from '../view/aim.js';
 import { help } from './tip.js';
 
@@ -40,7 +41,7 @@ const TIP = {
   deck: ['Tap a lot to put parking on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
   park: ['Tap a lot to make it a park. Press and drag over lots to make more, or drag this button onto a lot. What stands there goes.'],
   label: ['Tap a place to put a name there, or drag this button onto the board. Tap a label to rename it, and drag it to move it.'],
-  cut: ['Tap a building to cut it straight across there, or draw a line through it. Press R to turn the cut.', 'Tap a lot to cut it straight across there, or draw a line through it. Press R to turn the cut. Its plain block is cut with it.'],
+  cut: ['Tap a building to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one.', 'Tap a lot to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one. Its plain block is cut with it.'],
   merge: ['Tap two buildings side by side, or press on one and drag over the others. The first one sets the floors. The lots under them stay as they are.', 'Tap two lots side by side, or press on one and drag over the others. The first one sets the zone. Their plain blocks become one too.'],
   erase: ['Tap a building, parking or a label to take it off the board. The lot stays.', 'Lots can not be erased. Merge one with a lot beside it.'],
 };
@@ -48,7 +49,7 @@ const TIP = {
 const HINT = {
   building: ['Tap a lot for the building'],
   deck: ['Tap a lot for the parking'],
-  park: ['Tap a lot for the park'],
+  park: ['Add park features'],
   label: ['Tap a place to name it'],
   cut: ['Tap a building to cut it', 'Tap a lot to cut it'],
   merge: ['Tap the first building', 'Tap the first lot'],
@@ -56,28 +57,58 @@ const HINT = {
   paint: ['Tap or drag over lots to paint them'],
   stand: ['Tap a sidewalk or a street to stand there'],
 };
+/** What the row of a tool has besides that: buttons with an icon. on: the ones that are on, by their names. */
+const FIT = { name: 'What a block fills', list: [['lot', 'Fill lot', ICONS.fillLot], ['box', 'Straight box', ICONS.straight]], on: () => ({ [app.S.fit]: true }), pick: (k) => ((app.S.fit = k), options()) };
+const OPTIONS = {
+  cut: { name: 'Way to cut', list: [['across', 'Straight across', ICONS.cut], ['turn', 'The other way', ICONS.cutTurn], ['angle', 'At an angle', ICONS.cutAngle]], on: () => ({ [app.cut.way]: true }), pick: (k) => cutWay(k) },
+  building: FIT,
+  deck: FIT,
+  park: { name: 'Park features', list: [['paths', 'Paths', ICONS.path], ['fountain', 'Fountain', ICONS.fountain]], on: features.has, pick: features.toggle },
+};
+const PARK_TIP = 'Tap a lot to make it a park with what is on here. In a park that you picked, the buttons put paths or a fountain in, or take them out again.';
 /** The text for what the tools work on now. */
 const say_ = (t) => t && (t[app.S.layer === 'lot' ? 1 : 0] || t[0]);
 
 const el = () => document.getElementById('blocks');
-const dropping = () => app.tool === 'building' || app.tool === 'deck';
 let quiet; // the timer of a message
 
-/** What to do now, with what belongs to the tool: what a block fills, or which way a cut goes. */
+/** What to do now with the tool that is on. */
+function now() {
+  if (app.tool === 'merge' && app.joining) return `Tap a ${app.S.layer === 'lot' ? 'lot' : 'neighbor'} outlined in violet to add it`;
+  if (app.tool === 'cut' && app.cut.way === 'angle') return app.cut.from ? 'Tap where the cut ends' : 'Tap where the cut starts';
+  return say_(HINT[app.tool]);
+}
+/** The row under the tools of a card: what to do now, and the options of the tool. A park that is picked has the row of the Park tool. */
+export function options() {
+  const t = app.tool === 'select' && features.picked() ? 'park' : app.tool;
+  CARDS.forEach(([, list], i) => {
+    const row = el().querySelectorAll('.opts')[i],
+      on = list.includes(t) && !!HINT[t];
+    row.hidden = !on;
+    if (!on) return;
+    const [says, more] = row.children,
+      text = t === app.tool ? now() : HINT.park[0],
+      o = OPTIONS[t],
+      html = help(t === 'park' ? PARK_TIP : say_(TIP[t]), NAME[t]) + (o ? `<span class="step" role="group" aria-label="${o.name}">${o.list.map(([k, l, svg]) => `<button data-opt="${k}" aria-label="${l}" data-tip="${l}">${svg}</button>`).join('')}</span>` : '');
+    if (says.textContent !== text) says.textContent = text;
+    // the buttons stay the same ones, so the keyboard stays where it is
+    if (row.dataset.of !== html) {
+      row.dataset.of = html;
+      more.innerHTML = html;
+    }
+    const down = o?.on();
+    for (const b of more.querySelectorAll('[data-opt]')) b.setAttribute('aria-pressed', !!down[b.dataset.opt]);
+  });
+}
+
+/** The row of the tool that is on. A tool that is on no card has its line over the model. */
 export function hint() {
   const box = document.getElementById('hint'),
-    text = app.tool === 'merge' && app.joining ? `Tap a ${app.S.layer === 'lot' ? 'lot' : 'neighbor'} outlined in violet to add it` : say_(HINT[app.tool]);
+    text = CARDS.some(([, list]) => list.includes(app.tool)) ? null : now();
   clearTimeout(quiet);
   box.hidden = !text;
-  box.innerHTML = text
-    ? `<span>${text}</span>${TIP[app.tool] ? help(say_(TIP[app.tool]), NAME[app.tool]) : ''}${
-        dropping()
-          ? `<span class="seg" role="group" aria-label="What a block fills">${[['lot', 'Fill lot'], ['box', 'Straight box']].map(([k, l]) => `<button data-fit="${k}" aria-pressed="${app.S.fit === k}">${l}</button>`).join('')}</span>`
-          : app.tool === 'cut'
-            ? `<button class="btn" id="turn" aria-pressed="${!!app.turned}" data-tip="Cuts go the shorter way by themselves. This turns them 90 degrees. The R key does the same."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.600-5.400M19 4v4h-4"/></svg>Turn 90°</button>`
-            : ''
-      }`
-    : '';
+  box.textContent = text || '';
+  options();
 }
 
 /** A short message over the model, gone after a while. */
@@ -168,23 +199,12 @@ export function show() {
 }
 
 export function init() {
-  el().innerHTML = CARDS.map(([name, list]) => `<div class="tools glass" role="group" aria-label="${name}">${list.map((k) => tool(k)).join('')}</div>`).join('');
+  el().innerHTML = CARDS.map(([name, list]) => `<div class="tools glass" role="group" aria-label="${name}"><div class="keys">${list.map((k) => tool(k)).join('')}</div><div class="opts" hidden><span aria-live="polite"></span><span class="more"></span></div></div>`).join('');
   press();
   const chip = document.getElementById('chip');
   let held = null, // the block being dragged off the bar
     dragged = false;
 
-  document.getElementById('hint').addEventListener('click', (e) => {
-    const { fit } = e.target.dataset;
-    if (e.target.closest('#turn')) {
-      turnCut();
-      return document.getElementById('turn').focus();
-    }
-    if (!fit) return;
-    app.S.fit = fit;
-    hint();
-    document.querySelector(`#hint [data-fit="${fit}"]`).focus();
-  });
   el().addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-tool]');
     dragged = false;
@@ -229,7 +249,9 @@ export function init() {
     const b = e.target.closest('button');
     // the click that ends a drag is not a tap
     if (!b || dragged) return (dragged = false);
-    const { tool: t } = b.dataset;
+    const { tool: t, opt } = b.dataset;
     if (t) toggle(t);
+    // the row belongs to the tool that is on, or to Park while a park is picked
+    if (opt) (OPTIONS[app.tool] ?? OPTIONS.park).pick(opt);
   });
 }

@@ -14,10 +14,12 @@ export const HOLES = `
     // the metal under each slot is bent, so it catches the light
     c *= 1.0 + 0.1 * smoothstep(0.75, 0.55, row_) * (1.0 - smoothstep(0.05, 0.2, px));`;
 
-/** The same for the usual view, on its plain material. */
+/** The same for the usual view, on top of the texture its material has. */
 export function punched(m) {
+  const { onBeforeCompile: before } = m;
   m.customProgramCacheKey = () => 'merrick holes';
   m.onBeforeCompile = (s) => {
+    before(s);
     s.vertexShader = `attribute vec2 bay;\nvarying vec2 vFloor;\nvarying vec2 vBay;\nvarying vec3 vAt;\n${s.vertexShader}`.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\nvFloor = uv;\nvBay = bay;\nvAt = (modelMatrix * vec4(transformed, 1.0)).xyz;',

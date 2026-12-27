@@ -36,9 +36,9 @@ function halfHidden({ at: [x, y, dx, dy], h }, roofs, { to, climb }) {
 
 /**
  * Cars on the open levels of the parking: in about half of the spaces that are painted there. Each is { at: [x, y, dx, dy], h, kind, c }.
- * view: { to, climb }, the usual view, so none is cut in half by a roof there.
+ * view: { to, climb }, the usual view, so none is cut in half by a roof there. more: other spaces, as { at, nose, h }.
  */
-export function parkedCars(P, view = null) {
+export function parkedCars(P, view = null, more = []) {
   const spots = [],
     here = P.filter((b) => !b.cell && b.into === undefined),
     roofs = view ? here.filter((b) => !b.lot).flatMap((b) => b.layers.map((l) => ({ id: b.id, top: (b.up || 0) + l.y1, box: bounds(l.polys), polys: l.polys }))) : [];
@@ -66,6 +66,12 @@ export function parkedCars(P, view = null) {
         y = (b.up || 0) + l.y1 + 0.1;
       for (const p of over.length ? l.polys : []) if (overlap([p], over) < polyArea(p) - 25) park([p], y, over, roofs.filter((o) => o.top > y));
     }
+  }
+  const r = dice(7);
+  for (const { at, nose, h } of more) {
+    if (r() < 0.4) continue;
+    const car = { at: [...at, ...nose], h, kind: r() < 0.55 ? 0 : 1, c: r() };
+    if (!(view && halfHidden(car, roofs, view))) spots.push(car);
   }
   return spots;
 }

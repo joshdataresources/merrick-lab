@@ -51,7 +51,14 @@ test('the Render look has the same trees as the map, and leaves the map as it wa
     map = () => page.screenshot({ clip: { x: 420, y: 90, width: 600, height: 520 } }); // clear of the panels
   await tab(page, 'Display');
   await page.mouse.move(700, 400);
-  const [before, shot] = [await trees(), await map()];
+  const before = await trees();
+  let shot;
+  // the first one can be from before the page has settled
+  await expect.poll(async () => {
+    const last = shot;
+    shot = await map();
+    return !!last?.equals(shot);
+  }, { intervals: [300] }).toBe(true);
   await page.locator('#render').check();
   await expect.poll(() => page.evaluate(() => window.__merrick.still())).toBeGreaterThan(0.02);
   expect(await trees()).toBe(before);

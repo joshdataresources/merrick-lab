@@ -1,6 +1,7 @@
 // The one small pattern that the surfaces of the map read their texture from.
 import { describe, expect, it } from 'vitest';
-import { pattern, SIDE } from '../../src/look/pattern.js';
+import { TOWN } from '../../src/look/palette.js';
+import { KIND, pattern, SIDE } from '../../src/look/pattern.js';
 
 const p = pattern(),
   at = (x, y, k) => p[(((y + SIDE) % SIDE) * SIDE + ((x + SIDE) % SIDE)) * 4 + k],
@@ -20,6 +21,16 @@ describe('the pattern for the surfaces of the map', () => {
       for (let i = k; i < p.length; i += 4) sum += (p[i] - 127.5) ** 2;
       expect(Math.sqrt(sum / (SIDE * SIDE)), name).toBeGreaterThan(12);
     });
+  });
+  it('has specks on half of a surface, and leaves the other half plain', () => {
+    let plain = 0;
+    for (let i = 1; i < p.length; i += 4) plain += Math.abs(p[i] - 127.5) < 4;
+    expect(plain / (SIDE * SIDE)).toBeGreaterThan(0.42);
+    expect(plain / (SIDE * SIDE)).toBeLessThan(0.58);
+  });
+  it('is on every surface but glass, water and thin rails', () => {
+    const plain = /(pane|lit|smoke|seam|rail)$/;
+    for (const n of [...Object.keys(TOWN.decks), ...Object.keys(TOWN.civic), 'grass', 'road', 'paving', 'deck', 'side', 'house', 'roof', 'now', 'trunk', 'crown', 'crown-b', 'crown-c', 'rail3d', 'paint-white']) expect(!!KIND[n], n).toBe(!plain.test(n));
   });
   it('repeats without a seam', () => {
     // the clouds change slowly, so from one side to the other they do not jump more than anywhere else

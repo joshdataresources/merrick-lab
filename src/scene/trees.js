@@ -1,6 +1,8 @@
-// Trees for the view from above: a soft crown of a few rounded puffs, darker under, on a short trunk. Lighter than the trees of
-// the Render look, which are made of leaves, and the same size.
+// Trees for the view from above: a crown of rounded puffs, with bunches of leaves on them, dark where two puffs meet and under
+// the tree, on a trunk that gets wider at the ground. Lighter to draw than the trees of the Render look, which are made of
+// leaves, and the same size.
 import THREE from '../three-global.js';
+import { textured } from './grain.js';
 import { C, DAY, follow } from './materials.js';
 import { shared } from './shared.js';
 
@@ -10,16 +12,24 @@ const dice = (seed) => () => {
 };
 /** The shapes a crown can have: how many puffs around the middle, how far out they sit, how big they are and how pointed the top is. */
 const KINDS = [
-  { ring: 4, out: 0.5, puff: 0.54, top: 0.5, seed: 11 }, // round, like a maple
-  { ring: 3, out: 0.36, puff: 0.54, top: 0.68, seed: 29 }, // taller, like a linden
-  { ring: 5, out: 0.58, puff: 0.47, top: 0.36, seed: 47 }, // wide, like an oak
+  { ring: 5, out: 0.54, puff: 0.44, top: 0.52, seed: 11 }, // round, like a maple
+  { ring: 4, out: 0.4, puff: 0.42, top: 0.72, seed: 29 }, // taller, like a linden
+  { ring: 6, out: 0.62, puff: 0.4, top: 0.36, seed: 47 }, // wide, like an oak
 ];
+const NOOK = 0.34; // how far from another puff it starts to get darker, where 1 is half as wide as the crown
 
 /** One crown that fills a ball of radius 1. few: fewer puffs, for a view with thousands of trees. */
 function crown({ ring, out, puff, top, seed }, few) {
   const r = dice(seed),
     n = few ? 2 : ring,
-    balls = [[0, -0.05, 0, few ? 0.8 : 0.68], ...Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283 + r() * 0.7; return [Math.cos(a) * out, -0.24 + r() * 0.3, Math.sin(a) * out, puff * (0.88 + 0.24 * r())]; }), [0.1 * (r() - 0.5), top, 0.1 * (r() - 0.5), puff * 0.92]],
+    puffs = (k, far, up, size, turn = 0) => Array.from({ length: k }, (_, i) => { const a = (i / k) * 6.283 + turn + r() * 0.7; return [Math.cos(a) * far, up + r() * 0.24, Math.sin(a) * far, size * (0.86 + 0.28 * r())]; }), // prettier-ignore
+    balls = [
+      [0, -0.05, 0, few ? 0.8 : 0.6],
+      ...puffs(n, out, -0.34, few ? puff * 1.2 : puff),
+      // a second row over the first, further in, that stands over its gaps
+      ...(few ? [] : puffs(n - 2, out * 0.62, top * 0.42, puff * 0.86, 0.5)),
+      [0.1 * (r() - 0.5), top, 0.1 * (r() - 0.5), puff * (few ? 1.1 : 0.84)],
+    ],
     p = [],
     nn = [],
     col = [],
@@ -41,10 +51,12 @@ function crown({ ring, out, puff, top, seed }, few) {
       if (tri.every(({ q }) => balls.some(([a, b, c, t]) => (a !== x || b !== y || c !== z) && Math.hypot(q[0] - a, (q[1] - b) / 0.94, q[2] - c) < t * 0.86))) continue;
       for (const { q, d } of tri) {
         p.push(...q);
-        // lit partly as one crown, partly as its own puff
-        v.set(d[0] * 0.65 + q[0] * 0.5, d[1] * 0.65 + q[1] * 0.5 + 0.12, d[2] * 0.65 + q[2] * 0.5).normalize();
+        // lit as its own puff, and a little as one crown
+        v.set(d[0] * 0.85 + q[0] * 0.3, d[1] * 0.85 + q[1] * 0.3 + 0.12, d[2] * 0.85 + q[2] * 0.3).normalize();
         nn.push(v.x, v.y, v.z);
-        const c = shade * (0.68 + 0.42 * Math.min(1, Math.max(0, (q[1] + 0.8) / 1.6)));
+        // darker under the crown, and where it goes in between two puffs
+        const gap = Math.min(...balls.map(([a, b, c, t]) => (a === x && b === y && c === z ? 9 : Math.hypot(q[0] - a, (q[1] - b) / 0.94, q[2] - c) - t))),
+          c = shade * (0.8 + 0.52 * Math.min(1, Math.max(0, (q[1] + 0.8) / 1.6))) * (0.66 + 0.34 * Math.min(1, Math.max(0, gap / NOOK)));
         col.push(c, c, c * 0.96);
       }
     }
@@ -57,6 +69,8 @@ function crown({ ring, out, puff, top, seed }, few) {
   return shared({ position: [3, p], normal: [3, nn], color: [3, col] });
 }
 
+/** A trunk 1 high and 1 wide in the middle, wider where it goes into the ground. */
+const trunk = () => new THREE.LatheGeometry([[1.75, -0.5], [1.15, -0.4], [0.95, 0], [0.75, 0.5]].map((p) => new THREE.Vector2(...p)), 6); // prettier-ignore
 const shapes = {};
 /** Each tree has its own green for the day. At night all of them get darker alike. */
 const darker = (m) => m.color.setRGB(...['r', 'g', 'b'].map((k) => C.crown[k] / DAY.crown[k]));
@@ -72,7 +86,7 @@ export function mapTrees(list) {
   list.forEach((t, i) => sets[(i * 7) % sets.length].push([...t, i]));
   sets.forEach((set, k) => {
     if (!set.length) return;
-    const m = new THREE.InstancedMesh(crowns[k].clone(), follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), set.length);
+    const m = new THREE.InstancedMesh(crowns[k].clone(), textured(follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), 'crown'), set.length);
     set.forEach(([x, y, z, r, t, i], j) => {
       const a = (i * 0.618034) % 1,
         b = (i * 0.754877) % 1;
@@ -87,7 +101,7 @@ export function mapTrees(list) {
     m.castShadow = m.receiveShadow = true;
     G.add(m);
   });
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1.15, 1, 6), follow(new THREE.MeshLambertMaterial(), (m) => m.color.copy(C.trunk)), list.length);
+  const trunks = new THREE.InstancedMesh(trunk(), textured(follow(new THREE.MeshLambertMaterial(), (m) => m.color.copy(C.trunk)), 'trunk'), list.length);
   o.rotation.set(0, 0, 0);
   list.forEach(([x, y, z, r, t], i) => {
     const w = r * 0.075;

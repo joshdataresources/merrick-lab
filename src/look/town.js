@@ -27,6 +27,7 @@ uniform vec3 uRoof;
 uniform vec3 uTrim;
 uniform vec3 uPane;
 ${GRAIN}
+#define WALL_ (0.16 * specks(w_) + 0.1 * clouds(w_ * 3.1))
 float rnd(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }
 ${SCREENS}`;
@@ -44,6 +45,8 @@ const BODY = `
     float k = mod(floor(n / uWin.w) * 3.0 + uSeed, uCount);
     vec3 wall = uWall[0];
     for (int i = 1; i < 5; i++) if (abs(k - float(i)) < 0.5) wall = uWall[i];
+    vec2 g = onStreets(vAt), w_ = vec2(along(g), vAt.y);
+    wall *= 1.0 + WALL_;
     // far away, a wall gets the mix of its windows and the wall between them
     float blur = smoothstep(0.35, 0.9, soft.x / vBay.x);
     vec2 which = vec2(n + uSeed * 17.0, floor(vAt.y - vFloor.y * vBay.y + 0.5) + floor(vAt.x * 0.01) * 5.0);

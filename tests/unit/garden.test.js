@@ -52,6 +52,16 @@ describe('a park', () => {
     for (const fountain of [[-500, 0], [300, NaN], [300], 'yes', null]) expect(step(on, { do: 'garden', id: MAIN, fountain })).toBe(on);
   });
 
+  it('can come with paths and a fountain, in one change', () => {
+    const id = lots(show(S).P).find((c) => c.zone === 'T3' && !c.stays.length).id,
+      T = step(S, { do: 'makePark', ids: [id], paths: true, fountain: true });
+    expect(at(T, id)).toMatchObject({ zone: 'park', paths: true, fountain: true });
+    const plain = step(S, { do: 'makePark', ids: [id] });
+    expect([at(plain, id).paths, at(plain, id).fountain]).toEqual([undefined, undefined]);
+    // the lot leaves them behind when the park ends
+    expect(at(step(T, { do: 'endPark', id }), id)).toEqual(at(step(plain, { do: 'endPark', id }), id));
+  });
+
   it('is the only thing that has them', () => {
     const T5 = lots(show(S).P).find((c) => c.zone === 'T5').id,
       fields = lotAt(show(S).P, [450, 1000]).id,

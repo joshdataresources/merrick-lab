@@ -99,12 +99,15 @@ export const button = (page, name) => page.getByRole('button', { name, exact: tr
 export const masses = (page) => page.evaluate(() => window.__merrick.P.filter((b) => b.into === undefined && !b.cell).length);
 /** Where every block stands, as text. */
 export const places = (page) => page.evaluate(() => window.__merrick.P.filter((b) => !b.cell).map((b) => JSON.stringify([b.layers.map((l) => l.polys), b.foot, b.up, b.into ?? null])));
+const TYPE = { Building: 'building', Parking: 'deck', Park: 'park' };
 /** The type on the card, and its number of floors or levels. */
 export const is = async (page, type, n) => {
-  await expect(page.locator('#info').getByRole('button', { name: type, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#type')).toHaveValue(TYPE[type]);
   await expect(page.locator('#count')).toHaveValue(`${n}`);
 };
-export const turnInto = (page, type) => page.locator('#info').getByRole('button', { name: type, exact: true }).click();
+export const turnInto = (page, type) => page.locator('#type').selectOption(TYPE[type]);
+/** The row that opens under the tools of a card, for the tool that is picked. */
+export const opts = (page) => page.locator('#blocks .opts:visible');
 /** Presses at one point and drags to another. Leaves the button down. */
 export const drag = async (page, from, to, steps = 6) => {
   await page.mouse.move(from.x, from.y);

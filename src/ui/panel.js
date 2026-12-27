@@ -1,6 +1,6 @@
 // The panel: what it is for changes with its tab, and the board never does.
 import { app, onBoard } from '../app.js';
-import { canRedo, change, onChange, redo, undo, would } from '../changes.js';
+import { canRedo, change, onChange, onRefuse, redo, undo, would } from '../changes.js';
 import { openLots } from '../layout/board.js';
 import { polyArea } from '../layout/clip.js';
 import { MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
@@ -10,7 +10,6 @@ import { BUILT, ruleIn, T1, TODAY_SPACES, USUAL, ZONES } from '../rules/zones.js
 import { asText, earlier } from '../saved.js';
 import { setLook } from '../look/render.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
-import { fountainIn, hasOwnPaths } from '../scene/garden.js';
 import { placeNames } from '../scene/loop.js';
 import { showSuburb } from '../scene/outskirts.js';
 import { fill, toTop } from './card.js';
@@ -82,7 +81,7 @@ const older = () => (earlier() && location.protocol === 'https:' ? `<p class="no
 // ---- Build
 
 const build = () =>
-  section(`<h3>Tools</h3>${tabs('What the tools work on', 'layer', LAYERS, app.S.layer)}<div class="rows" id="tools"></div>`) +
+  section(`<h3>Build target</h3>${tabs('What the tools work on', 'layer', LAYERS, app.S.layer)}<div class="rows" id="tools"></div>`) +
   section(`${fact('sum', 'Buildings')}${fact('park', 'Parking')}${fact('green', 'Parks')}`) +
   section(`<h3>Floor uses${help('What the floors of all buildings are for. A building starts with shops on the ground floor and homes above. Change it on the card of a building. Whole parking decks are not in it.', 'floor uses')}</h3><dl id="uses"></dl>
     ${row('homeSize', 'Average home in sq ft', 'Your number. The floor area for homes is divided by it to count them, and that area has the halls and stairs in it too. While it is blank, homes are not counted.', '<input type="number" inputmode="numeric" id="homeSize" min="1" step="1" />')}`) +
@@ -91,48 +90,34 @@ const build = () =>
 
 const picked = () => (app.sel == null || !onBoard() ? null : app.P[app.sel]);
 const isParking = (b) => !!(b && (b.deck || b.lot));
-const parkOf = () => (picked() && isPark(picked(), app.parkGone) ? picked() : null);
-const icon = (id, svg, label, on) => `<button id="${id}" aria-label="${label}" data-tip="${label}"${on === undefined ? '' : ` aria-pressed="${on}"`}>${svg}</button>`;
+const icon = (id, svg, label) => `<button id="${id}" aria-label="${label}" data-tip="${label}">${svg}</button>`;
 const number = (id, value, min, max, label) => `<input type="number" inputmode="numeric" id="${id}" min="${min}" max="${max}" step="1" value="${value}" aria-label="${label}" />`;
 const line = (label, tip, control) => `<div class="row"><span>${label}${tip ? help(tip, label.toLowerCase()) : ''}</span><span class="step">${control}</span></div>`;
 
-/** What works on the thing that is picked, or says what to pick. */
-const tools = () => {
-  if (app.S.layer === 'lot') return line('Cut the lot into', 'Cuts the lot you picked into parts of the same size, side by side or one behind the other. With none picked, you cut by hand.', number('parts', $('parts')?.value ?? 2, 2, 20, 'Equal parts') + icon('split', ICONS.cut, 'Cut across the longer way') + icon('splitTurn', ICONS.cutTurn, 'Cut the other way'));
-  const c = parkOf();
-  return (
-    line('Divide building', 'Cuts the building you picked in two halves. With none picked, you cut by hand.', icon('split', ICONS.cut, 'Cut across the longer way') + icon('splitTurn', ICONS.cutTurn, 'Cut the other way')) +
-    line('Add park features', 'Puts paths or a fountain in the park you picked, or takes them out again.', icon('paths', ICONS.path, 'Paths', !!c && (!!c.paths || hasOwnPaths(c))) + icon('spray', ICONS.fountain, 'Fountain', !!c && !!fountainIn(c)))
-  );
-};
-/** Draws them again for what is picked now. */
+/** What only the lots have. Everything else is with the tools at the top left. */
+const tools = () => app.S.layer === 'lot' ? line('Cut the lot into', 'Cuts the lot you picked into parts of the same size, side by side or one behind the other. With none picked, you cut by hand.', number('parts', $('parts')?.value ?? 2, 2, 20, 'Equal parts') + icon('split', ICONS.cut, 'Cut across the longer way') + icon('splitTurn', ICONS.cutTurn, 'Cut the other way')) : '';
+/** Draws them again for what is picked now, and the row under the tools that goes with it. */
 export function showTools() {
+  blocks.options();
   const el = $('tools');
   if (!el) return;
   for (const b of document.querySelectorAll('#panel [data-layer]')) b.setAttribute('aria-pressed', b.dataset.layer === app.S.layer);
   const held = el.contains(document.activeElement) ? document.activeElement.id : null;
   el.innerHTML = tools();
+  el.hidden = !el.innerHTML;
   if (held) $(held)?.focus({ preventScroll: true });
 }
 
-/** Equal parts of what is picked. With nothing to cut picked, the tool to cut by hand, set to go the same way. */
+/** Equal parts of the lot that is picked. With none picked, the tool to cut by hand, set to go the same way. */
 function divide(turned) {
-  const b = picked(),
-    lots = app.S.layer === 'lot';
-  if (app.street && !b) return blocks.say('Pick a building first.');
-  if (!b || !!b.cell !== lots) {
-    app.turned = turned;
+  const b = picked();
+  if (app.street && !b?.cell) return blocks.say('Pick a lot first.');
+  if (!b?.cell) {
+    app.cut.way = turned ? 'turn' : 'across';
     return blocks.setTool('cut');
   }
-  const n = lots ? Math.round(+$('parts').value) || 0 : 2;
-  if (!change({ do: 'split', id: b.id, n, ...(turned && { turn: true }) })) blocks.say(b.kept ? 'This lot is protected.' : 'The parts would be too small. Each one needs at least 400 sq ft.');
-}
-function feature(what) {
-  const c = parkOf();
-  if (!c) return blocks.say('Pick a park on the board first.');
-  if (what === 'paths') return hasOwnPaths(c) ? blocks.say('This park has the paths from your Blender design.') : change({ do: 'garden', id: c.id, paths: !c.paths });
-  if (!fountainIn(c) && !fountainIn(c, true)) return blocks.say('There is no room for a fountain in this park.');
-  change({ do: 'garden', id: c.id, fountain: !fountainIn(c) });
+  const n = Math.round(+$('parts').value) || 0;
+  if (!change({ do: 'split', id: b.id, n, ...(turned && { turn: true }) })) b.held || blocks.say(b.kept ? 'This lot is protected.' : 'The parts would be too small. Each one needs at least 400 sq ft.');
 }
 
 // ---- Zones
@@ -203,7 +188,7 @@ function legend() {
     return keys.join('') + '<span><i class="line thick" style="background:var(--plan)"></i>Edge of the transect</span>';
   }
   const mixed = `<span><i style="filter:brightness(var(--shade));background:linear-gradient(90deg,${TOWN.facades[1]} 0 34%,${TOWN.facades[0]} 34% 67%,${TOWN.facades[5]} 67%)"></i>Buildings</span>`;
-  return (S.white ? key('white', 'Buildings and parking decks') : (app.look ? key('g0', 'Buildings') : mixed) + key('deck', 'Parking decks')) + key('open', 'Open lots') + key('now', 'Stays as it is') + key('roof', 'Houses');
+  return (S.white ? key('white', 'Buildings and parking decks') : (app.look ? key('g0', 'Buildings') : mixed) + key('deck', 'Parking decks')) + key('open', 'Open lots') + (S.white ? key('now', 'Stays as it is') : '') + key('roof', 'Houses');
 }
 
 /** Text that follows the board without redrawing the fields being typed in. */
@@ -400,7 +385,6 @@ export function init() {
       for (const t of b.parentNode.children) t.setAttribute('aria-pressed', t === b);
     }
     if (b.id === 'split' || b.id === 'splitTurn') divide(b.id === 'splitTurn');
-    if (b.id === 'paths' || b.id === 'spray') feature(b.id);
     if (DO[b.id]) {
       blocks.setTool('select');
       if (b.id !== 'replan') select(null);
@@ -422,6 +406,7 @@ export function init() {
     }
   });
   onChange(apply);
+  onRefuse(blocks.say);
   app.after = () => {
     show();
     readouts();

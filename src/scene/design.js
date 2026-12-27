@@ -5,9 +5,11 @@ import { app } from '../app.js';
 import { toMap } from '../view/north.js';
 import { common, minus, overlap, pairs, polyArea } from '../layout/clip.js';
 import { isInfield } from '../layout/design.js';
+import { landmark } from '../look/landmarks.js';
 import { groundOf, housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
 import { round, WALK } from '../layout/garden.js';
 import { grove, parkTrees } from '../layout/grove.js';
+import { libraryParking } from '../layout/library.js';
 import { seams } from '../layout/seam.js';
 import { frontKind, mainOf, rimOf, shopStyle, STYLES, styleOf, useOf } from '../look/facade.js';
 import { GATE } from '../layout/gate.js';
@@ -171,18 +173,28 @@ const wall = (f) => {
   const h = f.filter((_, i) => i % 3 === 2);
   return Math.max(...h) - Math.min(...h) > 50 && Math.abs(facing(Array.from({ length: f.length / 3 }, (_, i) => f.slice(i * 3, i * 3 + 3)))[2]) < 0.1;
 };
-/** The raised park and the buildings that stay, as drawn in the model, without the ones that something was built over. */
+/** The buildings that stay, each by its number: the parts it is made of. They are worked out once. */
+const known = new Map();
+const partsOf = (i) => known.get(i) || known.set(i, landmark(app.design.stays[i].is, app.design.stays[i].f)).get(i);
+/**
+ * The raised park as drawn in the model, and the school, the churches and the others after the pictures of them, without the
+ * ones that something was built over. Plain massing has them in one gray, and like a line drawing without their windows.
+ */
 function keep() {
   const gone = (app.gone = staysGone(app.P, app.board.stays, app.parkGone)),
     { stay, drawn } = app.board.fountain, // a park of its own can have it, or not
-    key = `${[...gone]} ${!!app.look}`;
+    plain = !!(app.S.white || app.S.colors || app.S.uses),
+    key = `${[...gone]} ${!!app.look} ${plain}`;
   if (stays(app.designStays, key)) return;
-  const solid = { now: acc(), grass: acc(), paving: acc() };
+  const solid = new Map(),
+    to = (k) => solid.get(k) || solid.set(k, acc()).get(k);
   app.design.stays.forEach((s, i) => {
-    if (!gone.has(i)) for (const [k, [tag, f]] of s.f.entries()) if (i !== stay || !drawn.has(k)) faces(solid[!s.park ? 'now' : tag === 'grass' && !(app.look && wall(f)) ? 'grass' : 'paving'], f, BELOW);
+    if (gone.has(i)) return;
+    if (s.is) for (const { m, p, thin } of partsOf(i)) thin && (plain || app.drawing) ? 0 : pushFace(to(plain ? 'now' : m), p, false, BELOW);
+    else for (const [k, [tag, f]] of s.f.entries()) if (i !== stay || !drawn.has(k)) faces(to(tag === 'grass' && !(app.look && wall(f)) ? 'grass' : 'paving'), f, BELOW);
   });
   const G = new THREE.Group();
-  for (const k in solid) if (solid[k].ix.length) G.add(mesh(solid[k], surface(k, { side: THREE.DoubleSide }), { cast: true }));
+  for (const [k, A] of solid) G.add(mesh(A, surface(k, { side: THREE.DoubleSide }), { cast: true }));
   app.designStays = swap(app.designStays, G);
   G.userData.key = key;
 }
@@ -344,6 +356,9 @@ function lots(list) {
     app.pick.push(m);
     T.add(m);
   }
+  const paint = acc();
+  for (const { p, lot } of libraryParking(app.design.parking, app.P).lines) pushFlat(paint, inScene(p), lot ? 0.6 : ROAD_Y + 0.1, -1);
+  T.add(mesh(paint, surface('paint-white'), { order: 1 }));
   if (app.loaded) T.add(...drawnGround());
   const drawn = [lines(far, C.lot, bare ? 0.4 : 0.22), lines(near, C.lot, bare ? 0.75 : 0.45)];
   // they show through the blocks that stepped back

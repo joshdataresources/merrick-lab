@@ -25,7 +25,7 @@ FIT_START = (math.radians(17), (-23, -328), (-54, 177))  # a first guess, then f
 REAL_FLOOR = 7        # ft. A layer lower than this is a roof step or an attic, not a floor to count
 SLIVER = 25           # sq ft. Smaller leftovers between two floor outlines are dropped
 # the design's own roads, from end to end, for centerlines(). Their middle and width are measured
-ROADS = [((-1852, -493), (2210, -493)), ((-1852, 770), (2210, 770)), ((-545, 340), (-22, 340)), ((-388, -12), (-22, -12)), ((-1852, -152), (-22, -152)), ((-1852, -303), (1900, -303)), ((-22, 117), (696, 117)), ((50, -834), (650, -834)), ((-615, 142), (-388, 142)), ((-22, -1742), (-22, 1386)), ((-388, -152), (-388, 340)), ((696, -1742), (696, 1386)), ((-720, -303), (-720, -152)), ((-720, -152), (-400, 770))]
+ROADS = [((-1852, -493), (2210, -493)), ((-1852, 770), (2210, 770)), ((-545, 340), (-22, 340)), ((-388, -12), (-22, -12)), ((-1852, -152), (-22, -152)), ((-1852, -303), (1900, -303)), ((-22, 117), (696, 117)), ((-22, -834), (650, -834)), ((-615, 142), (-388, 142)), ((-22, -1742), (-22, 1386)), ((-388, -152), (-388, 340)), ((696, -1742), (696, 1386)), ((-720, -303), (-720, -152)), ((-720, -152), (-400, 770))]
 YARD_GAP = 3          # ft. From a tree that goes into a yard to the street, a sidewalk or a driveway
 SCHOOL_GAP = 4        # ft. Between the school and its lot line where the lot was grown to hold all of it
 STACK_GAP = 3.5       # ft. A building this close above another stands on it
@@ -52,9 +52,26 @@ PARKS = {"Park along Sunrise": (1250, -390), "Festival area": (-650, -390)}
 LONG_GARAGE = (-1316, -230)  # the long garage by the tracks runs 600 ft past the west edge of the plan. So does its lot
 MAIN_PARK = (415, -90)  # a point in the main park, the one area that is protected (the user, 2026-12-20)
 EDGE = 72             # ft. Half the widest street that the line around the transect runs across: Sunrise Hwy with its sidewalks is 142 ft
+# what the existing buildings are, each by a point in it. src/look/landmarks.js draws them after the user's pictures (2026-12-27)
+NAMED = {"school": (125, 1100), "clinic": (-200, -625), "plain": (-270, 860), "chapel": (-412, 830), "firehouse": (-420, 480), "church": (-495, 890), "library": (100, -960)}
 STAY_GAP = 1          # ft. Parts of an existing building closer than this are one building
 HOUSE_ON = 0.25       # share of a house on a lot that makes it stand in the way
 LIBRARY_LOT = (30, -817, 166, -700)  # the parking lot beside the library. The model paints it like a street and joins it to one
+# --- what the user marked on pictures of the board (2026-12-27): "Open the closed roads, fill in the sidewalk gaps" ---
+NARWOOD = (0, -855, 52, -817)  # x0, y0, x1, y1. Narwood Ave stopped 45 ft short of Merrick Ave. It is open there in the user's picture
+# where the drive in front of the school meets the avenue. The model has its ways in 90 ft farther north, where the T3 lots are now, and at its south end
+SCHOOL_DRIVE = [(0, 881, 40, 910), (0, 1138, 40, 1166)]
+CURVE = 4             # ft. How far the curb opens on both sides of a way in
+# asphalt that went into the sidewalk and led nowhere, or left none
+NOTCHES = [(-64, -624, -47.2, -600), (398, -284.6, 468, -254), (720, 789.6, 728, 1386), (-712, -285.5, -705.8, -171.2)]
+BARE = [(650, -494, 663, -482), (729, -505, 743, -494)]  # grass in the middle of a crossing
+BIKE_GAPS = [(-59, -624, -49, -600), (5, 1228, 14, 1259)]  # and the bike path is in one piece again there
+# the library's parking in the user's picture: two rows across Narwood Ave with grass between, and a few spaces beside the building.
+# Each row: the way a car points, its middle, and from where to where. A picture, not a count
+SPACES = [((0, 1), -748, 40.5, 94.5), ((0, 1), -748, 103.5, 157.5), ((0, -1), -792, 42, 69), ((0, -1), -792, 94, 139), ((1, 0), 151.5, -936, -891)]
+SPACE_WIDE, SPACE_DEEP, LINE = 9, 18, 0.6  # ft. As in src/layout/stalls.js
+ISLANDS = [(94.5, -757, 103.5, -738), (72, -802, 92, -783)]
+ARROWS = [(-90, 124, -765), (90, 112, -775), (180, 146, -796), (0, 155.5, -798), (180, 146, -872), (0, 156, -872)]  # turned so many degrees from straight up, and where
 # -------------------------------------------------------------------------------------------------
 
 D = json.loads((ROOT / "data/merrick-design.json").read_text())
@@ -512,6 +529,25 @@ def whole_school():
 
 print("the whole school on its lot:")
 whole_school()
+
+
+def open_narwood():
+    """Narwood Ave runs into Merrick Ave. The lot on its corner went around the end of the street, so it loses that arm."""
+    global street_only
+    at = Point(NARWOOD[0] + 40, NARWOOD[1] + 10)
+    k = next(k for k, g in enumerate(tiles) if g.contains(at))
+    row = max(y for x, y in tiles[k].exterior.coords if y < NARWOOD[3] + 20)  # where the lots beside it end
+    arm = box(NARWOOD[0], NARWOOD[1], NARWOOD[2] - 2, row)
+    was = tiles[k].area
+    tiles[k] = max(polys(tiles[k].difference(arm).simplify(0.05)), key=lambda q: q.area)
+    lots[k]["p"] = [t(v) for q in list(tiles[k].exterior.coords)[:-1] for v in q]
+    i = next(i for i, g in enumerate(grounds) if g.contains(at))
+    grounds[i] = max(polys(grounds[i].difference(arm).simplify(0.05)), key=lambda q: q.area)
+    street_only = street_only.union(box(*NARWOOD))
+    print("  lot", k, lots[k]["z"], round(was), "to", round(tiles[k].area), "sq ft, as Narwood Ave runs on to Merrick Ave")
+
+
+open_narwood()
 tree = STRtree(tiles)
 for rec, f in zip(out, feet):
     # a building stands on a lot when it covers a fair part of it, or when a fair part of the building is there
@@ -554,8 +590,71 @@ land = {
     "bike": raw["bike"],
 }
 assert land["walk"].area > 0.99 * walk.area, "a piece of sidewalk got lost"
+
+
+def mend():
+    """Opens the ends of the school's drive, and closes the holes in the sidewalk and in the bike path."""
+    fine = lambda g: set_precision(g, 0.1)
+    opened = lambda x0, y0, x1, y1: Polygon([(x0, y0 - CURVE), (EDGE_OF_AVE, y0 - CURVE), (EDGE_OF_AVE + CURVE, y0), (x1, y0), (x1, y1), (EDGE_OF_AVE + CURVE, y1), (EDGE_OF_AVE, y1 + CURVE), (x0, y1 + CURVE)])
+    # the curb of the avenue, on the side of the school
+    EDGE_OF_AVE = land["road"].intersection(box(-20, 1000, 40, 1010)).bounds[2]
+    ways_in = unary_union([opened(*b) for b in SCHOOL_DRIVE]).difference(every)
+    holes = unary_union([box(*b) for b in NOTCHES]).intersection(land["road"])
+    bike = []
+    for b in BIKE_GAPS:
+        # as wide as the path on both sides of the gap
+        x0, _, x1, _ = land["bike"].intersection(box(b[0], b[1] - 9, b[2], b[3] + 9)).bounds
+        bike.append(box(x0, b[1], x1, b[3]))
+    land["bike"] = fine(unary_union([land["bike"], *bike]).difference(ways_in))
+    land["road"] = fine(land["road"].difference(holes).union(ways_in))
+    # one street stopped a little before the edge of the board
+    end = [box(*b) for b in BARE] + [box(2205, 751.8, 2210, 789.6)]
+    land["road"] = fine(land["road"].union(end.pop()))
+    land["walk"] = cut(unary_union([land["walk"], holes, *end]).buffer(0.1, join_style=2), unary_union([land["road"], land["bike"], land["brick"], every, edges]))
+    # the library's parking has grass in it
+    grass = unary_union([box(*b) for b in ISLANDS])
+    path = box(70, -784, 94, -770)  # and the path from the library ends at the row, not in the way of the cars
+    land["drive"], land["paving"] = fine(land["drive"].difference(grass)), fine(land["paving"].difference(path.intersection(box(*LIBRARY_LOT))))
+    # no tree stands in a way in: it goes to the next place along the curb
+    for x in trees:
+        for x0, y0, x1, y1 in SCHOOL_DRIVE:
+            if x0 < x[0] < x1 and y0 - CURVE < x[1] < y1 + CURVE and x[2] < 3:
+                print("  a street tree moved from", (round(x[0]), round(x[1])), "to", round(y1 + CURVE + 6))
+                x[1] = y1 + CURVE + 6
+    print("sidewalk filled in:", round(holes.area), "sq ft. Ways in to the school:", len(polys(ways_in)))
+
+
+mend()
 inside = {k: g.intersection(build_on) for k, g in {"road": raw["road"], "paving": raw["paving"], **paint}.items()}
 paint = {k: g.difference(build_on) for k, g in paint.items()}
+
+
+def markings():
+    """Lines around the library's parking spaces and arrows in between, and crossings where Narwood Ave and the school's drive
+    cross the sidewalk. Returns the shapes for the parking and its spaces: each its middle and the way a car points."""
+    arrow = next(p for p in polys(paint["white"].intersection(box(-19, -715, -10, -695))))
+    arrow = affinity.translate(arrow, -arrow.envelope.centroid.x, -arrow.envelope.centroid.y)
+    lines, at = [], []
+    for (dx, dy), mid, a, b in SPACES:
+        n = round((b - a) / SPACE_WIDE)
+        for i in range(n + 1):
+            c = a + i * SPACE_WIDE
+            lines.append(box(c - LINE / 2, mid - SPACE_DEEP / 2, c + LINE / 2, mid + SPACE_DEEP / 2) if dy else box(mid - SPACE_DEEP / 2, c - LINE / 2, mid + SPACE_DEEP / 2, c + LINE / 2))
+            if i < n:
+                at.append((c + SPACE_WIDE / 2, mid, dx, dy) if dy else (mid, c + SPACE_WIDE / 2, dx, dy))
+    lines += [affinity.translate(affinity.rotate(affinity.scale(arrow, 0.62, 0.62, origin=(0, 0)), -turned, origin=(0, 0)), x, y) for turned, x, y in ARROWS]
+    # bars like those of the crossing at the library, with a line where cars stop
+    bars = [box(10.6, y, 21.4, y + 2.8) for y in [NARWOOD[1] + 0.8 + 4 * i for i in range(9)]] + [box(26, -834, 27.2, -818.5)]
+    for _, y0, _, y1 in SCHOOL_DRIVE:
+        n = int((y1 - y0 - 2) // 4)
+        first = (y0 + y1 - 4 * n + 1.2) / 2
+        bars += [box(16, first + 4 * i, 26, first + 4 * i + 2.8) for i in range(n)]
+    paint["white"] = unary_union([paint["white"], *bars])
+    return lines, at
+
+
+spaces_drawn, spaces_at = markings()
+print("the library's parking:", len(spaces_at), "spaces drawn")
 
 
 def centerlines():
@@ -709,13 +808,14 @@ data = {
     "lots": lots,
     "edge": rings(edge, 3000, 3),
     "houses": [c for h in houses for c in h],
-    "land": {k: rings(g, 10 if k == "walk" else 40, 0 if k == "walk" else 0.3) for k, g in land.items()},
+    "land": {k: rings(g, 10 if k in ("walk", "bike") else 40, 0 if k == "walk" else 0.3) for k, g in land.items()},
     "paint": {k: rings(g, 1, 0.25) for k, g in paint.items()},
     "inside": {k: rings(g, 1 if k in paint else 40, 0.25 if k in paint else 0.5) for k, g in inside.items()},
     "blocks": [[[c for q in list(r.coords)[:-1] for c in (t(q[0]), t(q[1]))] for r in (g.exterior, *g.interiors)] for g in grounds],
     "ways": [[round(w), [t(c) for q in l.coords for c in q], side] for l, w, side in ways],
+    "parking": {"p": [q for l in spaces_drawn for q in rings(l, 1, 0)], "at": [c for x, y, dx, dy in spaces_at for c in (t(x), t(y), dx, dy)]},
     "rail": [[m, flat3(f)] for m, f in D["solids"]["rail"]],
-    "stays": [{"p": rings(s["ground"], 1, 0.5), "f": [[m, flat3(f)] for m, f in s["faces"]], **({"park": 1} if s["key"] == "park" else {}), **({"main": 1} if s.get("main") else {})} for s in stays],
+    "stays": [{"p": rings(s["ground"], 1, 0.5), "f": [[m, flat3(f)] for m, f in s["faces"]], **{"is": n for n, at in NAMED.items() if s["key"] != "park" and s["ground"].buffer(5).contains(Point(at))}, **({"park": 1} if s["key"] == "park" else {}), **({"main": 1} if s.get("main") else {})} for s in stays],
     "trees": [c for x, y, z, s, h in trees for c in (round(x), round(y), round(z), t(s), t(h))],
 }
 (ROOT / "src/data/design.json").write_text(json.dumps(data, separators=(",", ":")))

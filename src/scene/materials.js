@@ -12,6 +12,9 @@ export const C = {};
 /** The colors by day. */
 export const DAY = {};
 const NIGHT = {};
+const BRIGHT = { ...TOWN.decks, ...TOWN.civic };
+/** The windows that are lit at night on the map, as those of the other buildings are. */
+const LIT = new THREE.Color(1, 0.78, 0.45).multiplyScalar(0.85);
 const NAMES =
   'land side road paving lots grass house house-b house-c house-d roof roof-b crown crown-b crown-c trunk now rail3d water pool edge g0 com deck open white zT5 zT4 zT3 zT1 zcommercial zdeck zpublic zpark zchurch ushops uhomes uoffices uparking inside plan brick bike paint-white paint-yellow lot meas lots3d join wave-a wave-b'.split(' ');
 
@@ -28,8 +31,8 @@ function readColors() {
     // the block that is commercial and T5 at once: between the two, with stripes on the lot
     set.zmix = set.zcommercial.clone().lerp(set.zT5, 0.5);
     set.infield = set.paving.clone(); // the bare ground of the ball fields
-    // the facades of parking are as bright as the fronts of the buildings, by day and at night
-    for (const n in TOWN.decks) set[n] = new THREE.Color(TOWN.decks[n]).multiplyScalar(bright);
+    // the facades of parking and the buildings that stay are as bright as the fronts of the buildings, by day and at night
+    for (const n in BRIGHT) set[n] = new THREE.Color(BRIGHT[n]).multiplyScalar(bright);
   }
   probe.remove();
   for (const n in DAY) C[n] = DAY[n].clone();
@@ -61,13 +64,14 @@ export function surface(name, { past, ...o } = {}) {
   // leaves and thin metal show from behind too
   if (/^deck(leaf|panel)/.test(name)) o = { ...o, side: THREE.DoubleSide };
   if (app.look) return skin(name, o);
-  const m = follow(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...o }), (m) => {
+  const m = follow(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...o }), (m, n) => {
     m.color.copy(C[name]);
-    if (TOWN.decks[name]) m.emissive.copy(C[name]).multiplyScalar(0.15);
+    if (BRIGHT[name]) m.emissive.copy(C[name]).multiplyScalar(0.15);
+    if (/^civic-.*lit$/.test(name)) m.emissive.lerp(LIT, n);
   });
   if (app.drawing) return m;
-  // the floors of blocks have a texture of their own
-  return name.startsWith('deckpanel') ? punched(m) : o.map ? m : textured(m, name, past);
+  textured(m, name, past);
+  return name.startsWith('deckpanel') ? punched(m) : m;
 }
 
 export let floorTex;

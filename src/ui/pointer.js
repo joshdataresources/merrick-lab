@@ -3,7 +3,7 @@
 // the view, so nothing is moved by accident. With Move and Orbit, and while Space is held, there is only the view.
 import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
-import { change, tryOut } from '../changes.js';
+import { change, stands, tryOut } from '../changes.js';
 import { lotAt, neighbors, placeOf, riders, spot as place, standing, underLine, whyNot } from '../layout/board.js';
 import { ZONES } from '../rules/zones.js';
 import { polyArea } from '../layout/clip.js';
@@ -12,9 +12,11 @@ import { crossLine, sizeText, snapMove } from '../layout/shape.js';
 import { across, around, carry, designOutline, fromMap, mark, showGhost, tint, toDesign } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import { settle, slideBy } from '../scene/cameras.js';
+import { fountainIn } from '../scene/garden.js';
 import { C } from '../scene/materials.js';
 import { renderer, stage } from '../scene/renderer.js';
 import { hint, say, setLayer, setTool } from './blocks.js';
+import { along, has, NO_ROOM } from './features.js';
 import { leave, pickFloor } from './detail.js';
 import { join, select } from './info.js';
 import { free, plain } from './keys.js';
@@ -48,7 +50,7 @@ const onLots = () => app.S.layer === 'lot';
 /** What something is called on the label beside the pointer. */
 const kindOf = (b) => (b.cell ? (placeOf(b) ? `${placeOf(b)}, a lot` : `Lot, ${ZONES[b.zone].short}`) : b.deck || b.lot ? 'Parking' : 'Building');
 /** Why nothing can be done to a lot that is protected. */
-const safe = (b) => (b.main ? 'The main park is protected. It can be cleared on its card.' : 'The ball fields and the playground of the school are protected.');
+const safe = (b) => (b.held ? stands(b.held[0]) : b.main ? 'The main park is protected. It can be cleared on its card.' : 'The ball fields and the playground of the school are protected.');
 /** What stands on the ground there, or the open ground of a lot. */
 const shapeOf = (b) => (!b.cell ? groundOf(b) : onLots() || !b.free.length ? b.foot : b.free);
 const middle = (polys) => {
@@ -126,15 +128,18 @@ function greened(ids) {
   tag(b ? (tryOut(block(ids, 'park')) ? `${set.length > 1 ? `${set.length} parks` : 'A park'}\n${Math.round(area(set.flatMap((c) => c.foot))).toLocaleString('en-US')} sq ft` : NO_PARK(b)) : null, b && middle(b.foot), 0);
 }
 /** Why a lot can't become a park. */
-const NO_PARK = (b) => (b.zone === 'park' ? 'This is a park already' : b.kept ? 'This lot is protected' : 'House lots keep their houses');
+const NO_PARK = (b) => (b.zone === 'park' ? 'This is a park already' : b.held ? stands(b.held[0]).slice(0, -1) : b.kept ? 'This lot is protected' : 'House lots keep their houses');
 
 /** Puts a block on the board and picks it, so it can be moved and stretched right away. */
 export function drop(ids, as, at) {
   const b = app.P[ids[0]];
   if (as === 'park') {
+    // what is on in the row now, before another park is picked
+    const gets = along(),
+      done = change({ ...block(ids, as), ...gets }, { pick: true });
     setTool('select');
-    const done = change(block(ids, as), { pick: true });
     if (!done) say(`${NO_PARK(b)}.`);
+    else if (gets.fountain && !fountainIn(app.P[app.sel])) say(NO_ROOM);
     return select(done ? app.sel : b.id, done ? app.sel : b.id);
   }
   setLayer('mass');
@@ -153,23 +158,42 @@ function cutFor(line, ids) {
   const on = (ids || underLine(app.state, line, onLots())).filter((i) => !!app.P[i].cell === onLots());
   return { line, ids: on, v: on.length ? tryOut({ do: 'cut', ids: on, line }) : null };
 }
-const tapCut = (id, at) => (id == null || !at || !!app.P[id].cell !== onLots() ? null : cutFor(crossLine(shapeOf(app.P[id]), at, app.turned), [id]));
+const tapCut = (id, at) => (id == null || !at || !!app.P[id].cell !== onLots() ? null : cutFor(crossLine(shapeOf(app.P[id]), at, app.cut.way === 'turn'), [id]));
+const angled = () => app.tool === 'cut' && app.cut.way === 'angle';
 
 /** Shows the line of a cut, and how big the parts get. */
 function showCut(c, y = 0) {
   mark('cut', c ? across(c.line, y + 3, c.v ? C.com : C.now) : null);
   const on = c && c.line[0].map((v, k) => (v + c.line[1][k]) / 2);
-  tag(c ? (c.v ? [`Cut ${onLots() ? 'the lot' : 'the building'}`, ...c.v.made.slice(0, 4).map((i) => sizeText(shapeOf(c.v.P[i])))].join('\n') : c.ids.length ? 'Too small to cut here' : NOTHING()) : null, on, y);
+  tag(c ? (c.v ? [`Cut ${onLots() ? 'the lot' : 'the building'}`, ...c.v.made.slice(0, 4).map((i) => sizeText(shapeOf(c.v.P[i])))].join('\n') : c.ids.length ? (c.ids.every((i) => app.P[i].held) ? stands(app.P[c.ids[0]].held[0]).slice(0, -1) : 'Too small to cut here') : NOTHING()) : null, on, y);
 }
 
 const NOTHING = () => (onLots() ? 'No lot to cut here' : 'No building here');
 const OTHER = () => (onLots() ? 'Pick Edit buildings on the Build tab to cut what stands on it.' : 'Pick Edit lots on the Build tab to cut the lot.');
-function makeCut(c) {
+/** lot: the one that was tapped. A building that can't be changed stands on it. */
+function makeCut(c, lot) {
   showCut(null);
-  if (!c || !c.ids.length) return say(`${NOTHING()}. ${OTHER()}`);
+  if (!c || !c.ids.length) return say(app.P[lot]?.held ? safe(app.P[lot]) : `${NOTHING()}. ${OTHER()}`);
   if (c && c.v) change({ do: 'cut', ids: c.ids, line: c.line.map((p) => p.map((v) => Math.round(v * 10) / 10)) });
-  else say('Both parts of a cut need at least 400 sq ft.');
+  else say(c.ids.every((i) => app.P[i].held) ? safe(app.P[c.ids[0]]) : 'Both parts of a cut need at least 400 sq ft.');
   if (c.v) select(null);
+}
+
+/** A cut at an angle: the first tap is where the line starts, and the second one where it ends. at: the point that was tapped. y: how high. */
+function cutPoint(e, { at, grab }) {
+  const { from } = app.cut;
+  app.cut.from = from ? null : { at, y: grab.y };
+  hint();
+  if (!from) return mark('cut', startMark());
+  const to = onGround(e, from.y);
+  if (to) makeCut(cutFor([from.at, to]) ?? { ids: [] });
+}
+/** A cross where a cut at an angle starts. */
+function startMark() {
+  const { at: [x, y], y: up } = app.cut.from,
+    g = across([[x - 7, y - 7], [x + 7, y + 7]], up + 3, C.com);
+  g.add(...across([[x - 7, y + 7], [x + 7, y - 7]], up + 3, C.com).children);
+  return g;
 }
 
 // ---- Moving
@@ -304,7 +328,7 @@ function down(e) {
   if (mode === 'cover') preview(press.ids, app.tool, press.at);
   if (app.tool === 'park' && mode) preview(press.ids, 'park');
   else if (mode === 'gather' || mode === 'paint') gathered();
-  if (mode === 'cut') showCut(tapCut(h.id, h.at), tall(app.P[h.id]));
+  if (mode === 'cut' && !angled()) showCut(tapCut(h.id, h.at), tall(app.P[h.id]));
 }
 
 /** Takes back whatever is going on. */
@@ -345,7 +369,7 @@ const WHY = {
   kept: 'That lot is protected.',
   zone: 'House lots only merge with house lots.',
 };
-const why = (i, j) => (app.P[i].cell !== app.P[j].cell ? (onLots() ? 'Pick a lot.' : 'There is no building there.') : WHY[whyNot(app.state, i, j)]);
+const why = (i, j) => (app.P[i].held || app.P[j].held ? safe(app.P[i].held ? app.P[i] : app.P[j]) : app.P[i].cell !== app.P[j].cell ? (onLots() ? 'Pick a lot.' : 'There is no building there.') : WHY[whyNot(app.state, i, j)]);
 /** Merges, says what became of it, and waits for one more to add. */
 function mergeNow(ids) {
   if (!change({ do: 'merge', ids }, { pick: true })) return false;
@@ -411,7 +435,12 @@ function up(e) {
   stop();
   if (p.view) return;
   if (p.mode === 'cover') return drop(p.ids, app.tool, p.at);
-  if (p.mode === 'cut') return makeCut(far ? p.cut : tapCut(p.id, p.at));
+  if (angled() && !far) return cutPoint(e, p);
+  if (p.mode === 'cut') {
+    app.cut.from = null;
+    hint();
+    return makeCut(far ? p.cut : tapCut(p.id, p.at), far ? null : p.lot);
+  }
   if (app.tool === 'park' && p.mode) return drop(p.ids, 'park');
   if (p.mode === 'paint') {
     if (change({ do: 'zone', ids: p.ids, to: app.paint })) return;
@@ -436,13 +465,14 @@ function up(e) {
   if (app.detail) return pickFloor(hit(e));
   const { id, lot } = forTool(hit(e));
   if (app.tool === 'merge') return say(`${onLots() ? 'There is no lot' : 'There is no building'} there. ${onLots() ? 'Pick Edit buildings on the Build tab to merge those.' : 'Pick Edit lots on the Build tab to merge lots.'}`);
-  if (app.tool === 'cut') return makeCut(null);
+  if (app.tool === 'cut') return makeCut(null, hit(e).lot);
   if (app.tool === 'stand') return stand(e);
   if (app.tool === 'label') return putLabel(hit(e).at);
   // the tap was on a lot that can't be built on
   if ((app.tool === 'building' || app.tool === 'deck') && id != null) return drop([id], app.tool, p.at);
   if (app.tool === 'erase') {
     if (isMass(id)) erase(id);
+    else if (app.P[lot]?.held) say(safe(app.P[lot]));
   } else if (id != null && app.P[id].cell) select(onLots() ? id : standing(app.P, id), id);
   else select(id, lot);
 }
@@ -491,6 +521,11 @@ function look(e) {
   if (app.tool === 'stand') return void aimAt(isMass(id) ? null : at);
   if (app.tool === 'building' || app.tool === 'deck') return preview(b && (!b.cell || b.build) ? [id] : null, app.tool, at);
   if (app.tool === 'park') return preview(b ? [id] : null, 'park');
+  if (angled()) {
+    const { from } = app.cut,
+      to = from && onGround(e, from.y);
+    return to ? showCut(cutFor([from.at, to]), from.y) : undefined;
+  }
   if (app.tool === 'cut') {
     if (b && !!b.cell === onLots()) return showCut(tapCut(id, at), tall(b));
     showCut(null);
@@ -525,15 +560,18 @@ function hover() {
   });
 }
 let last_ = null;
-/** The other way to cut: square to the one that goes by itself. */
-export function turnCut() {
-  app.turned = !app.turned;
+export const WAYS = ['across', 'turn', 'angle'];
+/** How a tap cuts: straight across, square to that, or at an angle between two taps. */
+export function cutWay(way) {
+  app.cut = { way, from: null };
+  stop();
   hint();
   if (last_ && app.tool === 'cut') look(last_);
 }
 /** Takes away what hovering shows, for when the board or the tool changes under the pointer. */
 export function clear() {
   hovered = null;
+  app.cut.from = null;
   aimAt(null);
   if (!press) (stop(), cursor());
 }
@@ -548,9 +586,10 @@ export function init() {
   addEventListener('keydown', (e) => {
     // the arrows of a menu or of the time stay with it
     if (app.street && !e.target.closest?.('input, select, textarea') && street.key(e.key)) return e.preventDefault();
-    if ((e.key === 'r' || e.key === 'R') && free(e) && plain(e) && app.tool === 'cut') turnCut();
+    if ((e.key === 'r' || e.key === 'R') && free(e) && plain(e) && app.tool === 'cut') cutWay(WAYS[(WAYS.indexOf(app.cut.way) + 1) % WAYS.length]);
     if (e.key === 'Escape') {
       if (press && press.mode) stop();
+      else if (app.cut.from) (clear(), hint());
       else if (looking()) setTool('select');
       else if (app.detail) leave();
       else if (app.tool !== 'select') setTool('select');

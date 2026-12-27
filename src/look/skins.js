@@ -9,8 +9,8 @@ import { glow, NIGHT } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', infield: 'earth', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', deckslat: 'slat', deckrail: 'slat' };
-const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', infield: 'earth', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', ...Object.fromEntries(['brown', 'red', 'orange', 'tan'].map((k) => [`civic-${k}`, 'brick'])), 'civic-plaster': 'stone', 'civic-boards': 'siding', 'civic-trim': 'stone', 'civic-stone': 'stone', 'civic-pale': 'panel', 'civic-panel': 'panel', 'civic-smoke': 'sash', 'civic-smokelit': 'sashlit', 'civic-pane': 'sash', 'civic-lit': 'sashlit', 'civic-copper': 'deck', 'civic-shingle': 'shingle', 'civic-brownroof': 'shingle', 'civic-metal': 'seam', 'civic-whiteroof': 'deck', 'civic-flat': 'deck', 'civic-unit': 'deck', 'civic-paver': 'paver', deckslat: 'slat', deckrail: 'slat' };
+const ROUGH = { seam: 0.5, sash: 0.08, sashlit: 0.08, glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. leaf: how much sun comes through one. */
 export const shared = {
@@ -148,6 +148,16 @@ const SKIN = {
     if (up < 0.5) c *= 1.0 - 0.24 * ruled(w.y, 0.5, 0.06, px);`,
   shingle: `
     c *= 0.8 + 0.36 * cloudy(g * 0.35) + 0.2 * (hash(floor(vec2(g.x * 1.0, vAt.y * 2.2))) - 0.5) * (1.0 - smoothstep(0.2, 0.9, px));`,
+  // sheets of metal with a rib where two meet, down the slope of the roof
+  seam: `
+    c *= 0.92 + 0.14 * cloudy(g * 0.12);
+    c *= 1.0 - 0.34 * ruled(w.x, 1.6, 0.14, px) + 0.16 * ruled(w.x + 0.16, 1.6, 0.12, px);
+    metal = 0.25;`,
+  // the panes of a building that is drawn window by window
+  sash: `
+    c *= 0.3 + 0.16 * cloudy(g * 0.2);
+    pane = 1.0;
+    metal = 0.5;`,
   // no two leaves are quite as bright. From further away only the crown has its lighter and darker parts
   leaf: `
     c *= 0.82 + 0.4 * noise(vAt.xz * 0.35 + vAt.y * 0.3);
@@ -218,6 +228,9 @@ SKIN.garage = `${SKIN.deck}
 // the lamps behind them shine on both sides of the slats, and hardly on their edges
 SKIN.slat = `
     if (uGlow > 0.0) totalEmissiveRadiance += ${shine(NIGHT.deck)} * uGlow * mix(0.04, 0.3, smoothstep(0.1, 0.5, abs(face.y)));`;
+// one of them with its light on
+SKIN.sashlit = `${SKIN.sash}
+    if (uGlow > 0.0) totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * ${num(NIGHT.home.bright)} * (0.75 + 0.5 * noise(w * 0.6 + g * 0.11)) * uGlow;`;
 SKIN.hall = `
     if (uGlow > 0.0) totalEmissiveRadiance += ${shine(NIGHT.deck)} * uGlow * (face.y < -0.5 ? 1.0 : 0.35);`;
 
@@ -559,7 +572,7 @@ export const parkFace = ({ style, seed }) => `park ${colorsOf(style, seed)}`;
 /** The glass of its shops, with their doors. A style without shops of its own has the common ones. */
 export const glassOf = (b, l) => `glass ${STYLES[styleOf(b, l)].shop ? styleOf(b, l) : 'common'}`;
 
-const GLASS = /^(glass|face|park|pool)/;
+const GLASS = /^(glass|face|park|pool|civic-(pane|lit|smoke))/;
 /** Every glass surface mirrors this. */
 export function mirror(texture) {
   seen = texture;

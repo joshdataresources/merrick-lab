@@ -2,7 +2,7 @@
 import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, layer, masses, places, reload, roof, spot, tab, tap, tapId, test, tool } from './helpers.js';
 
 /** The tools that are on, on all their cards. */
-const on = (page) => page.locator('#blocks [aria-pressed="true"], #rail [aria-pressed="true"]').allInnerTexts();
+const on = (page) => page.locator('#blocks [data-tool][aria-pressed="true"], #rail [aria-pressed="true"]').allInnerTexts();
 const cam = (page) => page.evaluate(() => window.__merrick.cam());
 const sel = (page) => page.evaluate(() => window.__merrick.sel);
 const heading = (page) => page.evaluate(() => window.__merrick.heading());
@@ -296,7 +296,9 @@ test('undo and redo work from the keyboard, also right after a checkbox, a menu 
   await tab(page, 'Build');
   await tapId(page, await blockAt(page, BIG));
   const size = await covers(page, await blockAt(page, BIG));
-  await button(page, 'Cut across the longer way').click();
+  await tool(page, 'Cut').click();
+  await tapId(page, await blockAt(page, BIG));
+  await page.keyboard.press('Escape');
   await expect(redo).toBeDisabled();
   await page.keyboard.press('ControlOrMeta+Shift+z');
   expect(await covers(page, await blockAt(page, BIG))).toBeLessThan(size);

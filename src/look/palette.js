@@ -18,6 +18,8 @@ export const TOWN = {
   decks: { deckbrick: '#c66d52', deckstone: '#efe7da', deckrail: '#4b4e53', deckslat: '#6a675f', deckfin: '#c08a58', 'deckfin-b': '#8f6440', deckplanter: '#b98d62', deckpanel: '#e9e2d2', 'deckpanel-b': '#a39c8e', deckbase: '#857c72', deckleaf0: '#6fa352', deckleaf1: '#83b85f', deckleaf2: '#5d9447' },
   // what is in the openings of parking that looks like its building, and behind it
   screens: { grille: '#6d7377', screen: '#8b857b', louvers: '#c9c1b2', glass: '#dfeef0', dark: '#2c2f33' },
+  // the school, the churches, the clinic, the library and the firehouse. See landmarks.js
+  civic: { 'civic-brown': '#a37c61', 'civic-red': '#b3614a', 'civic-orange': '#c17c54', 'civic-tan': '#cdaa84', 'civic-plaster': '#e4d9c4', 'civic-boards': '#f1efea', 'civic-trim': '#fbf9f4', 'civic-stone': '#e6dcc6', 'civic-pale': '#ccd6d1', 'civic-panel': '#b3b9bc', 'civic-seam': '#8d9397', 'civic-dark': '#555b61', 'civic-smoke': '#435b68', 'civic-smokelit': '#48606c', 'civic-pane': '#5f8596', 'civic-lit': '#5f8596', 'civic-reddoor': '#c43c30', 'civic-copper': '#79c0a6', 'civic-shingle': '#878a90', 'civic-brownroof': '#7d5e4d', 'civic-metal': '#a6afb4', 'civic-whiteroof': '#d9d7d1', 'civic-flat': '#c4c2bc', 'civic-unit': '#b2b5b7', 'civic-paver': '#cbb39c' },
   awnings: ['#c8452f', '#2f7a5c', '#e0a12c', '#2f5f9a', '#7d3f6d', '#d9733a'],
   signs: ['#22384f', '#7a2e26', '#2c5a45', '#b7791f', '#4b3a63', '#1f5f6b', '#8a4a1f', '#3b3b3b'],
 };
@@ -77,7 +79,7 @@ export const PALETTE = {
   deckbrick: '#8c5f4d',
   deckfloor: '#7f8182', // darker than the concrete, so the lines of the spaces show
   decktop: '#7f8182', // the same under the open sky
-  joint: { deckbrick: '#b9ac9e', 'paint-white': '#77777a', 'paint-yellow': '#77777a' }, // between bricks, and the street under worn paint
+  joint: { 'civic-brown': '#b8a898', 'civic-red': '#b5a294', 'civic-orange': '#c1a995', 'civic-tan': '#c4b7a3', deckbrick: '#b9ac9e', 'paint-white': '#77777a', 'paint-yellow': '#77777a' }, // between bricks, and the street under worn paint
   deckstone: '#cfc8ba',
   deckrail: '#3a3c3e',
   deckslat: '#57544e', // the slats of parking that matches a building
@@ -93,6 +95,33 @@ export const PALETTE = {
   inside: '#3b3a38', // the floor and the ceiling of a parking floor in a building
   // what is in the openings of one that looks like the building, and behind it
   screens: { grille: '#5b5e61', screen: '#77736b', louvers: '#a5a198', glass: '#d3dfe0', dark: '#1a1b1c' },
+
+  // the school, the churches, the clinic, the library and the firehouse, after the user's pictures of them
+  'civic-brown': '#87614c',
+  'civic-red': '#8c5140',
+  'civic-orange': '#a06747',
+  'civic-tan': '#a98d6c',
+  'civic-plaster': '#c9bfad',
+  'civic-boards': '#e4e2dc',
+  'civic-trim': '#e2dfd7',
+  'civic-stone': '#c5bba7',
+  'civic-pale': '#b4bdb9',
+  'civic-panel': '#989c9e',
+  'civic-seam': '#77797a',
+  'civic-dark': '#34373a',
+  'civic-smoke': '#46545c', // dark glass
+  'civic-smokelit': '#46545c',
+  'civic-pane': '#6f8089',
+  'civic-lit': '#6f8089',
+  'civic-reddoor': '#8e3229',
+  'civic-copper': '#649c86',
+  'civic-shingle': '#66686c',
+  'civic-brownroof': '#6e5547',
+  'civic-metal': '#a3a8aa',
+  'civic-whiteroof': '#d6d4ce',
+  'civic-flat': '#b4b2ac',
+  'civic-unit': '#a0a2a1',
+  'civic-paver': '#a08a76',
 
   // what is there already
   now: '#a79c90', // buildings that stay

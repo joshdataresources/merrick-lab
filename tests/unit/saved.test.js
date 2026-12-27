@@ -42,10 +42,12 @@ describe('changes kept between visits', () => {
     expect([earlier(), load(data)]).toEqual(['plain-blocks/', []]);
   });
 
-  it('still open when they were made before the School lot grew, as every lot kept its number', () => {
+  it('still open when they were made before the School lot grew or Narwood Ave was opened, as every lot kept its number', () => {
     const changes = [{ do: 'erase', id: 783 }];
-    localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 1867040183, changes }));
-    expect(load(data)).toEqual(changes);
+    for (const mark of [1867040183, 2143025377]) {
+      localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark, changes }));
+      expect(load(data)).toEqual(changes);
+    }
     localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 5, changes }));
     expect(load(data)).toEqual([]);
   });

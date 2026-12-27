@@ -1,25 +1,38 @@
 // The changes made to the board, one after another, and the board after each of them.
 import { app } from './app.js';
 import { opening, show, standing, step } from './layout/board.js';
+import { heldIn, PLACES, touched, without } from './layout/stays.js';
 import { forget, load, save } from './saved.js';
 import START from './data/start.json';
 
 const POPS = ['drop', 'put', 'merge', 'cut', 'split', 'shape', 'floors', 'more', 'less', 'match'];
 let after = () => {},
+  refused = () => {},
   states = [], // the board as it opens, and after each change
   undone = []; // what was taken back, the last one at the end: { c, S }
 export const onChange = (fn) => (after = fn);
+/** Called with the reason when a change is not made because a building would have to go that can't be changed. */
+export const onRefuse = (fn) => (refused = fn);
 
 const last = () => states[states.length - 1];
 /** The board after one more change. Reset goes back to the board as it opens, and can be undone like any other change. */
 const next = (c) => (c.do === 'reset' ? states[0] : step(last(), c));
+/** What a building that can't be changed says. i: its place in the list of what stays. */
+export const stands = (i) => `${PLACES[app.board.stays[i].is]} stays as it is.`;
+/** The same for a change that is made now: { c, S, why }. The buildings that can't be changed are left out, and nothing goes over them. */
+function now(c) {
+  const did = without(last(), c),
+    S = next(did),
+    i = did.do === 'reset' ? null : (touched(last(), S, did) ?? (S === last() && did !== c ? heldIn(S).get(c.ids.find((k) => heldIn(S).has(k)))[0] : null));
+  return i === null ? { c: did, S } : { c: did, S: last(), why: stands(i) };
+}
 /** The board as it would be with one more change: { P, rules, hold, made }, or nothing when the change does nothing. */
 export function tryOut(c) {
-  const S = next(c);
+  const { S } = now(c);
   return S === last() ? null : show(S);
 }
 /** True when a change would do something. */
-export const would = (c) => next(c) !== last();
+export const would = (c) => now(c).S !== last();
 
 function run() {
   const v = show(last());
@@ -31,6 +44,8 @@ function run() {
   app.loaded = v.loaded; // the Blender design is on the board
   app.parkGone = v.parkGone; // the main park was cleared
   app.labels = v.labels; // the names the user put on it
+  // the lots of the buildings that can't be changed. held: which ones stand there
+  for (const [id, list] of heldIn(app.state)) app.P[id] = { ...app.P[id], kept: true, held: list };
 }
 
 /** The board as it opens: the plan with the layout the user laid out on it, or the plan alone with ?plain in the address. */
@@ -73,10 +88,11 @@ function update() {
 
 /** Makes a change, and picks what it made with pick. False when it did nothing. */
 export function change(c, { pick = false } = {}) {
-  const S = next(c);
+  const { S, c: did, why } = now(c);
+  if (why) refused(why);
   if (S === last()) return false;
   states.push(S);
-  app.changes.push(c);
+  app.changes.push(did);
   undone = [];
   if (pick) app.sel = S.made.length ? S.made[0] : null;
   // what was made pops up, and what was changed gives a little

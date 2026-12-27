@@ -113,7 +113,7 @@ function dressed(name) {
           ? lambert('#4a4f55', { alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide })
           : name === 'grass'
             ? textured(follow(new THREE.MeshLambertMaterial(), (l) => l.color.copy(C.grass)), 'grass')
-            : lambert(name === 'unit' ? '#a9adb0' : TOWN.trim);
+            : name === 'unit' ? textured(lambert('#a9adb0'), 'civic-unit') : lambert(TOWN.trim);
   }
   m.userData.keep = true;
   own.set(key, m);

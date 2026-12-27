@@ -34,7 +34,8 @@ describe('the suburb past the edge of the board', () => {
   });
   it('leaves the board alone', () => {
     expect(made.homes.filter((h) => corners(h).some((c) => onBoard(c, 2)))).toEqual([]);
-    expect(made.trees.filter((t) => onBoard(t, 5))).toEqual([]);
+    // with the whole crown, since the part over the board would not fade
+    expect(made.trees.filter((t) => onBoard(t, t[3]))).toEqual([]);
     // a street starts at the edge and never comes back onto it
     for (const { a, d, l } of made.streets) for (let s = 60; s < l; s += 20) expect(onBoard([a[0] + d[0] * s, a[1] + d[1] * s], -8), `${a} ${d}`).toBe(false);
   });

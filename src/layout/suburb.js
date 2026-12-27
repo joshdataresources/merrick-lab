@@ -158,5 +158,5 @@ export function suburb({ base, ways, houses, trees, rail }) {
         if (r() < 0.6 && free(front, 3, m)) grown.push(front);
         if (r() < 0.8 && free(yard, 14)) grown.push(yard);
       }
-  return { streets, tracks, homes, trees: grown.filter((t) => !onBoard(t, 8)) };
+  return { streets, tracks, homes, trees: grown.filter((t) => !onBoard(t, 2 + t[3])) };
 }

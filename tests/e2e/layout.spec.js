@@ -1,5 +1,5 @@
 // The tool cards, the card of what is picked, the panel and the view, and the objects that came with them.
-import { block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, places, reload, SLANTED, spot, tab, tap, tapId, test, tool } from './helpers.js';
+import { block, blockAt, button, covers, DECK, drag, expect, HOUSE, is, layer, lotAt, masses, opts, places, reload, roof, SLANTED, spot, tab, tap, tapId, test, tool, turnInto } from './helpers.js';
 
 const WIDE = [-90, 540], // a lot on Merrick Ave with room for trees beside a fountain
   box = (page, sel) => page.locator(sel).boundingBox(),
@@ -44,6 +44,72 @@ test('every card is where the user drew it', async ({ page }) => {
   for (const b of await page.locator('#blocks svg, #rail svg').all()) expect(await b.evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height])).toEqual([22, 22]);
 });
 
+test('the options of a tool open under it, as they are drawn, and what is picked moves down', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const at = async (s) => Object.values(await box(page, s)).map((v) => Math.round(v)),
+    [modify, objects] = ['#blocks .tools:first-child', '#blocks .tools:last-child'];
+  await tapId(page, await blockAt(page, DECK));
+  expect((await at('#info'))[1]).toBe(92);
+  await tool(page, 'Cut').click();
+  expect(await at(modify)).toEqual([12, 12, 320, 121]);
+  expect(await at(objects)).toEqual([344, 12, 320, 68]);
+  expect((await at('#info'))[1]).toBe(145);
+  await expect(hint(page)).toBeHidden(); // nothing in the middle of the view
+  await expect(opts(page)).toContainText('Tap a building to cut it');
+  const ways = opts(page).getByRole('group', { name: 'Way to cut' }).getByRole('button');
+  await expect(ways).toHaveCount(3);
+  for (const [i, [name, on]] of [['Straight across', true], ['The other way', false], ['At an angle', false]].entries()) {
+    await expect(ways.nth(i)).toHaveAccessibleName(name);
+    await expect(ways.nth(i)).toHaveAttribute('aria-pressed', `${on}`);
+    expect(Object.values(await ways.nth(i).boundingBox()).map((v) => Math.round(v))).toEqual([196 + i * 44, 89, 40, 36]);
+  }
+  // the card with the objects opens over the map, so what is picked stays where it is
+  for (const [name, says, list] of [['Park', 'Add park features', ['Paths', 'Fountain']], ['Building', 'Tap a lot for the building', ['Fill lot', 'Straight box']], ['Parking', 'Tap a lot for the parking', ['Fill lot', 'Straight box']], ['Label', 'Tap a place to name it', []]]) {
+    await tool(page, name).click();
+    expect(await at(objects), name).toEqual([344, 12, 320, 121]);
+    expect(await at(modify), name).toEqual([12, 12, 320, 68]);
+    expect((await at('#info'))[1], name).toBe(92);
+    await expect(opts(page)).toContainText(says);
+    for (const b of list) await expect(opts(page).getByRole('button', { name: b, exact: true })).toBeVisible();
+  }
+  for (const [name, says] of [['Merge', 'Tap the first building'], ['Erase', 'Tap a building to erase it']]) {
+    await tool(page, name).click();
+    await expect(opts(page)).toContainText(says);
+    await expect(opts(page)).toHaveCount(1);
+  }
+  await page.keyboard.press('Escape');
+  await expect(opts(page)).toHaveCount(0);
+  expect(await at(modify)).toEqual([12, 12, 320, 68]);
+});
+
+test('the options of a tool fit on every window, and cover nothing', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    for (const name of ['Cut', 'Building', 'Park']) {
+      await tool(page, name).click();
+      await expect(async () => {
+        const row = await opts(page).boundingBox();
+        expect(row.x, `${name} ${width}`).toBeGreaterThanOrEqual(0);
+        expect(row.x + row.width, `${name} ${width}`).toBeLessThanOrEqual(width);
+        for (const s of ['#rail', '#panel', '#time', '#legend', '#around']) expect(over(row, await box(page, s)), `${name} ${width} ${s}`).toBe(false);
+        for (const t of await page.locator('#blocks [data-tool]').all()) expect(over(row, await t.boundingBox()), `${name} ${width} tools`).toBe(false);
+        // all of it can be read
+        expect(await opts(page).evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]), `${name} ${width}`).toEqual([0, 0]);
+      }).toPass({ timeout: 3000 });
+    }
+  }
+});
+
+test('the Build tab says what is built on, and has no tools of its own for buildings and parks', async ({ page }) => {
+  const heads = page.locator('#panel h3');
+  await expect(heads.first()).toHaveText('Build target');
+  await expect(page.locator('#panel')).not.toContainText('Divide building');
+  await expect(page.locator('#panel')).not.toContainText('Add park features');
+  // lots are still cut into equal parts here
+  await layer(page, 'Edit lots');
+  await expect(page.locator('#tools')).toContainText('Cut the lot into');
+});
+
 const SIZES = [[1920, 1080], [1440, 900], [1440, 800], [1280, 720], [1110, 700], [1100, 760], [1024, 768], [961, 700], [960, 700], [900, 700], [896, 640], [800, 600], [768, 1024], [390, 844], [360, 740]];
 test('the colors are explained at the bottom middle, and the key covers nothing', async ({ page }) => {
   await tap(page, HOUSE);
@@ -78,11 +144,11 @@ test('the Park tool makes a lot a park, takes off what stands there, and Clear g
   await page.locator('#look').click();
   const p = await spot(page, ...HOUSE);
   await tool(page, 'Park').click();
-  await expect(hint(page)).toContainText('Tap a lot for the park');
+  await expect(opts(page)).toContainText('Add park features');
   await page.mouse.click(p.x, p.y);
   await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
   await expect(title(page)).toHaveText('Park, 51 Smith St, 11566');
-  await expect(page.locator('#putP')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#type')).toHaveValue('park');
   expect(await masses(page)).toBe(n - 1);
   expect(await parks(page)).toContain(lot);
   await expect.poll(() => page.evaluate((i) => window.__merrick.treesOn(i), lot)).toBeGreaterThan(0);
@@ -105,11 +171,11 @@ test('the Park tool makes a lot a park, takes off what stands there, and Clear g
 test('the card turns a building into parking or a park, and back', async ({ page }) => {
   await tap(page, SLANTED);
   await is(page, 'Building', 3);
-  await page.locator('#putP').click();
+  await turnInto(page, 'Park');
   await expect(title(page)).toHaveText('Park');
-  await page.locator('#putB').click();
+  await turnInto(page, 'Building');
   await is(page, 'Building', 3);
-  await page.locator('#putD').click();
+  await turnInto(page, 'Parking');
   await is(page, 'Parking', 2);
 });
 
@@ -150,19 +216,21 @@ test('parking decks are gray', async ({ page }) => {
   }
 });
 
-test('the card says Object type over its tabs, and the address or the street of a building', async ({ page }) => {
+test('the card has a menu for the type, and the address or the street of a building', async ({ page }) => {
   await tap(page, HOUSE);
   const head = page.locator('#info .body h3').first();
-  await expect(head).toHaveText('Object type');
-  expect((await head.boundingBox()).y).toBeLessThan((await box(page, '#putB')).y);
-  await expect(page.getByRole('group', { name: 'Object type' })).toBeVisible();
+  await expect(head).toHaveText('Modify object');
+  expect((await head.boundingBox()).y).toBeLessThan((await box(page, '#type')).y);
+  const type = page.getByLabel('Type', { exact: true });
+  await expect(type).toHaveValue('building');
+  await expect(type.locator('option')).toHaveText(['Building', 'Parking', 'Park']);
   // the address its lot has today
   await expect(title(page)).toHaveText('51 Smith St, 11566');
   await page.keyboard.press('Escape');
   // this one has none, so it is called after its street
   await tap(page, [60, 600]);
   await expect(title(page)).toHaveText('Merrick Ave');
-  await page.locator('#putP').click();
+  await turnInto(page, 'Park');
   await expect(title(page)).toHaveText('Park, Merrick Ave');
 });
 
@@ -170,10 +238,9 @@ test('paths and a fountain go into the park that is picked, and the trees make r
   const lot = await lotAt(page, WIDE),
     paths = () => page.evaluate((i) => window.__merrick.P[i].paths ?? false, lot),
     trees = () => page.evaluate((i) => window.__merrick.treesOn(i), lot);
-  await button(page, 'Paths').click();
-  await expect(hint(page)).toContainText('Pick a park on the board first.');
+  await expect(button(page, 'Paths')).toHaveCount(0);
   await tap(page, WIDE);
-  await page.locator('#putP').click();
+  await turnInto(page, 'Park');
   await expect.poll(trees).toBeGreaterThan(0);
   await button(page, 'Paths').click();
   await expect(button(page, 'Paths')).toHaveAttribute('aria-pressed', 'true');
@@ -190,6 +257,54 @@ test('paths and a fountain go into the park that is picked, and the trees make r
   expect(await paths()).toBe(false);
   await button(page, 'Done').click();
   await expect(button(page, 'Paths')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a new park gets what is turned on under the Park tool, and Undo takes all of it back', async ({ page }) => {
+  const lot = await lotAt(page, WIDE);
+  await page.locator('#look').click();
+  await tool(page, 'Park').click();
+  await button(page, 'Paths').click();
+  await button(page, 'Fountain').click();
+  for (const b of ['Paths', 'Fountain']) await expect(button(page, b)).toHaveAttribute('aria-pressed', 'true');
+  const p = await spot(page, ...WIDE);
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#type')).toHaveValue('park');
+  // the park is picked, so its row stays open and shows what it has
+  for (const b of ['Paths', 'Fountain']) await expect(button(page, b)).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate((i) => [window.__merrick.P[i].paths, window.__merrick.fountains.some((f) => f.id === i)], lot)).toEqual([true, true]);
+  await button(page, 'Undo').click();
+  expect(await page.evaluate((i) => window.__merrick.P[i].zone, lot)).not.toBe('park');
+  await expect(button(page, 'Undo')).toBeDisabled();
+});
+
+test('a cut at an angle goes between two taps', async ({ page }) => {
+  const id = await blockAt(page, HOUSE),
+    n = await masses(page);
+  await page.locator('#look').click();
+  const p = await roof(page, id);
+  await tool(page, 'Cut').click();
+  await button(page, 'At an angle').click();
+  await expect(opts(page)).toContainText('Tap where the cut starts');
+  await page.mouse.click(p.x - 6, p.y - 12);
+  await expect(opts(page)).toContainText('Tap where the cut ends');
+  expect(await masses(page)).toBe(n);
+  await page.mouse.move(p.x + 6, p.y + 12);
+  await expect(page.locator('#tag')).toContainText('Cut the building');
+  await page.mouse.click(p.x + 6, p.y + 12);
+  await expect.poll(() => masses(page)).toBe(n + 1);
+  await expect(opts(page)).toContainText('Tap where the cut starts');
+  // the wall between the two runs that way: neither along the building nor across it
+  const slant = await page.evaluate((i) => {
+    const r = window.__merrick.P[i].layers[0].polys[0][0], ways = r.map((a, k) => { const b = r[(k + 1) % r.length]; return [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(b[1] - a[1], b[0] - a[0])]; }).filter(([l]) => l > 5).map(([, w]) => w);
+    return Math.max(...ways.map((w) => Math.abs(((w - ways[0]) * 180) / Math.PI) % 90).map((d) => Math.min(d, 90 - d)));
+  }, id);
+  expect(slant).toBeGreaterThan(8);
+  // Escape lets go of the first point, and then of the tool
+  await page.mouse.click(p.x - 6, p.y - 12);
+  await page.keyboard.press('Escape');
+  await expect(opts(page)).toContainText('Tap where the cut starts');
+  await page.keyboard.press('Escape');
+  await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a label can be put on the board, renamed, moved and taken off, and it is kept', async ({ page }) => {
@@ -244,7 +359,6 @@ test('Reset board goes back to how the board opens, and Undo brings the changes 
 });
 
 test('the levels of parking are set on its card, and on the Zones tab for what is new', async ({ page }) => {
-  await expect(page.locator('#tools')).toContainText('Divide building');
   await expect(page.locator('#panel')).not.toContainText('Define parking');
   await tapId(page, await blockAt(page, DECK));
   await is(page, 'Parking', 2);
@@ -259,7 +373,7 @@ test('the levels of parking are set on its card, and on the Zones tab for what i
   await start.fill('3');
   await start.press('Enter');
   await tap(page, HOUSE);
-  await page.locator('#putD').click();
+  await turnInto(page, 'Parking');
   await is(page, 'Parking', 3);
 });
 
@@ -295,7 +409,7 @@ test('commercial lots and parking have the numbers of the user, in gray, and T2 
   // a building that is put on a commercial lot starts with two, and stops at eight
   await tap(page, HOUSE);
   await page.locator('#zone').selectOption('commercial');
-  if (await page.locator('#putB').getAttribute('aria-pressed') !== 'true') await page.locator('#putB').click();
+  if (await page.locator('#type').inputValue() !== 'building') await turnInto(page, 'Building');
   await page.locator('#count').fill('30');
   await page.keyboard.press('Enter');
   await is(page, 'Building', 8);
@@ -308,7 +422,7 @@ test('Cmd Z or Ctrl Z takes the last change back, and not while typing', async (
   await page.locator('#count').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await is(page, 'Building', 2);
-  await page.locator('#putB').focus();
+  await page.locator('#more').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await is(page, 'Building', 3);
 });

@@ -1,4 +1,4 @@
-import { BIG, block, blockAt, button, center, covers, DECK, drag, expect, HOUSE, is, layer, look, lotAt, masses, more, overEdge, PARK, PINK, places, ready, reload, roof, SINGLE, SLANTED, spot, tab, tap, tapId, test, tool, turnInto, flat } from './helpers.js';
+import { BIG, block, blockAt, button, center, covers, DECK, drag, expect, HOUSE, is, layer, look, lotAt, masses, more, opts, overEdge, PARK, PINK, places, ready, reload, roof, SINGLE, SLANTED, spot, tab, tap, tapId, test, tool, turnInto, flat } from './helpers.js';
 
 const FILL = 'Override changes, apply core zone rules';
 
@@ -12,7 +12,9 @@ test('opens on plain blocks, one on every lot with a rule', async ({ page }) => 
   await expect(button(page, FILL)).toBeDisabled();
   await expect(button(page, 'Undo')).toBeDisabled();
   await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
-  for (const t of ['Buildings', 'Parking decks', 'Open lots', 'Stays as it is', 'Houses']) await expect(page.locator('#legend')).toContainText(t);
+  for (const t of ['Buildings', 'Parking decks', 'Open lots', 'Houses']) await expect(page.locator('#legend')).toContainText(t);
+  // the school, the churches and the others have their own colors, so no gray is left to explain
+  await expect(page.locator('#legend')).not.toContainText('Stays as it is');
   // none of them has a name or a shape from the Blender model
   expect(await page.evaluate(() => [...new Set(window.__merrick.P.filter((b) => !b.cell && b.into === undefined).map((b) => b.name))].sort())).toEqual(['Building', 'Parking']);
 });
@@ -74,7 +76,7 @@ test('one card for the lot, its zone and the block on it, also from a tap on its
   await tap(page, SINGLE);
   await expect(info.locator('.ihead h2')).toHaveText('Lot, T2');
   await expect(info).toContainText('This lot stays T2, with its houses.');
-  await expect(info.locator('#putB')).toHaveCount(0);
+  await expect(info.locator('#type')).toHaveCount(0);
   expect((await block(page, id)).into).toBe(undefined);
 });
 
@@ -269,7 +271,7 @@ test('opens with the layout the user laid out, the school with its fields, and ?
   // nothing stands on the ball fields and the playground, and nothing can
   await tap(page, [450, 1000]);
   await expect(page.locator('#info .ihead h2')).toHaveText('School fields');
-  await expect(page.locator('#putB')).toHaveCount(0);
+  await expect(page.locator('#type')).toHaveCount(0);
   // the second ball field, on house lots, further up and so behind the tools until one zooms out
   await page.locator('#zout').click();
   await page.locator('#zout').click();
@@ -395,7 +397,7 @@ test('dragging a building over the one beside it merges the two', async ({ page 
   // or with the tool: a tap on one, then on the neighbor
   await tool(page, 'Merge').click();
   await tapId(page, a);
-  await expect(page.locator('#hint')).toContainText('outlined in violet');
+  await expect(opts(page)).toContainText('outlined in violet');
   await page.mouse.click(q.x, q.y);
   await expect.poll(() => masses(page)).toBe(n - 1);
   await page.keyboard.press('Escape');
@@ -406,19 +408,19 @@ test('dragging a building over the one beside it merges the two', async ({ page 
 });
 
 test('every tool goes back to Select, and the same tools work on every tab', async ({ page }) => {
-  const hint = page.locator('#hint');
-  await expect(hint).toBeHidden();
+  const row = opts(page);
+  await expect(row).toHaveCount(0);
   for (const t of ['Build', 'Zones', 'Display']) {
     await tab(page, t);
     for (const name of ['Building', 'Parking', 'Park', 'Label', 'Cut', 'Merge', 'Erase']) {
       await tool(page, name).click();
       await expect(tool(page, name)).toHaveAttribute('aria-pressed', 'true');
       await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'false');
-      await expect(hint).toBeVisible();
+      await expect(row).toBeVisible();
     }
     await page.keyboard.press('Escape');
     await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
-    await expect(hint).toBeHidden();
+    await expect(row).toHaveCount(0);
   }
   // erase, then drop a block on the lot again. It takes the lot's shape
   const id = await tap(page, HOUSE),
@@ -437,7 +439,7 @@ test('every tool goes back to Select, and the same tools work on every tab', asy
   expect(await overEdge(page, made)).toBeLessThan(5);
 });
 
-test('cuts with taps, with a line that is drawn, or in halves, and merges them again', async ({ page }) => {
+test('cuts with taps or with a line that is drawn, and merges them again', async ({ page }) => {
   const n = await masses(page),
     id = await blockAt(page, BIG);
   await page.locator('#look').click();
@@ -455,12 +457,12 @@ test('cuts with taps, with a line that is drawn, or in halves, and merges them a
   await expect.poll(() => masses(page)).toBeGreaterThan(n); // three, where the line crosses the lot's bend
   await button(page, 'Undo').click();
   await page.keyboard.press('Escape');
-  // in halves, from the Build tab
-  await tapId(page, id);
+  // and in the middle, with a tap there
   const all = await covers(page, id);
-  await button(page, 'Cut across the longer way').click();
+  await tool(page, 'Cut').click();
+  await page.mouse.click(p.x, p.y);
   await expect.poll(() => masses(page)).toBe(n + 1);
-  expect(await covers(page, id)).toBeLessThan(all * 0.7);
+  expect(await covers(page, id)).toBeLessThan(all * 0.8);
   // a press on one and a drag over the next makes them one again
   await tool(page, 'Merge').click();
   const ids = await page.evaluate(() => window.__merrick.P.filter((x) => x.part && x.into === undefined).map((x) => x.id)),

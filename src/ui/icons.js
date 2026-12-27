@@ -1,10 +1,11 @@
-// The icons that came with the user's layout of 2026-12-23, as they are in the file. They take the color of the text around them.
+// The icons that came with the user's layouts of 2026-12-23 and 2026-12-27, as they are in the file. They take the color of the text around them.
 import park from '../icons/park.svg?raw';
 import label from '../icons/label.svg?raw';
 import path from '../icons/path.svg?raw';
 import fountain from '../icons/fountain.svg?raw';
 import cut from '../icons/cut.svg?raw';
 import cutTurn from '../icons/cut-turn.svg?raw';
+import cutAngle from '../icons/cut-angle.svg?raw';
 
 const own = (svg) => svg.trim().replace(/#0F172A/gi, 'currentColor').replace('<svg', '<svg class="own" aria-hidden="true"');
 /** What a drag does. They are drawn for the smaller buttons of the view. */
@@ -19,4 +20,8 @@ export const ICONS = {
   fountain: own(fountain),
   cut: own(cut),
   cutTurn: own(cutTurn),
+  cutAngle: own(cutAngle),
+  // the same lines as the three for cutting: a lot, and how much of it a block covers
+  fillLot: `<svg class="own" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5L15.5 3V15H2.5Z" fill="currentColor" fill-opacity=".45"/></svg>`,
+  straight: `<svg class="own" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5L15.5 3V15H2.5Z"/><path d="M5.500 7.500H12.500V12.500H5.500Z" fill="currentColor" stroke="none"/></svg>`,
 };

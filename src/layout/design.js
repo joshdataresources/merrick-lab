@@ -58,7 +58,7 @@ export const readGrid = (data) =>
 export const isInfield = ([out, lawn]) => !!lawn && [0, 1].every((k) => Math.max(...out.map((p) => p[k])) - Math.min(...out.map((p) => p[k])) > 120);
 
 /** The buildings that stay, and the two drawn parks: the ground they cover. */
-export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park, main: !!s.main }));
+export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park, main: !!s.main, ...(s.is && { is: s.is }) }));
 
 /** Everything that the changes are made to. blocks: the back of the sidewalk around each block, which no lot and no building crosses. */
 export function readBoard(data) {

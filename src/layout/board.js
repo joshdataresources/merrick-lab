@@ -697,7 +697,7 @@ export function step(S, o) {
     const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c) && !ZONES[c.zone].fixed);
     return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...unmade(c), zone: o.to })), { lines: {} }), S) : S;
   }
-  if (o.do === 'makePark') return makePark(S, o.ids);
+  if (o.do === 'makePark') return makePark(S, o.ids, o);
   if (o.do === 'label') return label(S, o);
   if (o.do === 'keep') {
     // the user's own layout protects a lot for good. What stands on it goes. A house lot stays T2 here too
@@ -823,14 +823,15 @@ function unmade(c) {
 }
 /**
  * Lots that become a park. What stands on them goes, also what is there today, and a building that reaches over onto another
- * lot is cut back to that one. House lots stay what they are, and so does what is protected.
+ * lot is cut back to that one. House lots stay what they are, and so does what is protected. paths and fountain: what the
+ * park has from the start.
  */
-function makePark(S, list) {
+function makePark(S, list, { paths, fountain }) {
   const on = (c) => masses(S).some((b) => overlap(groundOf(b), c.foot) > 1),
     set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !ZONES[c.zone].fixed && (!c.bare || c.zone !== 'park' || on(c)));
   if (!set.length) return S;
   // it remembers its zone, to go back to. One that was painted as a park has none
-  const T = next(S, set.map((c) => ({ ...c, zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }) })), { lines: {} });
+  const T = next(S, set.map((c) => ({ ...c, zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(paths && { paths: true }), ...(fountain && { fountain: true }) })), { lines: {} });
   return { ...follow(clearOff(T, set.flatMap((c) => c.foot)), S), made: set.map((c) => c.id) };
 }
 /** The zone that a park had before it was one, or has in the plan. Nothing when it always was a park, or for the main park. */

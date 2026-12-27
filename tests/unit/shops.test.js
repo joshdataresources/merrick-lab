@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 vi.mock('../../src/three-global.js', () => ({ default: THREE }));
 vi.mock('../../src/scene/materials.js', () => ({ C: {} }));
+vi.mock('../../src/scene/grain.js', () => ({ textured: (m) => m }));
 vi.mock('../../src/look/trees.js', () => ({ leafyTrees: () => null }));
 const { STYLES } = await import('../../src/look/facade.js');
 const { acc } = await import('../../src/scene/geometry.js');

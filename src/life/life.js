@@ -22,6 +22,7 @@ import { folk } from './folk.js';
 import { ARM, lampMesh, playground, signMesh, smallLamps } from './furniture.js';
 import { JOINTS, pose, stand, STEP, stride } from './gait.js';
 import { CARS, many, moving } from './models.js';
+import { libraryParking } from '../layout/library.js';
 import { parkedCars } from './parked.js';
 import { amid, atEdge, besideLines, inHall, lamps, onPlatform, signs } from './posts.js';
 import { along, ground, roadsFrom } from './roads.js';
@@ -57,7 +58,7 @@ let G = null, // everything that is only there with the town life, in the design
   last = 0,
   still;
 
-const rnd = dice(20261222),
+const rnd = dice(20261275), // with this one there are cars on Merrick Ave right from the start
   TWIST = JOINTS.indexOf('twist');
 const any = (list, k) => list[Math.floor(k * list.length) % list.length];
 
@@ -161,7 +162,8 @@ function light() {
 /** The parked cars, none of them cut in half by a roof in the usual view. */
 function park() {
   const flat = Math.hypot(FROM.x, FROM.z);
-  return parkedCars(app.P, { to: fromMap([FROM.x / flat, FROM.z / flat]), climb: FROM.y / flat });
+  const library = libraryParking(app.design.parking, app.P).spaces.map((s) => ({ ...s, h: s.lot ? 0.6 : 0.4 }));
+  return parkedCars(app.P, { to: fromMap([FROM.x / flat, FROM.z / flat]), climb: FROM.y / flat }, library);
 }
 
 const WET = drops();
@@ -278,7 +280,7 @@ export function rebuild() {
     ends = [app.design.base[0] / 10 - 25, app.design.base[2] / 10 + 25],
     lamp = many('lens', TRACKS.length, mat), // one place for each train, for the lamps at its ends
     shineT = app.look ? beams('train', lamp.mesh, { front: (TRAIN.cars * TRAIN.long) / 2 - 1, wide: 3.4, high: 3.4 }, ends) : [],
-    field = app.P.some((c) => c.kept && !c.main && c.into === undefined) ? [playground()] : [];
+    field = app.P.some((c) => c.kept && !c.held && !c.main && c.into === undefined) ? [playground()] : [];
   rest.forEach((p, i) => {
     p.tall = 0.92 + 0.14 * ((i * 0.43) % 1);
     const s = stand(i);

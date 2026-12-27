@@ -1,11 +1,11 @@
-// The card on the left, under the tools: what is picked, what is on its lot, and what can be done to it. The three tabs say
-// whether that is a building, parking or a park, and pressing another one puts that there instead.
+// The card on the left, under the tools: what is picked, what is on its lot, and what can be done to it. The menu at the top
+// says whether that is a building, parking or a park, and picking another one puts that there instead.
 import { app, onBoard } from '../app.js';
 import { hint, setLayer } from './blocks.js';
 import { fill } from './card.js';
 import { draw as drawDetail, enter } from './detail.js';
 import { help, row as labeled } from './tip.js';
-import { change, tryOut, would } from '../changes.js';
+import { change, stands, tryOut, would } from '../changes.js';
 import { placeOf, standing, zoneBefore } from '../layout/board.js';
 import { groundOf, LEAST, MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
@@ -68,24 +68,24 @@ const walk = (b) => (b.min === undefined ? '' : row('Walk to the station', `${fm
 
 // ---- What is on the lot: a building, parking or a park
 
-/** What a tab stands for with what is picked. */
+const TYPES = { building: 'Building', deck: 'Parking', park: 'Park' };
+/** The type of what is picked, or nothing for a lot with none of them on it. */
 function kindOf(b) {
   const on = b.cell ? app.P[standing(app.P, b.id)] : b;
-  return on.cell ? (isPark(b, app.parkGone) ? 'putP' : '') : on.deck || on.lot ? 'putD' : 'putB';
+  return on.cell ? (isPark(b, app.parkGone) ? 'park' : '') : on.deck || on.lot ? 'deck' : 'building';
 }
-/** The change that a tab makes. */
-function turnInto(b, tab) {
-  if (tab === 'putP') return { do: 'makePark', ids: b.cell ? [b.id] : b.cells };
-  const id = b.cell ? standing(app.P, b.id) : b.id,
-    as = tab === 'putB' ? 'building' : 'deck';
+/** The change that picking another type makes. */
+function turnInto(b, as) {
+  if (as === 'park') return { do: 'makePark', ids: b.cell ? [b.id] : b.cells };
+  const id = b.cell ? standing(app.P, b.id) : b.id;
   return { do: 'put', id, as, fit: app.S.fit, ...floorsAt(id, as) };
 }
-const NOT = { putB: 'Nothing can be built here in this zone. Give the lot another zone first.', putD: 'No parking can go here in this zone. Give the lot another zone first.', putP: 'This can not become a park.' };
-function tabs(b) {
-  const on = kindOf(b);
-  return `<h3>Object type</h3><div class="tabs" role="group" aria-label="Object type">${[['putB', 'Building'], ['putD', 'Parking'], ['putP', 'Park']]
-    .map(([id, l]) => `<button id="${id}" aria-pressed="${id === on}" ${id === on || would(turnInto(b, id)) ? '' : `disabled title="${NOT[id]}"`}>${l}</button>`)
-    .join('')}</div>`;
+const NOT = { building: 'Nothing can be built here in this zone. Give the lot another zone first.', deck: 'No parking can go here in this zone. Give the lot another zone first.', park: 'This can not become a park.' };
+/** The menu for the type. One that this can't become is off, and the explanation says why. */
+function type(b) {
+  const on = kindOf(b),
+    off = Object.keys(TYPES).filter((k) => k !== on && !would(turnInto(b, k)));
+  return `<h3>Modify object</h3>${labeled('type', 'Type', ['What stands here goes when you pick another one.', ...new Set(off.map((k) => NOT[k]))].join(' '), `<select id="type">${on ? '' : `<option value="" selected>${b.build ? 'Open lot' : 'None'}</option>`}${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${k === on ? 'selected' : ''} ${off.includes(k) ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}`;
 }
 
 /** What a block fills. The one that is there now can say neither, when it was stretched or moved. off: a choice that would change nothing. */
@@ -176,13 +176,17 @@ const counter = (b, parking, tip) => {
 /** The school fields: nothing is built there, so there is nothing to change on the card. */
 const fieldsInfo = (b) => specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Zone', ZONES[b.zone].name)], '<p class="note">The ball fields and the playground are protected. Nothing is built on them, moved onto them or cut into them.</p>');
 
+const HELD = { school: 'School', clinic: 'Clinic', chapel: 'Churches', church: 'Churches', firehouse: 'Firehouse', library: 'Library' };
+/** The lot of a building that can't be changed. */
+const heldInfo = (b) => specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Zone', ZONES[b.zone].name), walk(b)], `<p class="note">${b.held.length > 1 ? 'The two churches stay as they are' : stands(b.held[0]).slice(0, -1)}. Nothing is built over ${b.held.length > 1 ? 'them' : 'it'}, and the lot can't be changed.</p>`);
+
 /** A park. The main one is on the board until it is cleared on purpose, and back again. */
 function parkInfo(b) {
   if (app.asking === 'park')
     return `<div class="inner"><p class="note">Clear the main park? Its ground becomes a lot that you can build on, and the trees and paths go. You can bring it back as it is drawn.</p>
     ${buttons(button('parkYes', 'Clear it'), button('parkNo', 'Keep it'))}</div>`;
   const clear = b.main ? button('parkOff', 'Clear') : zoneBefore(app.state, b) ? button('endPark', 'Clear', `Takes the park away. The lot is ${ZONES[zoneBefore(app.state, b)].short} again.`) : '';
-  return `<div class="inner">${b.kept ? '' : tabs(b)}<h3>Park details</h3>
+  return `<div class="inner">${b.kept ? '' : type(b)}<h3>Park details</h3>
     ${b.kept ? '' : zone(b.zone)}
     ${buttons(button('shapePark', 'Modify park design details', 'Trees, paths, and a fountain where you want it.', true), clear)}</div>
     ${specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Width and depth', sizeText(b.foot)), b.kept ? row('Zone', ZONES[b.zone].name) : today([b]), walk(b)], b.main ? '<p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>' : '')}`;
@@ -191,7 +195,8 @@ const restore = (b) => (b.main || (app.parkGone && b.cells?.some((i) => app.P[i]
 
 /** A lot: its zone, its size and what can go on it. */
 function lotInfo(b) {
-  if (kindOf(b) === 'putP') return parkInfo(b);
+  if (kindOf(b) === 'park') return parkInfo(b);
+  if (b.held) return heldInfo(b);
   if (b.kept) return fieldsInfo(b);
   const free = area(b.free),
     all = area(b.foot),
@@ -199,12 +204,12 @@ function lotInfo(b) {
     built = on !== b.id ? app.P[on] : null,
     open = b.build && free > LEAST && !built,
     { fixed } = ZONES[b.zone];
-  return `<div class="inner">${fixed && !b.build ? '' : tabs(b)}<h3>Lot details</h3>
+  return `<div class="inner">${fixed && !b.build ? '' : type(b)}<h3>Lot details</h3>
     ${zone(b.zone)}
     ${open ? cover(['fitLot', 'fitBox'], app.S.fit === 'box' ? 'fitBox' : 'fitLot') : ''}
     ${
       open
-        ? '<p class="note">Nothing is on this lot. Pick Building, Parking or Park above to put one here.</p>'
+        ? '<p class="note">Nothing is on this lot. Pick a type above to put it here.</p>'
         : b.build
           ? ''
           : `<p class="note">${fixed ? `This lot stays ${ZONES[b.zone].short}, with its houses.` : `Nothing new is built in this zone.${help('Pick another zone to build on this lot. What stands on it goes when something is built over it.', 'building here')}`}</p>`
@@ -244,7 +249,7 @@ function builtInfo(b) {
     lots = area(under.flatMap((c) => c.foot)),
     away = b.at && Math.hypot(...b.at) >= 1,
     facts = (list) => list.map(([t, d]) => row(t, d)).join('');
-  return `<div class="inner">${tabs(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
+  return `<div class="inner">${type(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
     ${b.deck ? facade(b) : parking ? '' : `${main(b)}${style(b)}`}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
@@ -290,7 +295,8 @@ function title(b) {
   if (b.cell) {
     if (b.main) return app.parkGone ? 'Main park, cleared' : 'Main park';
     const what = b.zone === 'park' ? 'Park' : b.build && !b.stays.length && standing(app.P, b.id) === b.id ? 'Open lot' : 'Lot';
-    return placeOf(b) ?? (on ? `${what}, ${on}` : b.zone === 'park' ? what : `${what}, ${ZONES[b.zone].short}`);
+    const [held] = b.held || [];
+    return placeOf(b) ?? (held !== undefined ? HELD[app.board.stays[held].is] : on ? `${what}, ${on}` : b.zone === 'park' ? what : `${what}, ${ZONES[b.zone].short}`);
   }
   if (!b.made) return b.name;
   const what = b.deck ? 'Parking deck' : b.lot ? 'Surface parking' : 'Building',
@@ -324,8 +330,8 @@ export function info() {
   if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value, keep: true });
   if ($('main')) $('main').onchange = () => change({ do: 'main', id: b.id, to: $('main').value });
   for (const what of ['facade', 'front', 'front0', 'front1', 'slats']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
-  // pressing what it already is changes nothing. What is new gets picked, and that is a building again
-  for (const tab of ['putB', 'putD', 'putP']) on(tab, () => tab !== kindOf(b) && change(turnInto(b, tab), { pick: true }) && tab !== 'putP' && setLayer('mass'));
+  // what is new gets picked, and that is a building again
+  if ($('type')) $('type').onchange = () => (change(turnInto(b, $('type').value), { pick: true }) ? $('type').value !== 'park' && setLayer('mass') : info());
   for (const [id, fit] of [['fitLot', 'lot'], ['fitBox', 'box']]) on(id, () => ((app.S.fit = fit), hint()));
   // when there is no other shape for it, the mark goes back
   for (const [id, fit] of [['shapeLot', 'lot'], ['shapeBox', 'box']]) on(id, () => change({ do: 'shape', id: b.id, fit }) || info());
@@ -341,7 +347,7 @@ export function info() {
   on('parkYes', () => change({ do: 'park', on: false }, { pick: true }));
   on('parkOn', () => change({ do: 'park', on: true }, { pick: true }));
   // the card is drawn again after each change, so put the keyboard back where it was
-  const back = held && ($(held) || $('more') || $('putB'));
+  const back = held && ($(held) || $('more') || $('type'));
   // a button that just reached its end hands over to the card, so one more press does nothing
   if (back) (back.disabled ? el : back).focus({ preventScroll: true });
 }
