@@ -26,6 +26,7 @@ REAL_FLOOR = 7        # ft. A layer lower than this is a roof step or an attic, 
 SLIVER = 25           # sq ft. Smaller leftovers between two floor outlines are dropped
 # the design's own roads, from end to end, for centerlines(). Their middle and width are measured
 ROADS = [((-1852, -493), (2210, -493)), ((-1852, 770), (2210, 770)), ((-545, 340), (-22, 340)), ((-388, -12), (-22, -12)), ((-1852, -152), (-22, -152)), ((-1852, -303), (1900, -303)), ((-22, 117), (696, 117)), ((50, -834), (650, -834)), ((-615, 142), (-388, 142)), ((-22, -1742), (-22, 1386)), ((-388, -152), (-388, 340)), ((696, -1742), (696, 1386)), ((-720, -303), (-720, -152)), ((-720, -152), (-400, 770))]
+YARD_GAP = 3          # ft. From a tree that goes into a yard to the street, a sidewalk or a driveway
 SCHOOL_GAP = 4        # ft. Between the school and its lot line where the lot was grown to hold all of it
 STACK_GAP = 3.5       # ft. A building this close above another stands on it
 MIN_HOUSE = 120       # sq ft. Smaller boxes are porches and sheds
@@ -672,6 +673,33 @@ for s in stays:
             print("lawn laid where the stretched park left its lot open:", round(sum(q.area for q in bare)), "sq ft")
         s["main"] = lot is MAIN
         print("park", round(lot.area), "sq ft. Drawn in the model:", round(was.area), "and cut off outside the lot:", round(was.area - s["ground"].area))
+
+
+def into_yards(trees):
+    """The model has some yard trees standing on the roofs of houses. The user wants them in the yards (2026-12-26), so each goes
+    to the nearest place in its block where its crown is clear of the houses, the buildings and the other trees, and its trunk
+    is on grass."""
+    houses = unary_union(home)
+    up = [i for i, x in enumerate(trees) if x[2] > 3 and houses.distance(Point(x[0], x[1])) < 1]  # two stand right at the edge of a roof
+    trees = [list(x) for x in trees]
+    paved = unary_union([*land.values(), tracks]).buffer(YARD_GAP)
+    full = unary_union([houses, built, *(s["ground"] for s in stays)])
+    went = []
+    for i in up:
+        x, y, _, r, h = trees[i]
+        # not over a street
+        near = min(polys(Point(x, y).buffer(150).difference(land["road"])), key=lambda q: q.distance(Point(x, y)))
+        taken = [full.intersection(Point(x, y).buffer(150 + r)).buffer(r), paved.intersection(near)]
+        taken += [Point(q[0], q[1]).buffer(r + q[3]) for j, q in enumerate(trees) if j != i and math.hypot(q[0] - x, q[1] - y) < 150 + r + q[3]]
+        free = near.intersection(frame.buffer(-r)).difference(unary_union(taken)).buffer(-0.5)  # its place is saved in whole feet
+        spot = nearest_points(free, Point(x, y))[0]
+        went.append(math.hypot(spot.x - x, spot.y - y))
+        trees[i] = [spot.x, spot.y, 0, r, h]
+    print("trees moved from roofs into yards:", len(up), "| ft each went:", sorted(round(v) for v in went))
+    return trees
+
+
+trees = into_yards(trees)
 
 flat3 = lambda f: [t(c) for c in f]
 data = {

@@ -132,21 +132,15 @@ describe('the design streets', () => {
 });
 
 describe('the trees', () => {
-  it('are none of them in the air: a raised one is in the main park, on a parking deck or, as in the model, on a house', () => {
-    const under = [...data.stays.find((s) => s.main).p.map((p) => p.map(pairs)), ...plan.filter((b) => b.deck).flatMap((b) => b.layers.flatMap((l) => l.polys))],
-      house = ([x, y]) => {
-        for (let i = 0; i < data.houses.length; i += 15) {
-          const [x0, y0, x1, y1] = data.houses.slice(i, i + 4).map((v) => v / 10);
-          if (x > x0 - 1 && x < x1 + 1 && y > y0 - 1 && y < y1 + 1) return true;
-        }
-        return false;
-      },
-      floating = [];
-    for (let i = 0; i < data.trees.length; i += 5) {
-      const [x, y, z] = data.trees.slice(i, i + 3);
-      if (z > 3 && !house([x, y]) && !under.some((p) => inside(p, [x, y]))) floating.push([x, y, z]);
-    }
-    expect(floating).toEqual([]);
+  const trees = Array.from({ length: data.trees.length / 5 }, (_, i) => data.trees.slice(i * 5, i * 5 + 5));
+
+  it('are none of them in the air or on the roof of a house: a raised one is in the main park or on a parking deck', () => {
+    const under = [...data.stays.find((s) => s.main).p.map((p) => p.map(pairs)), ...plan.filter((b) => b.deck).flatMap((b) => b.layers.flatMap((l) => l.polys))];
+    expect(trees.filter(([x, y, z]) => z > 3 && !under.some((p) => inside(p, [x, y])))).toEqual([]);
+  });
+
+  it('are all still there after the ones on roofs were moved into the yards', () => {
+    expect(trees.length).toBe(1025);
   });
 });
 
