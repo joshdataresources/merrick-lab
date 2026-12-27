@@ -23,7 +23,7 @@ import { ARM, lampMesh, playground, signMesh, smallLamps } from './furniture.js'
 import { JOINTS, pose, stand, STEP, stride } from './gait.js';
 import { CARS, many, moving } from './models.js';
 import { parkedCars } from './parked.js';
-import { besideLines, inHall, lamps, onPlatform, signs } from './posts.js';
+import { atEdge, besideLines, inHall, lamps, onPlatform, signs } from './posts.js';
 import { along, ground, roadsFrom } from './roads.js';
 import { cast, castCars, shade, underCar } from './shade.js';
 import { hear } from './sound.js';
@@ -76,11 +76,11 @@ export const present = () => !!G && app.S.life && onBoard() && !app.exporting &&
 
 /** The flat parts of a park that is drawn in the design, as [kind, outline with heights]. */
 const flatOf = (stay) => app.design.stays[stay].f.map(([kind, f]) => [kind, Array.from({ length: f.length / 3 }, (_, i) => f.slice(i * 3, i * 3 + 3).map((v) => v / 10))]).filter(([, p]) => Math.max(...p.map((v) => v[2])) - Math.min(...p.map((v) => v[2])) < 0.5);
-/** The outlines of the lawns of a park that is drawn in the design, and of the paving between them, but not of the walls and steps. */
+/** The outlines of the lawns of a park that is drawn in the design, and of its paving, but not of the walls and small steps. */
 function groundsOf(stay) {
   const all = flatOf(stay).filter(([, p]) => Math.abs(p.reduce((a, [x, y], i) => a + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) / 2) > 500),
     lawns = all.filter(([kind]) => kind === 'grass').map(([, p]) => p);
-  return { lawns, paved: all.filter(([kind, p]) => kind === 'paving' && lawns.some((l) => Math.abs(l[0][2] - p[0][2]) < 0.6)).map(([, p]) => p) };
+  return { lawns, paved: all.filter(([kind]) => kind === 'paving').map(([, p]) => p) };
 }
 /** Where the small ones of the parks stand now: beside the lawns or the paths, on free ground. */
 function parkLamps() {
@@ -88,16 +88,30 @@ function parkLamps() {
     trees = Array.from({ length: T.length / 5 }, (_, i) => T.slice(i * 5, i * 5 + 2)),
     away = (p) => !trees.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < 4) && !posts.lamps.some((l) => Math.hypot(l[0] - p[0], l[1] - p[1]) < 24),
     drawn = app.board.stays.flatMap((s, i) => (!s.park || (s.main ? app.parkGone : app.gone.has(i)) ? [] : [groundsOf(i)])),
-    out = drawn.flatMap(({ lawns, paved }) => besideLines([...lawns, ...paved], {
-      out: 2,
-      apart: 44,
-      near: 28,
-      free(p) {
+    out = drawn.flatMap(({ lawns, paved }) => {
+      const near = 22,
+        flat = (p, h) => [[2, 0], [-2, 0], [0, 2], [0, -2]].every(([x, y]) => Math.abs((parkGround([p[0] + x, p[1] + y]) ?? 99) - h) < 1.2),
+        level = (h) => lawns.filter((l) => Math.abs(l[0][2] - h) < 1.2),
+        apart = (list, ft, p) => !list.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < ft),
+        free = (p) => {
+          // what is quick to tell comes first
+          if (!away(p) || lawns.some((l) => inside([l], p))) return null;
+          const h = parkGround(p),
+            open = (q) => Math.abs((parkGround(q) ?? 99) - h) < 1.2 && !lawns.some((l) => inside([l], q));
+          // beside the lawn or at the end of the paving, where its pieces meet is neither, and not on top of a wall or at the foot of one
+          return h !== null && (level(h).length || paved.some((l) => Math.abs(l[0][2] - h) < 0.3 && inside([l], p))) && flat(p, h) && atEdge(p, open) ? h : null;
+        },
+        there = besideLines(lawns, { out: 2, apart: 34, near, free });
+      // where the paving ends at a wall or at the side of some steps, which are short lines, they stand a little farther in
+      there.push(...besideLines([...lawns, ...paved], { out: 6, apart: 34, near, least: 7, free: (p) => (apart(there, near, p) ? free(p) : null) }));
+      // and on the grass, where there is no path along a lawn
+      const grass = (p) => {
+        if (!away(p) || !inside(lawns, p)) return null;
         const h = parkGround(p);
-        // beside the lawn, and not on top of a wall or at the foot of one
-        return h !== null && away(p) && !lawns.some((l) => inside([l], p)) && lawns.some((l) => Math.abs(l[0][2] - h) < 1.2) && [[2, 0], [-2, 0], [0, 2], [0, -2]].every(([x, y]) => Math.abs((parkGround([p[0] + x, p[1] + y]) ?? 99) - h) < 1.2) ? h : null;
-      },
-    }));
+        return h !== null && apart(there.filter((q) => Math.abs(q[2] - h) < 6), 40, p) && inside(level(h), p) && atEdge(p, (q) => inside(level(h), q), 8) && flat(p, h) ? h : null;
+      };
+      return [...there, ...besideLines(lawns, { out: 5, apart: 44, near: 36, free: grass })];
+    });
   for (const c of app.P.filter((b) => b.paths && !hasOwnPaths(b))) {
     const paths = pathsOf(c);
     out.push(...besideLines(paths.map((p) => p[0]), { out: 2, apart: 50, near: 32, free: (p) => (away(p) && !paths.some((q) => inside(q, p)) ? parkGround(p) : null) }));

@@ -12,7 +12,7 @@ export const glow = { value: 0 };
  */
 export const NIGHT = {
   lamp: { high: 14.7, reach: 62, bright: 0.95, up: 0, color: [1, 0.74, 0.45] }, // on the streets
-  small: { high: 10.4, reach: 54, bright: 0.72, up: 0.5, color: [1, 0.76, 0.48] }, // in the parks
+  small: { high: 10.4, reach: 76, bright: 0.95, up: 0.5, color: [1, 0.76, 0.48] }, // in the parks
   roof: { high: 14.2, reach: 34, bright: 0.6, up: 0.2, color: [1, 0.86, 0.66] }, // under the roof of the station and in the hall beside it
   bounce: 0.16, // how much of the light on the ground comes back to walls and trees
   halo: { size: 3.4, bright: 0.55 }, // the soft glow at the head of a lamp. size: ft

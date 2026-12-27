@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pairs } from '../../src/layout/clip.js';
 import { sidewalks } from '../../src/life/crowd.js';
-import { besideLines, inHall, lamps, onPlatform } from '../../src/life/posts.js';
+import { atEdge, besideLines, inHall, lamps, onPlatform } from '../../src/life/posts.js';
 import { ground, roadsFrom } from '../../src/life/roads.js';
 import { AWAY, lampCells, PER } from '../../src/look/lampcells.js';
 import { NIGHT } from '../../src/look/night.js';
@@ -41,6 +41,27 @@ describe('small lamps', () => {
       key = (l) => l.map((p) => p.map((v) => v.toFixed(3)).join()).sort();
     expect(key(besideLines([[...LAWN].reverse()], o))).toEqual(key(besideLines([LAWN], o)));
     expect(besideLines([LAWN, LAWN], o)).toHaveLength(besideLines([LAWN], o).length);
+  });
+
+  it('stay out of the middle of a plaza, also where it is drawn in two pieces', () => {
+    const halves = [[[0, 0], [40, 0], [40, 90], [0, 90]], [[40, 0], [80, 0], [80, 90], [40, 90]]],
+      open = ([x, y]) => x > 0 && x < 80 && y > 0 && y < 90,
+      free = (p) => (open(p) ? 5 : null),
+      o = { out: 2, apart: 34, near: 22 };
+    // the line between the two halves is no edge
+    expect(besideLines(halves, { ...o, free }).some(([x]) => x > 30 && x < 50)).toBe(true);
+    const at = besideLines(halves, { ...o, free: (p) => (atEdge(p, open) ? free(p) : null) });
+    expect(at.length).toBeGreaterThan(5);
+    for (const [x, y] of at) expect(Math.min(x, 80 - x, y, 90 - y)).toBeCloseTo(2, 6);
+  });
+
+  it('stand along an edge that is drawn in short pieces, and still not too close to each other', () => {
+    const cut = [[0, 0], [16, 0], [32, 0], [48, 0], [64, 0], [80, 0], [80, 9], [0, 9]],
+      o = { out: 2, apart: 34, near: 22, free: ([, y]) => (y < 0 ? 5 : null) };
+    expect(besideLines([cut], o)).toEqual([]);
+    const at = besideLines([cut], { ...o, least: 12 });
+    expect(at.length).toBeGreaterThan(1);
+    for (const [i, a] of at.entries()) for (const b of at.slice(i + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(22);
   });
 
   it('line the middle of the platform', () => {

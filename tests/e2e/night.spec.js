@@ -78,7 +78,13 @@ test.describe('at night', () => {
     const all = await lamps(page),
       park = (list) => list.filter(([, , h, kind]) => kind === 1 && h > 20).length;
     expect(all.filter(([, , , kind]) => kind === 0).length).toBeGreaterThan(300);
-    expect(park(all)).toBeGreaterThan(15);
+    // they light the lawns, the plaza and the way down to the station, and never stand close together
+    expect(park(all)).toBeGreaterThan(50);
+    const up = all.filter(([, , h, kind]) => kind === 1 && h > 20),
+      near = ([x, y, h], ft) => up.filter((q) => Math.abs(q[2] - h) < 6 && Math.hypot(q[0] - x, q[1] - y) < ft).length;
+    for (const l of up) expect(near(l, 21)).toBe(1);
+    expect(near([400, -140, 25], 30)).toBeGreaterThan(1);
+    expect(near([400, -205, 23], 30)).toBeGreaterThan(1);
     expect(all.filter(([, , h, kind]) => kind === 2 && h > 15).length).toBeGreaterThan(8);
     await page.getByLabel('Main park', { exact: true }).uncheck();
     await expect.poll(async () => park(await lamps(page))).toBe(0);
