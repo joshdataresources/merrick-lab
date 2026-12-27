@@ -5,14 +5,17 @@
 // it stands in front of them, so the town moves and the picture stays sharp.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
+import { BEHIND } from '../scene/background.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
 import { PALETTE } from './palette.js';
-import { mirror, shared, skin } from './skins.js';
+import { mirror, shared } from './skins.js';
 import { airAt, tamed } from './air.js';
-import { dim, paintSpill, uFar } from './lamps.js';
+import { fadeFor } from './edge.js';
+import { SKY } from './lamplit.js';
+import { dim, paintSpill } from './lamps.js';
 import { develop } from './lens.js';
 import { glow } from './night.js';
-import { pass, VS } from './pass.js';
+import { pass } from './pass.js';
 import { between, bright, H, late, light, read, spread, W } from './sky.js';
 import { DAYS, goneAt, lateness, sunAt, sunShare, towardSun } from './sun.js';
 import { alive, LAYER } from '../life/life.js';
@@ -26,6 +29,7 @@ const STILL = 144, // pictures laid over each other
   FILL = 0.5, // sky that gets into shade after bouncing off other walls
   CALM = 0.5, // how much of the blue in the light of the sky is taken out
   ABOVE = 0.22, // how much of the haze is left when the board is seen from above
+  UNDER = 0.5, // how bright the land past the board gets at night seen from above, against the sky over the horizon
   EXPOSE = 1.2,
   REACH = { street: 800, dome: 600 }, // ft around the camera that shadows are worked out for, on the street
   CORNER = { street: 3.5, above: 12 }, // ft around a corner where it darkens a little more
@@ -90,34 +94,32 @@ const add = pass(
   }`,
 );
 
-// ---- The sky, and the land out to the horizon
+// ---- The sky
 
-let backdrop, beyond;
+let backdrop;
 function build() {
-  const u = { uSky: shared.uSky, back: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, upCol: { value: new THREE.Color() }, cloudCol: { value: new THREE.Color() }, plain: { value: 0 } };
+  const { uSky, uPlain, uUnder } = shared,
+    u = { uSky, uPlain, uUnder, back: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, cloudCol: { value: new THREE.Color() } };
   backdrop = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
       uniforms: u,
-      depthTest: false,
       depthWrite: false,
-      vertexShader: VS,
+      vertexShader: BEHIND.vertexShader,
       fragmentShader: `
-      uniform sampler2D uSky;
+      ${SKY}
       uniform mat4 back;
-      uniform vec3 sunDir, sunCol, upCol, cloudCol;
-      uniform float plain;
+      uniform vec3 sunDir, sunCol, cloudCol;
       varying vec2 vUv;
       float hash(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 5.3; a *= 0.5; } return s; }
-      vec3 at(vec3 d) { return texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb; }
       void main() {
         // a view without a horizon gets an even backdrop, like a model on a table
-        if (plain > 0.5) { gl_FragColor = vec4(mix(upCol, vec3(dot(upCol, vec3(0.3333))), 0.55) * mix(0.75, 1.25, vUv.y), 1.0); return; }
+        if (uPlain.w > 0.5) { gl_FragColor = vec4(plainAt(vUv.y), 1.0); return; }
         vec4 a = back * vec4(vUv * 2.0 - 1.0, -1.0, 1.0), b = back * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
         vec3 d = normalize(b.xyz / b.w - a.xyz / a.w);
-        vec3 c = at(vec3(d.x, max(d.y, 0.012), d.z));
+        vec3 c = skyAt(d);
         if (d.y > 0.0) {
           vec2 p = d.xz / (d.y + 0.16) * 1.15 + 3.0;
           float puff = smoothstep(0.5, 0.78, fbm(p)), thin = smoothstep(0.42, 0.9, fbm(p * vec2(0.5, 1.7) + 20.0)) * 0.35;
@@ -134,33 +136,7 @@ function build() {
     }),
   );
   backdrop.frustumCulled = false;
-  backdrop.renderOrder = -1000;
-  // flat land to the horizon, and the trees of the next towns around it
-  beyond = new THREE.Group();
-  const land = new THREE.Mesh(new THREE.CircleGeometry(24000, 64).rotateX(-Math.PI / 2), skin('far'));
-  land.position.y = -1.5;
-  const ring = [],
-    R = app.half * 1.42,
-    P = [],
-    N = [],
-    U = [],
-    I = [];
-  for (let i = 0; i <= 900; i++) {
-    const a = (i / 900) * 2 * Math.PI,
-      h = 26 + 16 * Math.sin(i * 0.71) * Math.sin(i * 0.133) + 9 * Math.sin(i * 2.3) + 6 * Math.sin(i * 5.1);
-    ring.push(h);
-    const r = R + 90 * Math.sin(i * 0.37);
-    P.push(Math.cos(a) * r, -2, Math.sin(a) * r, Math.cos(a) * (r + 30), ring[i], Math.sin(a) * (r + 30));
-    N.push(-Math.cos(a), 0.5, -Math.sin(a), -Math.cos(a), 0.9, -Math.sin(a));
-    U.push(0, 0, 0, 1);
-    if (i) I.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i, 2 * i + 1, 2 * i - 1);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setIndex(I);
-  beyond.add(land, new THREE.Mesh(g, skin('far', { side: THREE.DoubleSide })));
+  backdrop.renderOrder = BEHIND.renderOrder;
   for (const l of [sun, dome, fill]) l.layers.enable(LAYER);
   for (const [l, size] of [[sun, 4096], [dome, 2048]]) {
     l.castShadow = true;
@@ -168,7 +144,7 @@ function build() {
     l.shadow.bias = -0.0002;
     group.add(l, l.target);
   }
-  group.add(fill, backdrop, beyond);
+  group.add(fill, backdrop);
   scene.add(group);
   const { a } = app.design.turn;
   shared.uTurn.value.set(Math.cos(a), Math.sin(a));
@@ -254,8 +230,9 @@ export function setLight() {
   const u = backdrop.material.uniforms;
   u.sunDir.value.set(...sunDir);
   u.sunCol.value.setRGB(...low(sky.sun));
-  u.upCol.value.setRGB(...sky.up);
   u.cloudCol.value.setRGB(...sky.cloud);
+  const gray = sky.up.reduce((s, v) => s + v / 3, 0);
+  shared.uPlain.value.set(...sky.up.map((v) => v + (gray - v) * 0.55), 0);
   // without a sun there are no shadows of it to work out
   sun.shadow.autoUpdate = bright(sky.sun) > 0;
   dim();
@@ -327,9 +304,12 @@ function prepare() {
     far = cam === pcam;
   cam.updateMatrixWorld();
   backdrop.material.uniforms.back.value.copy(cam.matrixWorld).multiply(cam.projectionMatrixInverse);
-  backdrop.material.uniforms.plain.value = far ? 0 : 1;
-  beyond.visible = far;
-  uFar.value = shared.uHaze.value = far ? air.haze * (app.street ? 1 : ABOVE) : 0;
+  shared.uPlain.value.w = far ? 0 : 1;
+  shared.uHigh.value = bits.h;
+  // from above, the board is clear however far one is, and only what is past it fades
+  shared.uFar.value.set(far ? air.haze * (app.street ? 1 : ABOVE) : 0, app.street ? 0 : cam.position.distanceTo(app.ctl.target) * 0.9);
+  shared.uUnder.value.set(app.street ? 0.3 : 0.04, app.street ? 1 : 1 - (1 - UNDER) * goneAt(sunAt(app.S.day, app.S.hour).up));
+  fadeFor(app.street ? 'street' : app.S.today ? null : 'above');
   paintSpill();
 }
 

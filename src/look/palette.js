@@ -30,7 +30,8 @@ export const PALETTE = {
   brick: '#9a6a58', // brick pavers
   grass: '#64793f',
   open: '#b5ab98', // open lots, bare ground
-  far: '#6f7d58', // the land past the edge of the board
+  far: '#48602f', // trees far past the edge of the board
+  infield: '#b3afa8', // the bare ground of the ball fields
   'paint-white': '#e6e4de',
   'paint-yellow': '#d8a431',
   bounce: '#7d7a74', // the ground as it lights the walls

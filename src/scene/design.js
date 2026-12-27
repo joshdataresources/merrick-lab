@@ -4,6 +4,7 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { toMap } from '../view/north.js';
 import { common, minus, overlap, pairs, polyArea } from '../layout/clip.js';
+import { isInfield } from '../layout/design.js';
 import { groundOf, housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
 import { round, WALK } from '../layout/garden.js';
 import { grove, parkTrees } from '../layout/grove.js';
@@ -43,7 +44,7 @@ const TWO = { mix: ['zT5', 'zcommercial'], T2: ['zT1', 'zT3'] };
 const POP = 420; // ms that a new block takes to come up
 const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
 let popping = null;
-const HOUSES = ['house', 'house-b', 'house-c', 'house-d'], // houses take turns with a few colors. A look
+export const HOUSES = ['house', 'house-b', 'house-c', 'house-d'], // houses take turns with a few colors. A look
   ROOFS = ['roof', 'roof-b'];
 const inScene = (poly) => poly.map((r) => r.map(ground));
 
@@ -236,19 +237,25 @@ export function buildDesignContext() {
     slab = inScene([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]),
     side = acc(),
     land = acc();
-  pushPrism(side, slab, -app.half * 0.03, -0.5);
   pushFlat(land, slab, 0, -1);
-  G.add(mesh(side, surface('side')), mesh(land, surface('grass')));
+  if (app.drawing) {
+    // nothing is around the board in a line drawing, so there it is a slab
+    pushPrism(side, slab, -app.half * 0.03, -0.5);
+    G.add(mesh(side, surface('side')));
+  }
+  G.add(mesh(land, surface('grass'), { order: 5 }));
   // streets, then the sidewalk up to the lots with the bike path in it, a curb higher. Then what is on the lots that keep theirs
-  const shapes = {};
+  const shapes = {},
+    clay = acc();
   for (const [key, color, y] of [['road', 'road', ROAD_Y], ['bike', 'bike', LEVEL.bike], ['walk', 'paving', WALK_Y], ['brick', 'brick', WALK_Y + 0.1], ['drive', 'road', 0.5], ['paving', 'paving', 0.6]]) {
     const A = acc();
     shapes[key] = D.land[key].map((p) => p.map(pairs));
-    for (const p of shapes[key]) key === 'walk' || key === 'bike' ? pushPrism(A, inScene(p), 0, y) : pushFlat(A, inScene(p), y, -1);
+    for (const p of shapes[key]) key === 'walk' || key === 'bike' ? pushPrism(A, inScene(p), 0, y) : pushFlat(key === 'paving' && isInfield(p) ? clay : A, inScene(p), y, -1);
     // the path goes on under the edge of the sidewalk, or the ground would show between the two
     if (key === 'bike') for (const p of seams(shapes.bike, D.land.walk.map((q) => q.map(pairs)))) pushPrism(A, inScene(p), 0, y - 0.02);
-    G.add(mesh(A, surface(color)));
+    G.add(mesh(A, surface(color), { order: { road: 4, drive: 2, paving: 2 }[key] || 3 }));
   }
+  G.add(mesh(clay, surface('infield'), { order: 2 }));
   const street = boxed(shapes.road);
   for (const k of ['white', 'yellow']) {
     const A = acc();
@@ -256,12 +263,13 @@ export function buildDesignContext() {
       const p = q.map(pairs);
       pushFlat(A, inScene(p), over(street, p[0][0]) ? ROAD_Y + 0.1 : WALK_Y + 0.15, -1);
     }
-    G.add(mesh(A, surface('paint-' + k)));
+    G.add(mesh(A, surface('paint-' + k), { order: 1 }));
   }
   if (app.look) G.add(wearOf(D, shapes));
   const rail = acc();
   for (const [, f] of D.rail) faces(rail, f, -1);
-  app.railG = mesh(rail, surface('rail3d', { side: THREE.DoubleSide }), { cast: true });
+  // the tracks are drawn a little past the edge
+  app.railG = mesh(rail, surface('rail3d', { side: THREE.DoubleSide, past: true }), { cast: true });
   G.add(app.railG);
   fill();
 }
@@ -332,7 +340,7 @@ function lots(list) {
       }
   }
   for (const k in by) {
-    const m = mesh(by[k], surface(k));
+    const m = mesh(by[k], surface(k), { order: 1 });
     app.pick.push(m);
     T.add(m);
   }

@@ -5,7 +5,7 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { renderer, scene } from '../scene/renderer.js';
 import { lampCells, PER } from './lampcells.js';
-import { KINDS, lit, NOISE, SHOP_LIGHT } from './lamplit.js';
+import { KINDS, LEFT, lit, NOISE, SHOP_LIGHT } from './lamplit.js';
 import { glow, NIGHT } from './night.js';
 
 const WIDE = 2048; // points across the map of the ground
@@ -37,7 +37,6 @@ export function setLamps(list) {
 
 /** Added to the picture, and nothing behind it gets darker. */
 export const ADDS = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-export const uFar = { value: 0 }; // how fast things fade with distance. render.js sets it
 
 let glows = null;
 /** Draws them for all the lamps there are. */
@@ -51,7 +50,7 @@ function shines(list) {
       i.instanceCount = list.length;
       return i;
     },
-    tints = { uLampGlow: glow, uFar, uTint: lit.uTint },
+    tints = { uLampGlow: glow, uFar: lit.uFar, uTint: lit.uTint },
     halo = new THREE.Mesh(
       geometry(new THREE.PlaneGeometry(2, 2)),
       new THREE.ShaderMaterial({
@@ -60,7 +59,7 @@ function shines(list) {
         vertexShader: `
         attribute vec4 lamp;
         uniform vec2 uSize;
-        uniform float uFar;
+        uniform vec2 uFar;
         varying vec2 vAt;
         varying vec2 vHow; // the kind, and how much of it is left
         void main() {
@@ -70,7 +69,7 @@ function shines(list) {
           at.xyz *= 1.0 - min(1.4 / far, 0.3);
           at.xy += position.xy * size;
           vAt = position.xy;
-          vHow = vec2(lamp.w, exp(-pow(far * uFar, 1.35)) * smoothstep(1.0, 0.75, normalize(cameraPosition - lamp.xyz).y));
+          vHow = vec2(lamp.w, ${LEFT('far')} * smoothstep(1.0, 0.75, normalize(cameraPosition - lamp.xyz).y));
           gl_Position = projectionMatrix * at;
         }`,
         fragmentShader: `
@@ -95,7 +94,7 @@ function shines(list) {
         vertexShader: `
         attribute vec4 lamp;
         uniform vec3 uBeam;
-        uniform float uFar;
+        uniform vec2 uFar;
         varying vec3 vOut;
         varying vec3 vTo;
         varying float vDown;
@@ -108,7 +107,7 @@ function shines(list) {
           vDown = down;
           float far = length(cameraPosition.xz - lamp.xz);
           // only the lamps of the streets throw all of it down
-          vLeft = (lamp.w < 0.5 ? 1.0 : 0.0) * smoothstep(9.0, 26.0, far) * exp(-pow(far * uFar, 1.35));
+          vLeft = (lamp.w < 0.5 ? 1.0 : 0.0) * smoothstep(9.0, 26.0, far) * ${LEFT('far')};
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
         fragmentShader: `

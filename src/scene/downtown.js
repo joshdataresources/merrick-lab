@@ -7,6 +7,8 @@ import { acc, clearGroup, ground, lines, mesh, pushPrism } from './geometry.js';
 import { C, surface } from './materials.js';
 import { buildContext } from './context.js';
 import { buildDesignContext, buildDesignScene, designOutline, tint } from './design.js';
+import { textures } from './grain.js';
+import { buildSuburb } from './outskirts.js';
 import { renderer, scene } from './renderer.js';
 import * as life from '../life/life.js';
 
@@ -14,6 +16,7 @@ import * as life from '../life/life.js';
 export function redraw() {
   buildContext();
   buildDesignContext();
+  buildSuburb();
   buildDowntownScene();
   life.rebuild();
 }
@@ -25,6 +28,7 @@ export function buildDowntownScene() {
   }
   const G = (app.town = new THREE.Group());
   scene.add(G);
+  textures();
   app.pick = [];
   if (onBoard()) buildDesignScene(G);
   else {

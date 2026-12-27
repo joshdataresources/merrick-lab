@@ -4,6 +4,7 @@ import { punched } from '../look/holes.js';
 import { TOWN } from '../look/palette.js';
 import { skin } from '../look/skins.js';
 import { night } from '../look/night.js';
+import { textured } from './grain.js';
 import { renderer, scene } from './renderer.js';
 
 /** The colors of the town as they are now. They go from the ones for the day to the ones for the night, and each stays the same object. */
@@ -26,6 +27,7 @@ function readColors() {
     }
     // the block that is commercial and T5 at once: between the two, with stripes on the lot
     set.zmix = set.zcommercial.clone().lerp(set.zT5, 0.5);
+    set.infield = set.paving.clone(); // the bare ground of the ball fields
     // the facades of parking are as bright as the fronts of the buildings, by day and at night
     for (const n in TOWN.decks) set[n] = new THREE.Color(TOWN.decks[n]).multiplyScalar(bright);
   }
@@ -51,8 +53,11 @@ export function fade(n) {
   dataset.sky = n > 0.5 ? 'night' : 'day';
 }
 
-/** The material of a surface, by the name of its color. It is set back a hair, so the lines along its edges always show. */
-export function surface(name, o) {
+/**
+ * The material of a surface, by the name of its color. It is set back a hair, so the lines along its edges always show.
+ * past: it is past the edge of the board, or goes on there, so it fades.
+ */
+export function surface(name, { past, ...o } = {}) {
   // leaves and thin metal show from behind too
   if (/^deck(leaf|panel)/.test(name)) o = { ...o, side: THREE.DoubleSide };
   if (app.look) return skin(name, o);
@@ -60,7 +65,9 @@ export function surface(name, o) {
     m.color.copy(C[name]);
     if (TOWN.decks[name]) m.emissive.copy(C[name]).multiplyScalar(0.15);
   });
-  return name.startsWith('deckpanel') && !app.drawing ? punched(m) : m;
+  if (app.drawing) return m;
+  // the floors of blocks have a texture of their own
+  return name.startsWith('deckpanel') ? punched(m) : o.map ? m : textured(m, name, past);
 }
 
 export let floorTex;

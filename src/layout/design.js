@@ -54,6 +54,9 @@ export const readGrid = (data) =>
     layers: [],
   }));
 
+/** Whether a paved shape is the bare ground of a ball field. In the model that is paving too: around a patch of lawn, and larger than the plaza that also has one. */
+export const isInfield = ([out, lawn]) => !!lawn && [0, 1].every((k) => Math.max(...out.map((p) => p[k])) - Math.min(...out.map((p) => p[k])) > 120);
+
 /** The buildings that stay, and the two drawn parks: the ground they cover. */
 export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park, main: !!s.main }));
 

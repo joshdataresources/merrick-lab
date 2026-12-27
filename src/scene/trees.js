@@ -2,6 +2,7 @@
 // the Render look, which are made of leaves, and the same size.
 import THREE from '../three-global.js';
 import { C, DAY, follow } from './materials.js';
+import { shared } from './shared.js';
 
 const dice = (seed) => () => {
   seed = (seed * 16807) % 2147483647;
@@ -53,11 +54,7 @@ function crown({ ring, out, puff, top, seed }, few) {
     ys = p.filter((_, i) => i % 3 === 1),
     [lo, hi] = [Math.min(...ys), Math.max(...ys)];
   for (let i = 0; i < p.length; i += 3) ((p[i] /= wide), (p[i + 1] = ((p[i + 1] - lo) / (hi - lo)) * 2 - 1), (p[i + 2] /= wide));
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
+  return shared({ position: [3, p], normal: [3, nn], color: [3, col] });
 }
 
 const shapes = {};

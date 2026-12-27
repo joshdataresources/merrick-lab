@@ -124,8 +124,11 @@ export function pushRibbon(A, pts, w, y) {
   }
 }
 
-/** seed: gives a number for each id, that the material gets as home. */
-export function mesh(A, mat, { cast = false, receive = true, seed } = {}) {
+/**
+ * seed: gives a number for each id, that the material gets as home. order: 0 is drawn first. The ground comes after what stands on
+ * it and the lowest of it last, so the graphics card does not color what is covered anyway.
+ */
+export function mesh(A, mat, { cast = false, receive = true, seed, order = 0 } = {}) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
@@ -140,6 +143,7 @@ export function mesh(A, mat, { cast = false, receive = true, seed } = {}) {
   const m = new THREE.Mesh(g, mat);
   m.castShadow = cast;
   m.receiveShadow = receive;
+  if (!app.drawing) m.renderOrder = order; // in the line drawing, which of two surfaces that touch is on top depends on it
   m.userData.own = A.own;
   return m;
 }

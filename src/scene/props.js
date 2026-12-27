@@ -13,6 +13,7 @@ import { skin } from '../look/skins.js';
 import { lamplit } from '../look/lamplit.js';
 import { glow, night, NIGHT } from '../look/night.js';
 import { acc, ground, mesh, pushFlat, pushPrism } from './geometry.js';
+import { textured } from './grain.js';
 import { C, follow } from './materials.js';
 
 const RAIL = 3.4, // ft, the railing of a balcony
@@ -111,7 +112,7 @@ function dressed(name) {
         : name === 'rail'
           ? lambert('#4a4f55', { alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide })
           : name === 'grass'
-            ? follow(new THREE.MeshLambertMaterial(), (l) => l.color.copy(C.grass))
+            ? textured(follow(new THREE.MeshLambertMaterial(), (l) => l.color.copy(C.grass)), 'grass')
             : lambert(name === 'unit' ? '#a9adb0' : TOWN.trim);
   }
   m.userData.keep = true;

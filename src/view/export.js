@@ -7,8 +7,10 @@ import { pass } from '../look/pass.js';
 import { night } from '../look/night.js';
 import { clock } from '../look/sun.js';
 import { show as showLife } from '../life/life.js';
+import { even } from '../scene/background.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { C, fade } from '../scene/materials.js';
+import { showSuburb } from '../scene/outskirts.js';
 import { pcam, renderer, scene } from '../scene/renderer.js';
 import { say, setTool } from '../ui/blocks.js';
 import { clear } from '../ui/pointer.js';
@@ -71,14 +73,14 @@ const gray = pass(
 );
 
 const bytes = (canvas) => new Promise((ok, no) => canvas.toBlob((b) => (b ? b.arrayBuffer().then((a) => ok(new Uint8Array(a))) : no(new Error('no picture'))), 'image/png'));
-/** Takes what is on the screen's canvas now, at the size of the pictures. behind: the color where nothing is drawn. */
-function copy(w, h, behind = '#fff') {
+/** Takes what is on the screen's canvas now, at the size of the pictures. */
+function copy(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
-  g.fillStyle = behind;
+  g.fillStyle = '#fff';
   g.fillRect(0, 0, w, h);
   g.drawImage(renderer.domElement, 0, 0, w, h);
   return c;
@@ -221,12 +223,11 @@ export async function exportView() {
       result();
       render = copy(w, h);
     } else {
-      const waves = app.plainScene[app.plainScene.length - 1];
-      waves.visible = false;
+      // one even color in place of the waves, and the suburb fades into that
+      even(new THREE.Color('#fff').lerp(C['wave-a'], night.value));
       renderer.setRenderTarget(null);
       renderer.render(scene, app.cam);
-      render = copy(w, h, `#${new THREE.Color('#fff').lerp(C['wave-a'], night.value).getHexString()}`);
-      waves.visible = true;
+      render = copy(w, h);
     }
     const light = lightNow();
     app.drawing = app.look ? 'slim' : 'round'; // the trees as they are in the render
@@ -235,6 +236,7 @@ export async function exportView() {
     redraw();
     app.context.visible = app.S.today;
     app.designG.visible = !app.S.today;
+    showSuburb(false); // the lines and the depth are of the board
     app.treeG.visible = app.designTrees.visible = app.S.trees;
     const { drawing, depth, ends } = linesAndDepth(w, h),
       two = (n) => String(n).padStart(2, '0'),

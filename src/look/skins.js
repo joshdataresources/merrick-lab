@@ -9,7 +9,7 @@ import { glow, NIGHT } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', far: 'far', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', deckslat: 'slat', deckrail: 'slat' };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', grass: 'grass', land: 'grass', open: 'earth', infield: 'earth', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', deckslat: 'slat', deckrail: 'slat' };
 const ROUGH = { glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. leaf: how much sun comes through one. */
@@ -101,8 +101,6 @@ const SKIN = {
       c = mix(c, vec3(0.3, 0.2, 0.06), 0.8 * step(0.93, hash(floor(g * 2.2))) * step(length(fract(g * 2.2) - 0.5), 0.16) * (1.0 - smoothstep(0.05, 0.3, px)));
     }
     if (!lawn) c = vec3(0.4, 0.38, 0.35) * (0.9 + 0.22 * cloudy(g * 0.13)) * (1.0 - 0.35 * max(ruled(g.x, 12.0, 0.12, px), ruled(g.y, 12.0, 0.12, px)));`,
-  far: `
-    c *= 0.62 + 0.7 * cloudy(g * 0.012);`,
   earth: `
     c *= 0.8 + 0.4 * cloudy(g * 0.07);
     c *= 1.0 + (noise(g * 7.0) - 0.5) * 0.14 * (1.0 - smoothstep(0.06, 0.5, px));

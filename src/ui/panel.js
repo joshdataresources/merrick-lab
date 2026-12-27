@@ -12,6 +12,7 @@ import { setLook } from '../look/render.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { fountainIn, hasOwnPaths } from '../scene/garden.js';
 import { placeNames } from '../scene/loop.js';
+import { showSuburb } from '../scene/outskirts.js';
 import { fill, toTop } from './card.js';
 import { exportView } from '../view/export.js';
 import { eye, EYE, leave, setEye } from '../view/street.js';
@@ -278,7 +279,9 @@ export function show() {
   app.context.visible = !on;
   app.designG.visible = on;
   // a building is shaped without the trees in front of it. A park and the street have theirs
-  app.treeG.visible = app.designTrees.visible = app.S.trees && (!app.detail || app.detail.park || !!app.street);
+  const trees = app.S.trees && (!app.detail || app.detail.park || !!app.street);
+  app.treeG.visible = app.designTrees.visible = trees;
+  showSuburb(on, trees);
   blocks.show();
   $('panel').hidden = !!app.detail;
   $('legend').hidden = (app.look && !app.S.colors && !app.S.uses) || !!app.detail;

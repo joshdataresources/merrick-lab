@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import data from '../../src/data/design.json';
 import { minus, overlap, pairs, polyArea } from '../../src/layout/clip.js';
 import { inside } from '../../src/layout/edits.js';
-import { readDesign, readGrid } from '../../src/layout/design.js';
+import { readDesign, readGrid, isInfield } from '../../src/layout/design.js';
 
 const plan = readDesign(data);
 
@@ -128,6 +128,33 @@ describe('the design streets', () => {
       if (x < -760 && y > 0 && onRoad([x, y])) n++;
     }
     expect(n).toBe(0);
+  });
+});
+
+describe('the trees', () => {
+  it('are none of them in the air: a raised one is in the main park, on a parking deck or, as in the model, on a house', () => {
+    const under = [...data.stays.find((s) => s.main).p.map((p) => p.map(pairs)), ...plan.filter((b) => b.deck).flatMap((b) => b.layers.flatMap((l) => l.polys))],
+      house = ([x, y]) => {
+        for (let i = 0; i < data.houses.length; i += 15) {
+          const [x0, y0, x1, y1] = data.houses.slice(i, i + 4).map((v) => v / 10);
+          if (x > x0 - 1 && x < x1 + 1 && y > y0 - 1 && y < y1 + 1) return true;
+        }
+        return false;
+      },
+      floating = [];
+    for (let i = 0; i < data.trees.length; i += 5) {
+      const [x, y, z] = data.trees.slice(i, i + 3);
+      if (z > 3 && !house([x, y]) && !under.some((p) => inside(p, [x, y]))) floating.push([x, y, z]);
+    }
+    expect(floating).toEqual([]);
+  });
+});
+
+describe('the ball fields', () => {
+  it('have two infields of bare ground, and no other paving is one', () => {
+    const found = data.land.paving.map((p) => p.map(pairs)).filter(isInfield);
+    expect(found.length).toBe(2);
+    for (const [out] of found) for (const k of [0, 1]) expect(Math.round(Math.max(...out.map((p) => p[k])) - Math.min(...out.map((p) => p[k])))).toBe(149);
   });
 });
 

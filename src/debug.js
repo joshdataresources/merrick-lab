@@ -70,6 +70,8 @@ export function init() {
     /** How far the still picture of the Render look is, 0 to 1. */
     still: progress,
     info: () => ({ ...renderer.info.render }),
+    /** What shows past the edge of the board: its houses, and its trees. */
+    around: () => ({ homes: app.suburb.visible, trees: app.suburb.visible && app.suburbTrees.visible }),
     /** The time that is set, how dark it is, and the sun on the map: how strong, and the way to it. */
     light: () => ({ day: app.S.day, hour: app.S.hour, night: night.value, sun: sun.intensity, toSun: sun.position.clone().normalize().toArray() }),
     /** What is up on the map, or ahead on the street, in degrees clockwise from true north. */

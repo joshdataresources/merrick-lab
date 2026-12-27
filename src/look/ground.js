@@ -1,8 +1,7 @@
 // The wear of the streets in the Render look: one thin layer over the asphalt that only makes it darker or lighter, so it is
 // lit by whatever lights the street, by day and at night. Where it goes is in wear.js. How strong it is, is here.
 import THREE from '../three-global.js';
-import { NOISE } from './lamplit.js';
-import { uFar } from './lamps.js';
+import { LEFT, lit, NOISE } from './lamplit.js';
 import { CURB, DIRT, feet, wear } from './wear.js';
 
 /** How much darker or lighter each kind makes the ground, where 1 changes nothing. */
@@ -32,7 +31,7 @@ const material = () =>
     blendDst: THREE.ZeroFactor,
     blendSrcAlpha: THREE.ZeroFactor,
     blendDstAlpha: THREE.OneFactor,
-    uniforms: { uFar },
+    uniforms: { uFar: lit.uFar },
     vertexShader: `
     attribute vec4 mark;
     attribute vec3 what;
@@ -47,7 +46,7 @@ const material = () =>
       gl_Position = projectionMatrix * viewMatrix * at;
     }`,
     fragmentShader: `
-    uniform float uFar;
+    uniform vec2 uFar;
     varying vec4 vMark;
     varying vec3 vWhat;
     varying vec3 vAt;
@@ -121,7 +120,7 @@ const material = () =>
       }
       // in the haze there is less of it, and none far away
       float l = distance(vAt, cameraPosition);
-      gl_FragColor = vec4(mix(vec3(1.0), max(k, 0.0), exp(-pow(l * uFar, 1.35))), 1.0);
+      gl_FragColor = vec4(mix(vec3(1.0), max(k, 0.0), ${LEFT('l')}), 1.0);
     }`,
   });
 

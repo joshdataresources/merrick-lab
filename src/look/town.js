@@ -3,6 +3,7 @@
 // ones of the Render look, in facade.js. The white look and the zone colors stay plain massing.
 import THREE from '../three-global.js';
 import { frontKind, shopStyle, STYLES, styleOf } from './facade.js';
+import { GRAIN, grain } from '../scene/grain.js';
 import { night } from './night.js';
 import { TOWN } from './palette.js';
 import { FILL, SCREENS } from './screens.js';
@@ -25,6 +26,7 @@ uniform float uKind; // 0 a wall with windows, 1 bands of glass, 2 shops, 3 shop
 uniform vec3 uRoof;
 uniform vec3 uTrim;
 uniform vec3 uPane;
+${GRAIN}
 float rnd(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }
 ${SCREENS}`;
@@ -32,7 +34,8 @@ ${SCREENS}`;
 const BODY = `
   vec3 lit = vec3(0.0);
   if (vBay.x == 0.0) {
-    diffuseColor.rgb = uRoof;
+    vec2 g = onStreets(vAt);
+    diffuseColor.rgb = uRoof * (1.0 + FLAT);
   } else {
     vec2 soft = max(fwidth(vFloor * vBay), vec2(1e-4));
     vec2 at = vec2((fract(vFloor.x) - 0.5) * vBay.x, vFloor.y * vBay.y);
@@ -108,6 +111,7 @@ function build(kind, style, seed) {
     first = fronts ? list : [list[seed % list.length]],
     m = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const own = {
+    ...grain,
     uNight: night, // at night the walls go dim and windows light up
     uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, fronts ? w.pair || 1 : 1e4) },
     uDoor: { value: kind === 'shops' ? 1 : 0 },

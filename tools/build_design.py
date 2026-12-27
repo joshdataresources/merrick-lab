@@ -423,6 +423,8 @@ print("houses touching a street:", sum(1 for h in home if h.intersection(street)
 trees = [x for x in D["trees"] if not street.contains(Point(x[0], x[1]))]
 print("trees left out under squared corners:", sum(1 for x in trees if x[2] < 3 and built.buffer(-2).contains(Point(x[0], x[1]))))
 trees = [x for x in trees if x[2] >= 3 or not built.buffer(-2).contains(Point(x[0], x[1]))]
+# one tree at the west edge hangs 87 ft up in the model, higher than anything a tree could stand on there, so it goes on the ground
+trees = [[*x[:2], 0, *x[3:]] if x[2] > 40 else x for x in trees]
 print("trees left out of the new streets:", len(D["trees"]) - len(trees))
 paint = {k: unary_union([solid(pairs(f)).buffer(PAINT_EXTRA, join_style=2) for f in fs]) for k, fs in D["paint"].items()}
 

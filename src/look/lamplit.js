@@ -2,6 +2,7 @@
 // It starts no renderer, so the shapes that are lit by lamps can be made without a browser too.
 import THREE from '../three-global.js';
 import { PER } from './lampcells.js';
+import { edge, EDGE } from './edge.js';
 import { glow, NIGHT } from './night.js';
 
 export const KINDS = [NIGHT.lamp, NIGHT.small, NIGHT.roof]; // a lamp has the number of its kind
@@ -16,10 +17,19 @@ export const lit = {
   uKind: { value: KINDS.map((k) => new THREE.Vector4(k.high, k.reach, k.bright, k.up)) },
   uTint: { value: KINDS.map((k) => new THREE.Vector3(...k.color)) },
   uSpill: { value: null },
-  // and the haze: the sky, which is what things fade into, and how fast they do
+  // and the haze: the sky, which is what things fade into, how fast they do, and from how many ft on
   uSky: { value: null },
-  uHaze: { value: 0 },
+  uFar: { value: new THREE.Vector2() },
+  // what is behind a view without a horizon, with 1 when there is none, and how high the picture is in pixels
+  uPlain: { value: new THREE.Vector4() },
+  uHigh: { value: 1 },
+  // the sky under the horizon: how much of the height in it counts, and how bright it is straight down
+  uUnder: { value: new THREE.Vector2(0.3, 1) },
+  ...edge,
 };
+
+/** How much is left of something that glows, so many ft away. Needs uFar. */
+export const LEFT = (ft) => `exp(-pow(max(${ft} - uFar.y, 0.0) * uFar.x, 1.35))`;
 
 export const LAMPS = `
 uniform float uLampGlow;
@@ -58,17 +68,32 @@ vec3 lampsOn(vec3 p, vec3 n, float soft) {
   if (h < 24.0 && p.y > -1.0) sum += texture2D(uSpill, onBoard(p.xz + n.xz * 3.0)).rgb * exp(-h * h / 90.0) * (n.y > 0.5 ? 1.0 : mix(0.42, 0.3, flat_));
   return sum * uLampGlow;
 }`;
-/** The haze: what is far away takes the color of the sky behind it. at: the name of the place in the scene. */
-export const HAZE = `
+/** What is behind everything: skyAt(d) in a direction, and plainAt(y) for a view without a horizon, y from 0 to 1 up the picture. */
+export const SKY = `
 uniform sampler2D uSky;
-uniform float uHaze;
-vec3 hazy(vec3 c, vec3 at) {
-  if (uHaze <= 0.0) return c;
-  vec3 d = at - cameraPosition;
-  float l = length(d), f = 1.0 - exp(-pow(l * uHaze, 1.35));
-  d.y = max(abs(d.y) * 0.3, l * 0.012);
+uniform vec4 uPlain;
+uniform vec2 uUnder;
+vec3 skyAt(vec3 d) {
   d /= length(d);
-  return mix(c, texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb, f);
+  // the land out there has the color of the sky over it. Seen from above it is darker at night, further down more so
+  float dark = mix(1.0, uUnder.y, smoothstep(0.0, 0.3, -d.y));
+  d.y = max(d.y < 0.0 ? -d.y * uUnder.x : d.y, 0.012);
+  d /= length(d);
+  return texture2D(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb * dark;
+}
+vec3 plainAt(float y) { return uPlain.rgb * uUnder.y * mix(0.75, 1.25, y); }`;
+/** The haze: what is far away takes the color of what is behind it, and so does what is past the edge of the board. at: the place in the scene. */
+export const HAZE = `
+${SKY}
+${EDGE}
+uniform vec2 uFar;
+uniform float uHigh;
+vec3 hazy(vec3 c, vec3 at) {
+  float gone = goneAt(at.xz);
+  if (uPlain.w > 0.5) return gone > 0.0 ? mix(c, plainAt(gl_FragCoord.y / uHigh), gone) : c;
+  vec3 d = at - cameraPosition;
+  // things that stand out over the horizon fade like the ones under it
+  return mix(c, skyAt(vec3(d.x, -abs(d.y), d.z)), max(gone, 1.0 - ${LEFT('length(d)')}));
 }`;
 /** The part of a shader that adds it. at: the name of the place in the scene. face: the way it faces, where that is not its normal. */
 export const addLamps = (at, soft = '0.0', face = '') => `

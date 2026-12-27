@@ -1,7 +1,8 @@
 // The lights of cars, buses and trains at night, in the Render look: what they throw on the road, red behind them, and the shine
 // of the lamps. They go where the cars go, and like them they lie over the still picture. The settings are in look/night.js.
 import THREE from '../three-global.js';
-import { ADDS, uFar } from '../look/lamps.js';
+import { LEFT, lit } from '../look/lamplit.js';
+import { ADDS } from '../look/lamps.js';
 import { glow, NIGHT } from '../look/night.js';
 import { BODIES } from './carbodies.js';
 import { over } from './models.js';
@@ -51,11 +52,11 @@ function one(mesh, at, ends, road) {
     new THREE.ShaderMaterial({
       ...ADDS,
       side: THREE.DoubleSide,
-      uniforms: { ...over, uFar, uGlow: glow, uCar: { value: new THREE.Vector3(NIGHT.car.front, NIGHT.car.back, NIGHT.car.glare) }, uEnds: { value: new THREE.Vector2(...ends) } },
+      uniforms: { ...over, uFar: lit.uFar, uGlow: glow, uCar: { value: new THREE.Vector3(NIGHT.car.front, NIGHT.car.back, NIGHT.car.glare) }, uEnds: { value: new THREE.Vector2(...ends) } },
       vertexShader: `
       attribute vec2 corner;
       attribute float part;
-      uniform float uFar;
+      uniform vec2 uFar;
       varying vec2 vAt;
       varying float vPart;
       varying float vLeft;
@@ -67,7 +68,7 @@ function one(mesh, at, ends, road) {
         vAt = corner;
         vPart = part;
         vAlong = on.x;
-        vLeft = exp(-pow(far * uFar, 1.35));
+        vLeft = ${LEFT('far')};
         if (part > 1.5) {
           // lamps shine at who is in front of them
           float seen = dot(ahead, normalize(-at.xyz));
