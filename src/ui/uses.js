@@ -22,18 +22,20 @@ export function boxed(id, on, b) {
 }
 /**
  * Shops and two floors of parking, as checkboxes that always show. They are on the card and up close. more: where to set the
- * other floors, for the explanation.
+ * other floors, for the explanation. short: with the note on parking in the explanation too.
  */
-export function useBoxes(b, more) {
+export function useBoxes(b, more, short = false) {
   const now = stackOf(b),
+    parks = floorsOf(b).some((l) => useOf(b, l) === 'parking'),
+    note = 'Ramp not drawn. Spaces are approximate.',
     box = (id, label, on) => {
       const next = after(id, !on, now),
         off = !on && !stackFits(b, next);
       return `<label${off ? ` class="off" title="This needs ${next.shops + next.parking + (next.parking > 0)} floors."` : ''}><input type="checkbox" id="${id}" data-key="${id}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''} />${label}</label>`;
     };
-  return `<h3 class="next">Ground floor uses${help(`Shops take the ground floor and parking the next ones, two at most. Without shops, parking starts on the ground. The rest is homes or offices, as in Use on the card. ${more}`, 'ground floor uses')}</h3>
+  return `<h3 class="next">Ground floor uses${help(`Shops take the ground floor and parking the next ones, two at most. Without shops, parking starts on the ground. The rest is homes or offices, as in Use on the card. ${more}${short && parks ? ` ${note}` : ''}`, 'ground floor uses')}</h3>
     <div class="boxes" role="group" aria-label="Ground floor uses">${box('useShops', 'Shops', now.shops)}${box('usePark1', 'Parking F1', now.parking > 0)}${box('usePark2', 'Parking F2', now.parking > 1)}</div>
-    ${floorsOf(b).some((l) => useOf(b, l) === 'parking') ? '<p class="note">Ramp not drawn. Spaces are approximate.</p>' : ''}`;
+    ${parks && !short ? `<p class="note">${note}</p>` : ''}`;
 }
 
 /** The floor area of some buildings for each use there is, and all of it, as [name, text]. */

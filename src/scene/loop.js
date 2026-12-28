@@ -6,6 +6,7 @@ import { bounds } from '../layout/shape.js';
 import { onMap, pops } from './design.js';
 import * as look from '../look/render.js';
 import { tickBackground } from './background.js';
+import { finer } from './trees.js';
 import { renderer, scene } from './renderer.js';
 import * as life from '../life/life.js';
 
@@ -56,6 +57,7 @@ export function frame() {
   pops();
   if (app.look) look.draw();
   else {
+    if (finer(app.designTrees, life.scaleNow())) renderer.shadowMap.needsUpdate = true;
     app.cam.layers.enable(life.LAYER);
     renderer.render(scene, app.cam);
   }

@@ -10,6 +10,7 @@ import { placeOf, standing, zoneBefore } from '../layout/board.js';
 import { groundOf, LEAST, MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
 import { isPark } from '../layout/garden.js';
+import { PARKS } from '../layout/parks.js';
 import { sizeText } from '../layout/shape.js';
 import { hasGate } from '../layout/gate.js';
 import { addressOn, facing } from '../layout/streets.js';
@@ -68,24 +69,24 @@ const walk = (b) => (b.min === undefined ? '' : row('Walk to the station', `${fm
 
 // ---- What is on the lot: a building, parking or a park
 
-const TYPES = { building: 'Building', deck: 'Parking', park: 'Park' };
+const TYPES = { building: 'Building', deck: 'Parking', ...Object.fromEntries(Object.entries(PARKS).map(([k, { name }]) => [k, name])) };
 /** The type of what is picked, or nothing for a lot with none of them on it. */
 function kindOf(b) {
   const on = b.cell ? app.P[standing(app.P, b.id)] : b;
-  return on.cell ? (isPark(b, app.parkGone) ? 'park' : '') : on.deck || on.lot ? 'deck' : 'building';
+  return on.cell ? (isPark(b, app.parkGone) ? (b.kind ?? 'park') : '') : on.deck || on.lot ? 'deck' : 'building';
 }
 /** The change that picking another type makes. */
 function turnInto(b, as) {
-  if (as === 'park') return { do: 'makePark', ids: b.cell ? [b.id] : b.cells };
+  if (PARKS[as]) return PARKS[kindOf(b)] ? { do: 'garden', id: b.id, kind: as } : { do: 'makePark', ids: b.cell ? [b.id] : b.cells, kind: as };
   const id = b.cell ? standing(app.P, b.id) : b.id;
   return { do: 'put', id, as, fit: app.S.fit, ...floorsAt(id, as) };
 }
-const NOT = { building: 'Nothing can be built here in this zone. Give the lot another zone first.', deck: 'No parking can go here in this zone. Give the lot another zone first.', park: 'This can not become a park.' };
+const NOT = { building: 'Nothing can be built here in this zone. Give the lot another zone first.', deck: 'No parking can go here in this zone. Give the lot another zone first.', park: 'This can not become a park.', drawn: 'This park keeps the layout from your Blender design.' };
 /** The menu for the type. One that this can't become is off, and the explanation says why. */
 function type(b) {
   const on = kindOf(b),
     off = Object.keys(TYPES).filter((k) => k !== on && !would(turnInto(b, k)));
-  return `<h3>Modify object</h3>${labeled('type', 'Type', ['What stands here goes when you pick another one.', ...new Set(off.map((k) => NOT[k]))].join(' '), `<select id="type">${on ? '' : `<option value="" selected>${b.build ? 'Open lot' : 'None'}</option>`}${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${k === on ? 'selected' : ''} ${off.includes(k) ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}`;
+  return `<h3>Modify object</h3>${labeled('type', 'Type', ['What stands here goes when you pick another one.', ...new Set(off.map((k) => NOT[PARKS[k] ? (PARKS[on] ? 'drawn' : 'park') : k]))].join(' '), `<select id="type">${on ? '' : `<option value="" selected>${b.build ? 'Open lot' : 'None'}</option>`}${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${k === on ? 'selected' : ''} ${off.includes(k) ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}`;
 }
 
 /** What a block fills. The one that is there now can say neither, when it was stretched or moved. off: a choice that would change nothing. */
@@ -188,14 +189,14 @@ function parkInfo(b) {
   const clear = b.main ? button('parkOff', 'Clear') : zoneBefore(app.state, b) ? button('endPark', 'Clear', `Takes the park away. The lot is ${ZONES[zoneBefore(app.state, b)].short} again.`) : '';
   return `<div class="inner">${b.kept ? '' : type(b)}<h3>Park details</h3>
     ${b.kept ? '' : zone(b.zone)}
-    ${buttons(button('shapePark', 'Modify park design details', 'Trees, paths, and a fountain where you want it.', true), clear)}</div>
+    ${buttons(button('shapePark', 'Modify park design details', 'Trees, paths, benches, a fountain and a gazebo, and another arrangement of them.', true), clear)}</div>
     ${specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Width and depth', sizeText(b.foot)), b.kept ? row('Zone', ZONES[b.zone].name) : today([b]), walk(b)], b.main ? '<p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>' : '')}`;
 }
 const restore = (b) => (b.main || (app.parkGone && b.cells?.some((i) => app.P[i].main)) ? buttons(button('parkOn', 'Restore main park')) : '');
 
 /** A lot: its zone, its size and what can go on it. */
 function lotInfo(b) {
-  if (kindOf(b) === 'park') return parkInfo(b);
+  if (PARKS[kindOf(b)]) return parkInfo(b);
   if (b.held) return heldInfo(b);
   if (b.kept) return fieldsInfo(b);
   const free = area(b.free),
@@ -294,7 +295,7 @@ function title(b) {
   const on = address(b);
   if (b.cell) {
     if (b.main) return app.parkGone ? 'Main park, cleared' : 'Main park';
-    const what = b.zone === 'park' ? 'Park' : b.build && !b.stays.length && standing(app.P, b.id) === b.id ? 'Open lot' : 'Lot';
+    const what = b.zone === 'park' ? (PARKS[b.kind] ?? PARKS.park).name : b.build && !b.stays.length && standing(app.P, b.id) === b.id ? 'Open lot' : 'Lot';
     const [held] = b.held || [];
     return placeOf(b) ?? (held !== undefined ? HELD[app.board.stays[held].is] : on ? `${what}, ${on}` : b.zone === 'park' ? what : `${what}, ${ZONES[b.zone].short}`);
   }
@@ -331,7 +332,7 @@ export function info() {
   if ($('main')) $('main').onchange = () => change({ do: 'main', id: b.id, to: $('main').value });
   for (const what of ['facade', 'front', 'front0', 'front1', 'slats']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
   // what is new gets picked, and that is a building again
-  if ($('type')) $('type').onchange = () => (change(turnInto(b, $('type').value), { pick: true }) ? $('type').value !== 'park' && setLayer('mass') : info());
+  if ($('type')) $('type').onchange = () => (change(turnInto(b, $('type').value), { pick: true }) ? !PARKS[$('type').value] && setLayer('mass') : info());
   for (const [id, fit] of [['fitLot', 'lot'], ['fitBox', 'box']]) on(id, () => ((app.S.fit = fit), hint()));
   // when there is no other shape for it, the mark goes back
   for (const [id, fit] of [['shapeLot', 'lot'], ['shapeBox', 'box']]) on(id, () => change({ do: 'shape', id: b.id, fit }) || info());

@@ -1,5 +1,5 @@
-// Trees for the view from above: a crown of rounded puffs, with bunches of leaves on them, dark where two puffs meet and under
-// the tree, on a trunk that gets wider at the ground. Lighter to draw than the trees of the Render look, which are made of
+// Trees for the view from above: a crown of many lumps under one smooth skin, with bunches of leaves on it, dark in the dips and
+// under the tree, on a trunk that gets wider at the ground. Lighter to draw than the trees of the Render look, which are made of
 // leaves, and the same size.
 import THREE from '../three-global.js';
 import { textured } from './grain.js';
@@ -10,74 +10,116 @@ const dice = (seed) => () => {
   seed = (seed * 16807) % 2147483647;
   return (seed - 1) / 2147483646;
 };
-/** The shapes a crown can have: how many puffs around the middle, how far out they sit, how big they are and how pointed the top is. */
+/**
+ * The shapes a crown can have: how many lumps in the low row and in the one above it, how far out they sit, how big they are and
+ * how high the top is, where 1 is half as wide as the crown.
+ */
 const KINDS = [
-  { ring: 5, out: 0.54, puff: 0.44, top: 0.52, seed: 11 }, // round, like a maple
-  { ring: 4, out: 0.4, puff: 0.42, top: 0.72, seed: 29 }, // taller, like a linden
-  { ring: 6, out: 0.62, puff: 0.4, top: 0.36, seed: 47 }, // wide, like an oak
+  { low: 7, high: 5, out: 0.62, lump: 0.36, top: 0.62, seed: 11 }, // round, like a maple
+  { low: 6, high: 5, out: 0.56, lump: 0.36, top: 0.78, seed: 29 }, // taller, like a linden
+  { low: 8, high: 6, out: 0.68, lump: 0.33, top: 0.5, seed: 47 }, // wide, like an oak
 ];
-const NOOK = 0.34; // how far from another puff it starts to get darker, where 1 is half as wide as the crown
+const BLEND = 24, // how sharp the dips between two lumps are. Less is softer
+  FINE = 6, // the corners along each side of the 20 faces that the skin starts from
+  ROUGH = 3, // and for a view with thousands of trees, or one from so far up that they are small
+  FAR = 1, // and for the suburb past the board
+  SMALL = 0.5; // px for a foot. With fewer, a crown is less than about 18 px wide and gets by with the rougher skin
 
-/** One crown that fills a ball of radius 1. few: fewer puffs, for a view with thousands of trees. */
-function crown({ ring, out, puff, top, seed }, few) {
+/** The lumps of a crown, as [x, y, z, how big]. */
+function lumps({ low, high, out, lump, top, seed }, few) {
   const r = dice(seed),
-    n = few ? 2 : ring,
-    puffs = (k, far, up, size, turn = 0) => Array.from({ length: k }, (_, i) => { const a = (i / k) * 6.283 + turn + r() * 0.7; return [Math.cos(a) * far, up + r() * 0.24, Math.sin(a) * far, size * (0.86 + 0.28 * r())]; }), // prettier-ignore
-    balls = [
-      [0, -0.05, 0, few ? 0.8 : 0.6],
-      ...puffs(n, out, -0.34, few ? puff * 1.2 : puff),
-      // a second row over the first, further in, that stands over its gaps
-      ...(few ? [] : puffs(n - 2, out * 0.62, top * 0.42, puff * 0.86, 0.5)),
-      [0.1 * (r() - 0.5), top, 0.1 * (r() - 0.5), puff * (few ? 1.1 : 0.84)],
-    ],
-    p = [],
-    nn = [],
-    col = [],
-    v = new THREE.Vector3();
+    ring = (n, far, up, size, turn) => Array.from({ length: n }, (_, i) => { const a = ((i + (r() - 0.5) * 0.45) / n) * 6.283 + turn; return [Math.cos(a) * far, up + (r() - 0.5) * 0.24, Math.sin(a) * far, size * (0.86 + 0.28 * r())]; }), // prettier-ignore
+    turn = r() * 6.283;
+  if (few) return [[0, 0, 0, 0.66], ...ring(5, out * 0.88, -0.18, lump * 1.2, turn), ...ring(3, out * 0.6, top * 0.7, lump * 1.15, turn + 0.5)];
+  return [
+    [0, 0, 0, 0.56],
+    ...ring(low, out, -0.2, lump, turn),
+    // the row above stands over the gaps, further in
+    ...ring(high, out * 0.7, top * 0.58, lump * 0.94, turn + 0.4),
+    // and a few hang under it
+    ...ring(4, out * 0.52, -0.52, lump * 0.86, turn),
+    [0.16 * (r() - 0.5), top, 0.16 * (r() - 0.5), lump * 0.95],
+  ];
+}
+/**
+ * How far out the skin is on the way d from the middle. It goes over all of the lumps and runs from one into the next in a curve,
+ * so it has no edge anywhere.
+ */
+function skinAt(balls, d) {
+  let sum = 0;
   for (const [x, y, z, s] of balls) {
-    const g = new THREE.IcosahedronGeometry(1, 1),
-      at = g.attributes.position;
-    const wob = [r() * 9, r() * 9, r() * 9],
-      shade = 0.94 + 0.12 * r();
-    for (let i = 0; i < at.count; i += 3) {
-      const tri = [0, 1, 2].map((k) => {
-        v.fromBufferAttribute(at, i + k).normalize();
-        const d = [v.x, v.y, v.z],
-          // a little uneven, so it is a puff and not a ball
-          l = s * (1 + 0.07 * Math.sin(d[0] * 5 + wob[0]) * Math.sin(d[1] * 6 + wob[1]) + 0.05 * Math.sin(d[2] * 9 + wob[2]));
-        return { q: [x + d[0] * l, y + d[1] * l * 0.94, z + d[2] * l], d };
-      });
-      // what is inside another puff never shows
-      if (tri.every(({ q }) => balls.some(([a, b, c, t]) => (a !== x || b !== y || c !== z) && Math.hypot(q[0] - a, (q[1] - b) / 0.94, q[2] - c) < t * 0.86))) continue;
-      for (const { q, d } of tri) {
-        p.push(...q);
-        // lit as its own puff, and a little as one crown
-        v.set(d[0] * 0.85 + q[0] * 0.3, d[1] * 0.85 + q[1] * 0.3 + 0.12, d[2] * 0.85 + q[2] * 0.3).normalize();
-        nn.push(v.x, v.y, v.z);
-        // darker under the crown, and where it goes in between two puffs
-        const gap = Math.min(...balls.map(([a, b, c, t]) => (a === x && b === y && c === z ? 9 : Math.hypot(q[0] - a, (q[1] - b) / 0.94, q[2] - c) - t))),
-          c = shade * (0.8 + 0.52 * Math.min(1, Math.max(0, (q[1] + 0.8) / 1.6))) * (0.66 + 0.34 * Math.min(1, Math.max(0, gap / NOOK)));
-        col.push(c, c, c * 0.96);
-      }
-    }
+    const on = d[0] * x + d[1] * y + d[2] * z,
+      left = s * s - (x * x + y * y + z * z - on * on);
+    if (left > 0) sum += Math.exp(BLEND * (on + Math.sqrt(left)));
   }
-  // it fits the crown that the model has
-  const wide = Math.max(...p.filter((_, i) => i % 3 !== 1).map(Math.abs)),
-    ys = p.filter((_, i) => i % 3 === 1),
-    [lo, hi] = [Math.min(...ys), Math.max(...ys)];
-  for (let i = 0; i < p.length; i += 3) ((p[i] /= wide), (p[i + 1] = ((p[i + 1] - lo) / (hi - lo)) * 2 - 1), (p[i + 2] /= wide));
-  return shared({ position: [3, p], normal: [3, nn], color: [3, col] });
+  return Math.log(sum) / BLEND + 0.012 * Math.sin(d[0] * 11 + 1) * Math.sin(d[1] * 13) * Math.sin(d[2] * 12 + 2);
 }
 
-/** A trunk 1 high and 1 wide in the middle, wider where it goes into the ground. */
-const trunk = () => new THREE.LatheGeometry([[1.75, -0.5], [1.15, -0.4], [0.95, 0], [0.75, 0.5]].map((p) => new THREE.Vector2(...p)), 6); // prettier-ignore
+/**
+ * One crown in a ball of radius 1: one smooth skin over all of its lumps. fine: how many corners it has. few: with fewer lumps.
+ */
+function crown(kind, fine, few = false) {
+  const balls = lumps(kind, few),
+    g = shared({ position: [3, [...new THREE.IcosahedronGeometry(1, fine).attributes.position.array]] }),
+    at = g.attributes.position,
+    ways = Array.from({ length: at.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(at, i).normalize()),
+    far = ways.map((d) => skinAt(balls, d.toArray())),
+    col = [],
+    [a, b, v] = [0, 1, 2].map(() => new THREE.Vector3());
+  // the top and the bottom of the design, and as wide as it
+  const pts = ways.map((d, i) => d.clone().multiplyScalar(far[i])),
+    wide = Math.max(...pts.flatMap((p) => [Math.abs(p.x), Math.abs(p.z)])),
+    [lo, hi] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
+  pts.forEach((p, i) => at.setXYZ(i, p.x / wide, ((p.y - lo) / (hi - lo)) * 2 - 1, p.z / wide));
+  g.computeVertexNormals();
+  const normal = g.attributes.normal;
+  ways.forEach((d, i) => {
+    // the skin a little way off to six sides: where that is further out, this is a dip, with less light
+    a.set(d.y, -d.x, 0.01).normalize();
+    b.crossVectors(d, a);
+    let around = 0;
+    for (let k = 0; k < 6; k++) {
+      const w = k * 1.0472;
+      around += skinAt(balls, v.copy(d).addScaledVector(a, Math.cos(w) * 0.34).addScaledVector(b, Math.sin(w) * 0.34).normalize().toArray()) / 6;
+    }
+    const dip = Math.min(1, Math.max(-0.35, (around - far[i]) / 0.12)),
+      y = at.getY(i),
+      c = (0.77 + 0.47 * Math.min(1, Math.max(0, (y + 0.9) / 1.7))) * (1 - 0.4 * dip);
+    col.push(c, c, c * 0.96);
+    // lit as its own lump, and a little as one crown
+    v.fromBufferAttribute(normal, i).addScaledVector(d, 0.25).setY(v.y + 0.08).normalize();
+    normal.setXYZ(i, v.x, v.y, v.z);
+  });
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** The same kind of crown for the trees past the edge of the board, which nobody sees up close. */
+export const farCrown = () => crown(KINDS[0], FAR, true);
+
+/** A trunk 1 high and 1 wide in the middle, wider where it goes into the ground, in one curve. */
+const trunk = () => new THREE.LatheGeometry([[1.9, -0.5], [1.3, -0.44], [1, -0.28], [0.75, 0.5]].map((p) => new THREE.Vector2(...p)), 8); // prettier-ignore
 const shapes = {};
 /** Each tree has its own green for the day. At night all of them get darker alike. */
 const darker = (m) => m.color.setRGB(...['r', 'g', 'b'].map((k) => C.crown[k] / DAY.crown[k]));
+/**
+ * The crowns in the skin for how big they are now. scale: px for a foot. The rough one has the same lumps, so nothing jumps.
+ * Says whether they changed, as their shadows are only drawn again when asked.
+ */
+export function finer(trees, scale) {
+  let changed = false;
+  for (const m of trees.children) {
+    const skin = m.userData.skins?.[scale < SMALL ? 1 : 0];
+    if (!skin || m.geometry === skin) continue;
+    m.geometry = skin;
+    changed = true;
+  }
+  return changed;
+}
 /** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
 export function mapTrees(list) {
   const few = list.length > 2500,
-    crowns = (shapes[few] = shapes[few] || KINDS.map((k) => crown(k, few))),
+    crowns = (shapes[few] = shapes[few] || KINDS.map((k) => (few ? [crown(k, ROUGH, true)] : [crown(k, FINE), crown(k, ROUGH)]))),
     G = new THREE.Group(),
     o = new THREE.Object3D(),
     tint = new THREE.Color(),
@@ -86,7 +128,8 @@ export function mapTrees(list) {
   list.forEach((t, i) => sets[(i * 7) % sets.length].push([...t, i]));
   sets.forEach((set, k) => {
     if (!set.length) return;
-    const m = new THREE.InstancedMesh(crowns[k].clone(), textured(follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), 'crown'), set.length);
+    const skins = crowns[k],
+      m = new THREE.InstancedMesh(skins[0], textured(follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), 'crown'), set.length);
     set.forEach(([x, y, z, r, t, i], j) => {
       const a = (i * 0.618034) % 1,
         b = (i * 0.754877) % 1;
@@ -99,6 +142,7 @@ export function mapTrees(list) {
       m.setColorAt(j, tint.copy(greens[Math.floor(a * 3)]).lerp(greens[Math.floor(b * 3)], 0.5).multiplyScalar(0.94 + 0.14 * b));
     });
     m.castShadow = m.receiveShadow = true;
+    if (skins[1]) m.userData.skins = skins;
     G.add(m);
   });
   const trunks = new THREE.InstancedMesh(trunk(), textured(follow(new THREE.MeshLambertMaterial(), (m) => m.color.copy(C.trunk)), 'trunk'), list.length);

@@ -128,6 +128,16 @@ export function common(a, b) {
   return p.length && q.length ? clean(pc.intersection(p.map(tenths), q.map(tenths))) : [];
 }
 
+// hundredths of a foot, and every point stays, so a curve stays one
+const fine = (p) => p.map((r) => r.map(([x, y]) => [Math.round(x * 100), Math.round(y * 100)]));
+const smoothly = (found) => found.map((p) => p.map((r) => r.slice(0, -1).map(([x, y]) => [x / 100, y / 100])).filter((r, i) => r.length > 2 && Math.abs(ringArea(r)) > (i ? 4 : 1))).filter((p) => p.length);
+/** join, common and minus for shapes with curves. */
+export const curved = {
+  join: (polys) => (polys.length ? smoothly(pc.union(...polys.map((p) => [fine(p)]))) : []),
+  common: (a, b) => (a.length && b.length ? smoothly(pc.intersection(a.map(fine), b.map(fine))) : []),
+  minus: (polys, others) => (polys.length && others.length ? smoothly(pc.difference(polys.map(fine), others.map(fine))) : polys),
+};
+
 /** The ground a polygon passes over when it slides by [dx, dy]. Holes are filled. */
 export const sweep = (poly, [dx, dy]) => {
   const r = poly[0],

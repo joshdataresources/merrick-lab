@@ -64,7 +64,7 @@ test('the options of a tool open under it, as they are drawn, and what is picked
     expect(Object.values(await ways.nth(i).boundingBox()).map((v) => Math.round(v))).toEqual([196 + i * 44, 89, 40, 36]);
   }
   // the card with the objects opens over the map, so what is picked stays where it is
-  for (const [name, says, list] of [['Park', 'Add park features', ['Paths', 'Fountain']], ['Building', 'Tap a lot for the building', ['Fill lot', 'Straight box']], ['Parking', 'Tap a lot for the parking', ['Fill lot', 'Straight box']], ['Label', 'Tap a place to name it', []]]) {
+  for (const [name, says, list] of [['Park', 'Tap a lot to make it a park', []], ['Building', 'Tap a lot for the building', ['Fill lot', 'Straight box']], ['Parking', 'Tap a lot for the parking', ['Fill lot', 'Straight box']], ['Label', 'Tap a place to name it', []]]) {
     await tool(page, name).click();
     expect(await at(objects), name).toEqual([344, 12, 320, 121]);
     expect(await at(modify), name).toEqual([12, 12, 320, 68]);
@@ -104,7 +104,7 @@ test('the Build tab says what is built on, and has no tools of its own for build
   const heads = page.locator('#panel h3');
   await expect(heads.first()).toHaveText('Build target');
   await expect(page.locator('#panel')).not.toContainText('Divide building');
-  await expect(page.locator('#panel')).not.toContainText('Add park features');
+  await expect(page.locator('#panel')).not.toContainText('park features');
   // lots are still cut into equal parts here
   await layer(page, 'Edit lots');
   await expect(page.locator('#tools')).toContainText('Cut the lot into');
@@ -144,10 +144,13 @@ test('the Park tool makes a lot a park, takes off what stands there, and Clear g
   await page.locator('#look').click();
   const p = await spot(page, ...HOUSE);
   await tool(page, 'Park').click();
-  await expect(opts(page)).toContainText('Add park features');
+  // it says what to do and has no switches. They are in the design of the park
+  await expect(opts(page)).toContainText('Tap a lot to make it a park');
+  await expect(opts(page).locator('button:not(.help)')).toHaveCount(0);
   await page.mouse.click(p.x, p.y);
   await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
   await expect(title(page)).toHaveText('Park, 51 Smith St, 11566');
+  await expect(opts(page)).toHaveCount(0);
   await expect(page.locator('#type')).toHaveValue('park');
   expect(await masses(page)).toBe(n - 1);
   expect(await parks(page)).toContain(lot);
@@ -223,7 +226,7 @@ test('the card has a menu for the type, and the address or the street of a build
   expect((await head.boundingBox()).y).toBeLessThan((await box(page, '#type')).y);
   const type = page.getByLabel('Type', { exact: true });
   await expect(type).toHaveValue('building');
-  await expect(type.locator('option')).toHaveText(['Building', 'Parking', 'Park']);
+  await expect(type.locator('option')).toHaveText(['Building', 'Parking', 'Park', 'Plaza', 'Arboretum', 'Trails']);
   // the address its lot has today
   await expect(title(page)).toHaveText('51 Smith St, 11566');
   await page.keyboard.press('Escape');
@@ -234,47 +237,26 @@ test('the card has a menu for the type, and the address or the street of a build
   await expect(title(page)).toHaveText('Park, Merrick Ave');
 });
 
-test('paths and a fountain go into the park that is picked, and the trees make room', async ({ page }) => {
+test('a park is one of four types, each with things of its own, and Undo goes back to the building', async ({ page }) => {
   const lot = await lotAt(page, WIDE),
-    paths = () => page.evaluate((i) => window.__merrick.P[i].paths ?? false, lot),
-    trees = () => page.evaluate((i) => window.__merrick.treesOn(i), lot);
-  await expect(button(page, 'Paths')).toHaveCount(0);
+    was = await places(page),
+    now = () => page.evaluate((i) => { const { kind, trees = true, paths = false, benches = false, fountain = false, gazebo = false } = window.__merrick.P[i]; return [kind, trees, paths, benches, !!fountain, !!gazebo]; }, lot);
   await tap(page, WIDE);
-  await turnInto(page, 'Park');
-  await expect.poll(trees).toBeGreaterThan(0);
-  await button(page, 'Paths').click();
-  await expect(button(page, 'Paths')).toHaveAttribute('aria-pressed', 'true');
-  expect(await paths()).toBe(true);
-  await button(page, 'Fountain').click();
-  await expect(button(page, 'Fountain')).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate((i) => window.__merrick.fountains.some((f) => f.id === i), lot)).toBe(true);
-  expect(await trees()).toBeGreaterThan(0);
-  // the same switches are in the design of the park
-  await button(page, 'Modify park design details').click();
-  await expect(page.locator('#parkPaths')).toBeChecked();
-  await expect(page.locator('#parkFountain')).toBeChecked();
-  await page.locator('#parkPaths').uncheck();
-  expect(await paths()).toBe(false);
-  await button(page, 'Done').click();
-  await expect(button(page, 'Paths')).toHaveAttribute('aria-pressed', 'false');
-});
-
-test('a new park gets what is turned on under the Park tool, and Undo takes all of it back', async ({ page }) => {
-  const lot = await lotAt(page, WIDE);
-  await page.locator('#look').click();
-  await tool(page, 'Park').click();
-  await button(page, 'Paths').click();
-  await button(page, 'Fountain').click();
-  for (const b of ['Paths', 'Fountain']) await expect(button(page, b)).toHaveAttribute('aria-pressed', 'true');
-  const p = await spot(page, ...WIDE);
-  await page.mouse.click(p.x, p.y);
-  await expect(page.locator('#type')).toHaveValue('park');
-  // the park is picked, so its row stays open and shows what it has
-  for (const b of ['Paths', 'Fountain']) await expect(button(page, b)).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate((i) => [window.__merrick.P[i].paths, window.__merrick.fountains.some((f) => f.id === i)], lot)).toEqual([true, true]);
-  await button(page, 'Undo').click();
-  expect(await page.evaluate((i) => window.__merrick.P[i].zone, lot)).not.toBe('park');
-  await expect(button(page, 'Undo')).toBeDisabled();
+  for (const [type, has] of [['Park', [true, true, true, true, true]], ['Plaza', [true, true, true, true, false]], ['Arboretum', [true, true, true, false, true]], ['Trails', [true, true, true, false, false]]]) {
+    await turnInto(page, type);
+    await expect(page.locator('#type')).toHaveValue(type.toLowerCase());
+    await expect(title(page)).toHaveText(`${type}, 69 Merrick Ave, 11566`);
+    const [kind, ...is] = await now();
+    expect(kind).toBe(type.toLowerCase());
+    // a small park has a fountain or a gazebo
+    if (type === 'Park') expect(is.slice(0, 3)).toEqual([true, true, true]), expect(is[3] || is[4]).toBe(true);
+    else expect(is, type).toEqual(has);
+    await expect.poll(() => page.evaluate((i) => window.__merrick.treesOn(i), lot)).toBeGreaterThan(0);
+  }
+  await reload(page);
+  expect((await now())[0]).toBe('trails');
+  while (await button(page, 'Undo').isEnabled()) await button(page, 'Undo').click();
+  expect(await places(page)).toEqual(was);
 });
 
 test('a cut at an angle goes between two taps', async ({ page }) => {

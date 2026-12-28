@@ -3,6 +3,7 @@ import { gateNow } from './scene/decks.js';
 import THREE from './three-global.js';
 import { app } from './app.js';
 import { onMap } from './scene/design.js';
+import { planOf } from './scene/garden.js';
 import { minus, polyArea } from './layout/clip.js';
 import { groundOf, inside } from './layout/edits.js';
 import { renderer, scene, sun } from './scene/renderer.js';
@@ -97,6 +98,8 @@ export function init() {
     get fountains() {
       return app.fountains;
     },
+    /** How a park is laid out: { fountain, gazebo, hub, beds, paths, benches }. */
+    plan: (id) => planOf(app.P[id]),
     /** How many trees stand on a lot. */
     treesOn: (id) => app.treesNow.filter(([x, y]) => app.P[id].foot.some((p) => inside(p, [x, y]))).length,
     get lot() {

@@ -19,6 +19,7 @@ import { fits, nudge } from './fit.js';
 import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { isPark } from './garden.js';
 import { hasGate } from './gate.js';
+import { PARKS, startsWith } from './parks.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
 import { freed, mainNow, MAINS, ownUses, stacked, stackFits, stackOf, useOn, USES } from './uses.js';
 
@@ -37,6 +38,7 @@ const isParking = (b) => !!(b.deck || b.lot);
 const here = (b) => !!b && b.into === undefined;
 const isMass = (b) => here(b) && !b.cell;
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const lacking = (b, keys) => Object.fromEntries(Object.entries(b).filter(([k]) => !keys.includes(k)));
 
 /** A value worked out once for an object, for as long as that object is around. */
 const once = (fn) => {
@@ -375,8 +377,8 @@ function cut(S, id, parts) {
   if (b.cell) {
     if (kept(S, b)) return S;
     const filled = !!blockOn(S, id);
-    // the fountain stays with the biggest part
-    return follow(next(S, parts.map((foot, i) => ({ ...b, id: ids[i], ids: [ids[i]], foot, cut: true, ...(i && b.fountain && { fountain: undefined }) })), { lines: {} }), S, () => filled);
+    // the fountain and the gazebo stay with the biggest part
+    return follow(next(S, parts.map((foot, i) => ({ ...b, id: ids[i], ids: [ids[i]], foot, cut: true, ...(i && b.fountain && { fountain: undefined }), ...(i && b.gazebo && { gazebo: undefined }) })), { lines: {} }), S, () => filled);
   }
   const w = settled(b),
     all = sum(parts.map(area)),
@@ -815,6 +817,12 @@ const withLooks = (b, set) => Object.entries(set).reduce((c, [k, v]) => withLook
 /** The looks of a block, and what it says about its uses, which stay when it is drawn again. */
 const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', 'slats', 'gate'].filter((k) => b?.[k] !== undefined).map((k) => [k, b[k]]));
 
+const isKind = (kind) => Object.hasOwn(PARKS, `${kind}`);
+/** What a park can have, or not. */
+const HAS = ['trees', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed'];
+/** What a park of some kind starts with. seed: which arrangement, so lots side by side do not look alike. */
+const laid = (c, kind, seed = c.id + 1) => ({ ...Object.fromEntries(HAS.map((k) => [k, undefined])), kind, seed, ...startsWith(kind, c.foot, seed) });
+
 /** A lot without what it got when it was made a park. */
 function unmade(c) {
   if (!c.bare) return c;
@@ -823,15 +831,15 @@ function unmade(c) {
 }
 /**
  * Lots that become a park. What stands on them goes, also what is there today, and a building that reaches over onto another
- * lot is cut back to that one. House lots stay what they are, and so does what is protected. paths and fountain: what the
- * park has from the start.
+ * lot is cut back to that one. House lots stay what they are, and so does what is protected. kind: one of PARKS, which comes
+ * with paths and more. A change from before there were kinds has none, and says itself whether there are paths and a fountain.
  */
-function makePark(S, list, { paths, fountain }) {
+function makePark(S, list, { paths, fountain, kind }) {
   const on = (c) => masses(S).some((b) => overlap(groundOf(b), c.foot) > 1),
     set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !ZONES[c.zone].fixed && (!c.bare || c.zone !== 'park' || on(c)));
   if (!set.length) return S;
   // it remembers its zone, to go back to. One that was painted as a park has none
-  const T = next(S, set.map((c) => ({ ...c, zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(paths && { paths: true }), ...(fountain && { fountain: true }) })), { lines: {} });
+  const T = next(S, set.map((c) => ({ ...c, zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(isKind(kind) ? laid(c, kind) : { ...(paths && { paths: true }), ...(fountain && { fountain: true }) }) })), { lines: {} });
   return { ...follow(clearOff(T, set.flatMap((c) => c.foot)), S), made: set.map((c) => c.id) };
 }
 /** The zone that a park had before it was one, or has in the plan. Nothing when it always was a park, or for the main park. */
@@ -844,7 +852,7 @@ export function zoneBefore(S, c) {
 function endPark(S, c) {
   const to = zoneBefore(S, c);
   if (!to) return S;
-  const { trees, fountain, paths, ...rest } = unmade(c);
+  const rest = lacking(unmade(c), HAS);
   return { ...follow(next(S, [{ ...rest, zone: to }], { lines: {} }), S), made: [c.id] };
 }
 /** A building or parking on a lot. In a park it ends the park first, and then the plain block that comes back may be all there is to do. */
@@ -867,22 +875,25 @@ function label(S, { id, text, at }) {
   return { ...S, labels: S.labels.flatMap((l) => (l !== was ? [l] : to ? [{ id, text: to, at: p }] : [])), made: [] };
 }
 
+/** The parks that are drawn in the Blender design, with paths of their own: the main one and the square west of the station. */
+const isDrawn = (S, c) => c.id === S.main || S.board.stays.some((s) => s.park && !s.main && overlap(s.ground, c.foot) > SLIVER);
 /**
- * What a park has. trees: false takes them all out. fountain: true puts one where it fits best, a point inside the park puts
- * it there, and false takes it away. paths: true for paths. The main park and the drawn square can change too, as nothing is built.
+ * What a park has. trees: false takes them all out. fountain: true puts one where it fits, a point inside the park puts it
+ * there, and false takes it away. paths, benches and gazebo: true or false. kind: one of PARKS, and the park starts over with
+ * what that comes with. seed: another arrangement of what it has. A drawn park has its own, and keeps it.
  */
-function garden(S, b, { trees, fountain, paths }) {
+function garden(S, b, o) {
   if (!isPark(b, S.parkGone)) return S;
-  const { trees: grown, fountain: was, paths: ways, ...c } = b,
-    spot = Array.isArray(fountain) && fountain.length === 2 && fountain.every(Number.isFinite) && b.foot.some((p) => inside(p, fountain)),
-    now = {
-      trees: trees === true ? undefined : trees === false ? false : grown,
-      fountain: fountain === false ? undefined : fountain === true ? true : spot ? fountain.map((v) => Math.round(v * 10) / 10) : was,
-      paths: paths === true ? true : paths === false ? undefined : ways,
-    };
-  if (now.trees === grown && now.paths === ways && String(now.fountain) === String(was)) return S;
-  for (const k in now) if (now[k] !== undefined) c[k] = now[k];
-  return next(S, [c]);
+  const own = isDrawn(S, b),
+    was = Object.fromEntries(HAS.map((k) => [k, b[k]])),
+    to = { ...was, ...(isKind(o.kind) && o.kind !== b.kind && !own && laid(b, o.kind, b.seed)) },
+    spot = Array.isArray(o.fountain) && o.fountain.length === 2 && o.fountain.every(Number.isFinite) && b.foot.some((p) => inside(p, o.fountain));
+  if (Number.isInteger(o.seed) && o.seed > 0 && !own) Object.assign(to, { seed: o.seed, kind: to.kind ?? 'park' });
+  if (typeof o.trees === 'boolean') to.trees = o.trees ? undefined : false;
+  for (const k of ['paths', 'benches', 'gazebo', 'fountain']) if (typeof o[k] === 'boolean') to[k] = o[k] || undefined;
+  if (spot) to.fountain = o.fountain.map((v) => Math.round(v * 10) / 10);
+  if (HAS.every((k) => String(to[k]) === String(was[k]))) return S;
+  return next(S, [{ ...lacking(b, HAS), ...Object.fromEntries(HAS.filter((k) => to[k] !== undefined).map((k) => [k, to[k]])) }]);
 }
 
 /** The building or the deck with full floors on the ground it covers, and no floor with a look of its own. */
@@ -934,8 +945,7 @@ function parkBack(S) {
   };
   if (here(was)) things.forEach((c, i) => c.cell && i !== S.main && c.into === S.main && inIt(i) && overlap(c.foot, park.foot) < SLIVER && (things[i] = { ...c, into: undefined }));
   // what the user planted there, or took out, stays that way
-  const { trees, fountain } = was;
-  things[S.main] = trees === undefined && fountain === undefined ? park : { ...park, ...(trees === false && { trees }), ...(fountain && { fountain }) };
+  things[S.main] = { ...park, ...Object.fromEntries(HAS.filter((k) => was[k] !== undefined).map((k) => [k, was[k]])) };
   return { ...S, things };
 }
 /** The main park and the school fields with nothing over them. What stands partly on them is cut back. */

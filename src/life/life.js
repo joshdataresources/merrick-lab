@@ -6,10 +6,11 @@ import { app, onBoard } from '../app.js';
 import { pairs } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
 import { bounds } from '../layout/shape.js';
+import { BENCH, beside } from '../layout/parks.js';
 import { NAMED } from '../layout/streets.js';
 import { FROM } from '../scene/cameras.js';
 import { fromMap, onMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
-import { hasOwnPaths, parkGround, pathsOf } from '../scene/garden.js';
+import { allParks, hasOwnPaths, parkGround, planOf } from '../scene/garden.js';
 import { scene } from '../scene/renderer.js';
 import { dice } from '../scene/dice.js';
 import { glowing, setLamps } from '../look/lamps.js';
@@ -86,7 +87,7 @@ function groundsOf(stay) {
   return { lawns: of('grass'), paved: of('paving'), covers: (p) => all.some(([, l]) => inside([l], p)) };
 }
 /** Where the small ones of the parks stand now: beside the lawns or the paths, on free ground. */
-function parkLamps() {
+export function parkLamps() {
   const T = app.design.trees,
     trees = Array.from({ length: T.length / 5 }, (_, i) => T.slice(i * 5, i * 5 + 2)),
     away = (p) => !trees.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < 4) && !posts.lamps.some((l) => Math.hypot(l[0] - p[0], l[1] - p[1]) < 24),
@@ -115,8 +116,16 @@ function parkLamps() {
       };
       return [...there, ...besideLines(lawns, { out: 5, apart: 44, near: 36, free: grass })];
     });
-  for (const c of app.P.filter((b) => b.paths && !hasOwnPaths(b))) {
-    const paths = pathsOf(c);
+  for (const c of app.P.filter((b) => (b.paths || b.kind) && !hasOwnPaths(b))) {
+    const { paths, beds, rings, benches } = planOf(c),
+      paved = (p) => paths.some((q) => inside(q, p)),
+      off = (p) => away(p) && !benches.some((b) => Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) < BENCH.long * 0.8);
+    if (c.kind) {
+      // a curved path is in many short pieces, so these are counted off along all of it. In a plaza they stand beside the trees and the fountain
+      const edges = beds.length ? [...rings.map(([at, wide]) => [...at, wide]), ...beds].map(([x, y, wide]) => [Array.from({ length: 12 }, (_, i) => [x + wide * Math.cos(i * 0.5236), y + wide * Math.sin(i * 0.5236)])]) : paths;
+      for (const [x, y] of beside(edges, { every: beds.length ? 30 : 48, off: 2, free: (p) => off(p) && paved(p) === !!beds.length && !out.some((l) => Math.hypot(l[0] - p[0], l[1] - p[1]) < 34) && parkGround(p) !== null })) out.push([x, y, parkGround([x, y])]);
+      continue;
+    }
     out.push(...besideLines(paths.map((p) => p[0]), { out: 2, apart: 50, near: 32, free: (p) => (away(p) && !paths.some((q) => inside(q, p)) ? parkGround(p) : null) }));
   }
   return out;
@@ -215,6 +224,28 @@ function resting() {
       out.push({ at: [x, y, Math.cos(a), Math.sin(a)], h });
       // some of them are together
       if (r() < 0.5) out.push({ at: [x + Math.cos(a) * 2.8, y + Math.sin(a) * 2.8, -Math.cos(a), -Math.sin(a)], h });
+    }
+  }
+  // on the paths of the parks that were laid out here. Each park has dice of its own, so nobody else moves when one changes
+  for (const c of allParks().filter((b) => b.kind && !hasOwnPaths(b))) {
+    const { paths, benches } = planOf(c),
+      d = dice(77 + c.id),
+      [x0, y0, x1, y1] = bounds(c.foot),
+      there = (p) => paths.some((q) => inside(q, p)) && parkGround(p) !== null && !benches.some((b) => Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) < 2.4);
+    // some have just got up from a bench, or come to it
+    for (const { at, way } of benches) {
+      const p = [at[0] + way[0] * 3.4, at[1] + way[1] * 3.4];
+      if (d() < 0.35 && there(p)) out.push({ at: [...p, ...(d() < 0.5 ? way : way.map((v) => -v))], h: WALK_Y + 0.12 });
+    }
+    for (let n = 0, k = 0; paths.length && k < 500 && n < Math.min(12, 2 + paths.length + (x1 - x0 + y1 - y0) / 120); k++) {
+      const p = [x0 + d() * (x1 - x0), y0 + d() * (y1 - y0)],
+        a = d() * 6.28,
+        [u, v] = [Math.cos(a), Math.sin(a)];
+      if (!there(p)) continue;
+      n++;
+      out.push({ at: [...p, u, v], h: WALK_Y + 0.12 });
+      const q = [p[0] + u * 2.8, p[1] + v * 2.8];
+      if (d() < 0.5 && there(q)) out.push({ at: [...q, -u, -v], h: WALK_Y + 0.12 });
     }
   }
   return out;
@@ -475,7 +506,7 @@ function place(dt) {
 export function board() {
   if (!G) return;
   const spots = present() || app.S.life ? park() : [],
-    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify(app.fountains)} ${app.look ? JSON.stringify(app.paths) : ''}`;
+    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify([app.fountains, app.gazebos, app.benches])} ${app.look || app.P.some((c) => c.kind) ? JSON.stringify(app.paths) : ''}`;
   if (key === parts.key) return;
   if (parts.key === undefined) return void (parts.key = key);
   rebuild();

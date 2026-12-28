@@ -46,27 +46,34 @@ function room(foot, out, p) {
   return fromSides(p, [...foot, ...out]);
 }
 
-/** The biggest fountain that fits at a point: { at, s, h }, or nothing. r: how wide the drawn one is. out: what stands there. height: of the ground at a point. */
-export function fits(foot, r, at, { out, height }) {
-  const free = room(foot, out, at);
+/** How high the ground is where something round fits, wide ft from its middle to its edge, or null. out: what stands there. height: of the ground at a point. */
+export const fitsRound = (foot, wide, at, { out, height }) => (room(foot, out, at) < wide ? null : level(at, wide, height));
+/** The biggest fountain that fits at a point: { at, s, h }, or nothing. r: how wide the drawn one is. */
+export function fits(foot, r, at, here) {
   for (const s of SIZES) {
-    const wide = r * s + WALK,
-      h = free < wide ? null : level(at, wide, height);
+    const h = fitsRound(foot, r * s + WALK, at, here);
     if (h !== null) return { at, s, h };
   }
   return null;
 }
 
-/** Where a fountain goes by itself: as close as it can be to the middle, where most room is around it. */
-export function placeIn(foot, r, { out, height }) {
+/** Points all over a park, close to each other, with the ft of open ground around each: { p, free }. */
+export function openSpots(foot, out) {
   const pts = foot.flatMap((p) => p[0]),
     [x0, x1, y0, y1] = [0, 1].flatMap((k) => [Math.min(...pts.map((p) => p[k])), Math.max(...pts.map((p) => p[k]))]),
     step = Math.max(2, Math.sqrt((x1 - x0) * (y1 - y0)) / 36),
     line = (a, b) => {
       const n = Math.max(1, Math.floor((b - a) / step));
       return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
-    },
-    spots = line(x0, x1).flatMap((x) => line(y0, y1).map((y) => ({ p: [x, y], free: room(foot, out, [x, y]) }))).filter((s) => s.free > r * SIZES.at(-1) + WALK);
+    };
+  return Object.assign(line(x0, x1).flatMap((x) => line(y0, y1).map((y) => ({ p: [x, y], free: room(foot, out, [x, y]) }))).filter((s) => s.free > 0), { step });
+}
+
+/** Where a fountain goes by itself: as close as it can be to the middle, where most room is around it. */
+export function placeIn(foot, r, { out, height }) {
+  const all = openSpots(foot, out),
+    { step } = all,
+    spots = all.filter((s) => s.free > r * SIZES.at(-1) + WALK);
   if (!spots.length) return null;
   const most = Math.max(...spots.map((s) => s.free)),
     // in a long park many places have the same room. The one in the middle of them is taken

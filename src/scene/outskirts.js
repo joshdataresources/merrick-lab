@@ -13,8 +13,9 @@ import { C, DAY, follow, surface } from './materials.js';
 import { scene } from './renderer.js';
 import { shared } from './shared.js';
 import { textured } from './grain.js';
+import { farCrown } from './trees.js';
 
-const NEAR = 700, // ft from the edge that have trees with leaves in the Render look
+const NEAR = 700, // ft from the edge that have trees with leaves in the Render look, and with lumps on the map
   EAVES = 1.4, // ft that a roof goes past the walls
   PIERS = 90; // ft between two of them under the tracks
 
@@ -42,19 +43,22 @@ function house(walls, roof, { p, d, h: [wide, deep, eave, top] }) {
   for (const q of along ? [[c[3], c[0], r], [c[1], c[2], s]] : [[c[0], c[1], r], [c[2], c[3], s]]) pushFace(walls, q, false);
 }
 
-/** Trees of one soft crown each. There are thousands, and none is close. tint(color, a, b): sets the green of one by two numbers of its own. */
-function light(list, material, tint) {
+/** The plainest crown there is, with one light side and one dark side, for what is far away in the Render look. */
+function plainCrown() {
   const all = new THREE.IcosahedronGeometry(1, 0).attributes.position,
     corners = Array.from({ length: all.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(all, i)),
     // nobody sees them from below
-    kept = corners.filter((_, i) => { const t = i - (i % 3); return corners.slice(t, t + 3).some((v) => v.y > -0.5); }), // prettier-ignore
-    g = shared({ position: [3, kept.flatMap((v) => v.toArray())], normal: [3, kept.flatMap((v) => v.clone().setY(v.y + 0.12).normalize().toArray())] });
-  const m = new THREE.InstancedMesh(g, material, list.length),
+    kept = corners.filter((_, i) => { const t = i - (i % 3); return corners.slice(t, t + 3).some((v) => v.y > -0.5); }); // prettier-ignore
+  return shared({ position: [3, kept.flatMap((v) => v.toArray())], normal: [3, kept.flatMap((v) => v.clone().setY(v.y + 0.12).normalize().toArray())] });
+}
+/** Trees of one crown each, all of the same shape. There are thousands, and none is close. tint(color, a, b): sets the green of one by two numbers of its own. */
+function light(list, shape, material, tint, tilt = 0) {
+  const m = new THREE.InstancedMesh(shape, material, list.length),
     o = new THREE.Object3D(),
     c = new THREE.Color();
   list.forEach(([x, y, z, r, t], i) => {
     o.position.set(x, z + t * 0.6, -y);
-    o.rotation.set(i, i * 2.4, 0);
+    o.rotation.set(i * tilt, i * 2.4, 0);
     o.scale.setScalar(r * 1.04);
     o.updateMatrix();
     m.setMatrixAt(i, o.matrix);
@@ -117,13 +121,15 @@ function build() {
   const greens = [DAY.crown, DAY['crown-b'], DAY['crown-c']],
     darker = (m) => m.color.setRGB(...['r', 'g', 'b'].map((k) => C.crown[k] / DAY.crown[k])), // each has its own green, and at night all get darker alike
     upTo = (ft) => grown.filter(([d]) => d < ft).map(([, t]) => t);
-  crowns = {
-    map: light(upTo(SEEN), textured(follow(new THREE.MeshLambertMaterial(), darker), 'crown', true), (c, a, b) => c.copy(greens[Math.floor(a * 3)]).lerp(greens[Math.floor(b * 3)], 0.5).multiplyScalar(0.9 + 0.14 * b)),
-  };
+  const soft = (vertexColors) => textured(follow(new THREE.MeshLambertMaterial({ vertexColors }), darker), 'crown', true),
+    green = (c, a, b) => c.copy(greens[Math.floor(a * 3)]).lerp(greens[Math.floor(b * 3)], 0.5).multiplyScalar(0.9 + 0.14 * b),
+    close = upTo(NEAR);
+  crowns = { map: new THREE.Group() };
+  crowns.map.add(light(close, farCrown(), soft(true), green), light(upTo(SEEN).slice(close.length), plainCrown(), soft(false), green, 1));
   leafy = () => {
     const near = upTo(NEAR),
       g = leafyTrees(near);
-    g.add(light(grown.slice(near.length).map(([, t]) => t), skin('far'), (c, a, b) => c.setScalar(0.8 + 0.45 * b)));
+    g.add(light(grown.slice(near.length).map(([, t]) => t), plainCrown(), skin('far'), (c, a, b) => c.setScalar(0.8 + 0.45 * b), 1));
     trees.add(g);
     return g;
   };
@@ -154,9 +160,10 @@ export function buildSuburb() {
   }
   if (look) crowns.look = crowns.look || leafy();
   else {
-    const { material: m } = crowns.map;
-    m.userData.follow(m, night.value);
-    fadeFor('map'); // render.js sets it for the Render look
+    for (const { material: m } of crowns.map.children) {
+      m.userData.follow(m, night.value);
+      fadeFor('map'); // render.js sets it for the Render look
+    }
   }
   crowns.map.visible = !look;
   if (crowns.look) crowns.look.visible = look;

@@ -159,7 +159,7 @@ test('shapes a building floor by floor inside its envelope', async ({ page }) =>
   expect(await floors()).toEqual(stepped);
   // windows and balconies of their own, on the picked floors only
   await page.locator('.stack [data-floor="0"]').click();
-  await info.getByRole('button', { name: 'This one' }).click();
+  await info.getByRole('button', { name: 'One by one' }).click();
   await page.locator('#face').selectOption('office');
   await page.locator('.stack [data-floor="2"]').click();
   await page.locator('#balconies').selectOption('2');

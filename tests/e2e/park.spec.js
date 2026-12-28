@@ -1,4 +1,4 @@
-import { blockAt, button, expect, HOUSE, lotAt, more, PARK, places, ready, reload, spot, tab, tapId, test, tool, flat } from './helpers.js';
+import { blockAt, button, expect, flat, has, lotAt, more, PARK, ready, reload, spot, tap, tapId, test, turnInto } from './helpers.js';
 
 const AVE = [-90, 540]; // a building on Merrick Ave, on the plan's plain board
 const cam = (page) => page.evaluate(() => window.__merrick.cam());
@@ -23,14 +23,19 @@ test('a park is designed on a screen of its own: with or without trees, and with
   await expect(page.locator('#panel')).toBeHidden();
   await expect(page.locator('#blocks')).toBeHidden();
   // without trees, and with them again
-  await page.getByRole('checkbox', { name: 'Trees', exact: true }).uncheck();
+  await has(page, 'Trees').uncheck();
   expect(await trees(page, id)).toBe(0);
   await expect(info).toContainText('TreesNone');
-  await page.getByRole('checkbox', { name: 'Trees', exact: true }).check();
+  await has(page, 'Trees').check();
   expect(await trees(page, id)).toBe(was);
+  // it has the paths and the layout it is drawn with
+  await expect(has(page, 'Paths')).toBeChecked();
+  await expect(has(page, 'Paths')).toBeDisabled();
+  await expect(button(page, 'Shuffle the layout')).toBeDisabled();
+  await expect(info).toContainText('The paths are the ones from your Blender design.');
   // a fountain finds its own place, and goes to the one that is tapped
   expect(await fountain(page, id)).toBe(null);
-  await page.getByRole('checkbox', { name: 'Fountain', exact: true }).check();
+  await has(page, 'Fountain').check();
   const first = await fountain(page, id);
   expect(first).toMatchObject({ s: 1 });
   expect(first.h).toBeGreaterThan(20); // up on the raised ground
@@ -75,13 +80,100 @@ test('the square west of the station has the fountain it is drawn with, and can 
   await tapAt(page, [-160, -262], 1);
   await button(page, 'Modify park design details').click();
   expect(await page.evaluate(() => window.__merrick.detail.id)).toBe(id);
-  await expect(page.getByRole('checkbox', { name: 'Fountain', exact: true })).toBeChecked();
-  await page.getByRole('checkbox', { name: 'Fountain', exact: true }).uncheck();
+  await expect(has(page, 'Fountain')).toBeChecked();
+  await has(page, 'Fountain').uncheck();
   expect(await own()).toEqual([]);
   await button(page, 'Undo').click();
   expect(await own()).toEqual([id]);
   await page.keyboard.press('Escape');
   await expect(page.locator('#blocks')).toBeVisible();
+});
+
+test('a new park has everything in a place of its own, and a click puts it in others', async ({ page }) => {
+  const lot = await lotAt(page, AVE),
+    info = page.locator('#info'),
+    plan = () => page.evaluate((i) => window.__merrick.plan(i), lot);
+  await tap(page, AVE);
+  await turnInto(page, 'Park');
+  await button(page, 'Modify park design details').click();
+  await expect(info.locator('.ihead h2')).toHaveText('Design the park');
+  await expect(info.getByRole('checkbox')).toHaveCount(5);
+  for (const name of ['Trees', 'Paths', 'Benches']) await expect(has(page, name)).toBeChecked();
+  const first = await plan();
+  expect(first.paths.length).toBeGreaterThan(0);
+  expect(first.benches.length).toBeGreaterThan(2);
+  // the same things, in other places
+  await button(page, 'Shuffle the layout').click();
+  await expect(button(page, 'Shuffle the layout')).toBeFocused();
+  const second = await plan();
+  expect(second.paths).not.toEqual(first.paths);
+  expect(second.benches).not.toEqual(first.benches);
+  expect([!!second.fountain, !!second.gazebo]).toEqual([!!first.fountain, !!first.gazebo]);
+  await button(page, 'Undo').click();
+  expect(await plan()).toEqual(first);
+  await button(page, 'Redo').click();
+  expect(await plan()).toEqual(second);
+  // one thing out leaves the paths where they are
+  await has(page, 'Benches').uncheck();
+  expect(await plan()).toMatchObject({ paths: second.paths, benches: [] });
+  await expect(info.locator('dl')).not.toContainText('Benches');
+  await has(page, 'Paths').uncheck();
+  expect((await plan()).paths).toEqual([]);
+  await has(page, 'Paths').check();
+  await has(page, 'Benches').check();
+  expect(await plan()).toEqual(second);
+  await button(page, 'Done').click();
+  await reload(page);
+  expect(await plan()).toEqual(second);
+});
+
+test('a type has its own name and its own ground in the design, also on the street', async ({ page }) => {
+  const lot = await lotAt(page, AVE),
+    info = page.locator('#info');
+  await tap(page, AVE);
+  await turnInto(page, 'Plaza');
+  await button(page, 'Modify park design details').click();
+  await expect(info.locator('.ihead h2')).toHaveText('Design the plaza');
+  await expect(has(page, 'Paving')).toBeChecked(); // a plaza is paved all over
+  await expect(has(page, 'Gazebo')).not.toBeChecked();
+  await expect(info).toContainText('TypePlaza');
+  await button(page, 'Stand in the plaza').click();
+  await expect(button(page, 'Go up')).toBeVisible();
+  expect((await cam(page)).eye).toBeCloseTo(5.5, 1);
+  // no lamp of the park is right in front of the eyes
+  await expect.poll(() => page.evaluate(() => window.__merrick.lamps().filter((l) => l[3] === 1).length)).toBeGreaterThan(5);
+  expect(await page.evaluate(() => Math.min(...window.__merrick.lamps().filter((l) => l[3] === 1).map((l) => Math.hypot(l[0] - window.__merrick.here[0], l[1] - window.__merrick.here[1]))))).toBeGreaterThan(10);
+  // what is shuffled here shows here
+  const from = await page.evaluate((i) => window.__merrick.plan(i).benches, lot);
+  await button(page, 'Shuffle the layout').click();
+  expect(await page.evaluate((i) => window.__merrick.plan(i).benches, lot)).not.toEqual(from);
+  await button(page, 'Go back up').click();
+  await button(page, 'Done').click();
+  await turnInto(page, 'Trails');
+  await button(page, 'Modify park design details').click();
+  await expect(info.locator('.ihead h2')).toHaveText('Design the trails');
+  await expect(button(page, 'Stand on the trails')).toBeVisible();
+});
+
+test('a park from before there were types keeps its look until something changes', async ({ page }) => {
+  await page.goto('/merrick-lab.html');
+  await ready(page);
+  const at = [103, -653], // a park of the plan, south of Sunrise Hwy
+    id = await lotAt(page, at),
+    old = await page.evaluate((i) => window.__merrick.P[i], id),
+    was = await trees(page, id);
+  expect([old.kind, old.seed, old.paths, old.benches]).toEqual([undefined, undefined, undefined, undefined]);
+  await flat(page, 3);
+  await tapAt(page, at, 1);
+  await button(page, 'Modify park design details').click();
+  for (const name of ['Paths', 'Benches', 'Fountain', 'Gazebo']) await expect(has(page, name)).not.toBeChecked();
+  expect(await trees(page, id)).toBe(was);
+  // the first thing that is added brings the curved paths along
+  await has(page, 'Paths').check();
+  expect(await page.evaluate((i) => window.__merrick.P[i], id)).toMatchObject({ kind: 'park', paths: true });
+  expect((await page.evaluate((i) => window.__merrick.plan(i), id)).paths[0][0].length).toBeGreaterThan(60); // many short sides
+  await button(page, 'Undo').click();
+  expect(await trees(page, id)).toBe(was);
 });
 
 test('a building can be shaped from the street, where every change shows', async ({ page }) => {

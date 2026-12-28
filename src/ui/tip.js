@@ -3,7 +3,7 @@
 import { app } from '../app.js';
 
 const WAIT = 350; // ms of hovering before a tool explains itself. A "?" does right away
-const esc = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+export const esc = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 /** A "?" with an explanation. about: what it is about, for a screen reader. */
 export const help = (text, about) => `<button type="button" class="help" data-tip="${esc(text)}" aria-label="About ${esc(about)}">?</button>`;
 

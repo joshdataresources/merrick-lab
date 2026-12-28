@@ -1,10 +1,11 @@
-// The fountains in the parks: where each one stands, and drawing them. It is the one from the Blender design, in the square
-// west of the station, in every park that has one.
+// What is in the parks: where the fountains, the paths, the gazebos and the benches are, and drawing them. The fountain is the
+// one from the Blender design, in the square west of the station, in every park that has one.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { groundOf, inside } from '../layout/edits.js';
 import { fits, isPark, pathsIn, placeIn, WALK } from '../layout/garden.js';
 import { fromSides } from '../layout/grove.js';
+import { BENCH, fountainSpot, GAZEBO, layOut, PARKS } from '../layout/parks.js';
 import { bounds } from '../layout/shape.js';
 import { WALK_Y } from './design.js';
 import { acc, ground, mesh, pushFace, pushPrism } from './geometry.js';
@@ -61,10 +62,10 @@ export function fountainIn(c, spot = c.fountain) {
   if (!spot) return null;
   const F = app.board.fountain,
     here = site(c),
-    key = JSON.stringify([c.id, c.foot, spot, here.own, here.out]);
+    key = JSON.stringify([c.id, c.foot, spot, c.kind && c.seed, here.own, here.out]);
   if (!known.has(key)) {
     const drawnHere = spot === true && here.own === F.stay && c.foot.some((p) => inside(p, F.at)) && !here.out.some((p) => inside(p, F.at) || fromSides(F.at, [p]) < F.r),
-      at = drawnHere ? { at: F.at, s: 1, h: F.base, own: true } : (Array.isArray(spot) && fits(c.foot, F.r, spot, here)) || placeIn(c.foot, F.r, here);
+      at = drawnHere ? { at: F.at, s: 1, h: F.base, own: true } : (Array.isArray(spot) && fits(c.foot, F.r, spot, here)) || (c.kind && fountainSpot(c.foot, c.seed, F.r, here)) || placeIn(c.foot, F.r, here);
     known.set(key, at && { id: c.id, ...at });
   }
   return known.get(key);
@@ -93,40 +94,117 @@ export function drawFountains(list, id) {
 export function parkGround(at) {
   const c = app.P.find((b) => isPark(b, app.parkGone) && b.foot.some((p) => inside(p, at)));
   if (!c || app.fountains.some((f) => Math.hypot(at[0] - f.at[0], at[1] - f.at[1]) < app.board.fountain.r * f.s + 1)) return null;
+  if (app.gazebos.some((g) => Math.hypot(at[0] - g.at[0], at[1] - g.at[1]) < GAZEBO.r * g.s + 1)) return null;
   const { out, height } = site(c);
   return out.some((p) => inside(p, at)) ? null : height(at);
 }
 
 /** Whether a park is drawn in the Blender design, with paths of its own. */
 export const hasOwnPaths = (c) => site(c).own >= 0;
-const walks = new Map();
-/** The paths of a park, as polygons. They meet at the fountain, or where one would stand. */
-export function pathsOf(c) {
-  if (!c.paths || hasOwnPaths(c)) return [];
-  const f = fountainIn(c),
-    [x0, y0, x1, y1] = bounds(c.foot),
-    hub = (f || fountainIn(c, true))?.at ?? [(x0 + x1) / 2, (y0 + y1) / 2],
-    r = f ? app.board.fountain.r * f.s + WALK - 1 : 0,
-    { out } = site(c),
-    key = JSON.stringify([c.foot, hub, r, out]);
-  if (!walks.has(key)) walks.set(key, pathsIn(c.foot, hub, { r, out }));
-  return walks.get(key);
+const plans = new Map();
+/**
+ * How a park is laid out: { fountain, gazebo, hub, beds, paths, benches, rings, out }. hub: where the paths meet, which is at the
+ * fountain, or where one would stand. beds: the planted islands of a plaza. rings: the round things in it, as [[x, y], r]. out:
+ * what stands there. A park from before there were kinds has straight paths, and a drawn one has its own.
+ */
+export function planOf(c) {
+  const here = site(c),
+    { out } = here,
+    key = JSON.stringify([c.id, c.foot, c.kind, c.seed, c.paths, c.benches, c.fountain, c.gazebo, here.own, out]);
+  if (plans.has(key)) return plans.get(key);
+  const [x0, y0, x1, y1] = bounds(c.foot),
+    middle = () => fountainIn(c, true)?.at ?? [(x0 + x1) / 2, (y0 + y1) / 2],
+    // a park without a kind has straight paths
+    given = here.own >= 0 ? { ways: () => [], hub: c.kind ? undefined : middle() } : c.kind ? {} : { ways: (hub, wide) => pathsIn(c.foot, hub, { r: wide, out }), hub: middle() },
+    made = layOut(c.foot, { ...c, seed: c.seed ?? c.id + 1 }, { r: app.board.fountain.r, here, fountain: fountainIn(c), ...given }),
+    plan = { ...made, gazebo: made.gazebo && { id: c.id, ...made.gazebo }, out };
+  plans.set(key, plan);
+  return plan;
 }
-/** The paths in all the parks, as one group, level with the sidewalk. */
+/** Whether a fountain or a gazebo would fit in a park as it is now. */
+export const roomFor = (c, what) => !!planOf({ ...c, [what]: true })[what];
+/** Every park on the board. */
+export const allParks = () => app.P.filter((c) => isPark(c, app.parkGone));
+/** The paths of a park, as polygons. */
+export const pathsOf = (c) => planOf(c).paths;
+
+/** The paths in some parks, as one group, level with the sidewalk. */
 export function drawPaths(list, id) {
-  const A = acc(),
+  const made = {},
     G = new THREE.Group();
-  for (const p of list) pushPrism(A, p.map((r) => r.map(ground)), 0, WALK_Y + 0.12, { id });
-  if (A.ix.length) G.add(mesh(A, surface('paving')));
+  for (const c of list) for (const p of pathsOf(c)) pushPrism((made[PARKS[c.kind]?.ground ?? 'paving'] ??= acc()), p.map((r) => r.map(ground)), 0, WALK_Y + 0.12, { id });
+  for (const [k, A] of Object.entries(made)) G.add(mesh(A, surface(k)));
   return G;
 }
-export const allPaths = () => app.P.filter((c) => c.paths && isPark(c, app.parkGone)).flatMap(pathsOf);
+
+const POSTS = 8;
+/** The benches and the gazebos, as one group. */
+export function drawSeats(benches, gazebos, id) {
+  const made = {},
+    G = new THREE.Group(),
+    to = (k) => (made[k] ??= acc()),
+    /** A box that stands along a way: from a to b beside it and from c to d along it, all from a point. */
+    box = (k, [x, y], [u, v], [a, b, c, d], y0, y1, o) => pushPrism(to(k), [[[a, c], [b, c], [b, d], [a, d]].map(([s, t]) => ground([x - v * s + u * t, y + u * s + v * t]))], y0, y1, { id, under: true, ...o });
+  for (const { at, way, h } of benches) {
+    const [l, d] = [BENCH.long / 2, BENCH.deep / 2];
+    // three boards to sit on, two to lean on, and a leg near each end
+    for (const k of [0, 1, 2]) box('deckfin', at, way, [-l, l, d - 0.5 - k * 0.6, d - k * 0.6], h + 1.35, h + 1.5);
+    for (const k of [0, 1]) box('deckfin', at, way, [-l, l, -d, 0.12 - d], h + 1.75 + k * 0.6, h + 2.2 + k * 0.6);
+    for (const s of [-1, 1]) {
+      box('deckrail', at, way, [s * (l - 0.7) - 0.1, s * (l - 0.7) + 0.1, -d, d - 0.15], h, h + 1.35);
+      box('deckrail', at, way, [s * (l - 0.7) - 0.1, s * (l - 0.7) + 0.1, -d - 0.12, -d], h + 1.2, h + 2.7);
+    }
+  }
+  for (const { at, s, h, turn } of gazebos) {
+    const R = GAZEBO.r * s,
+      corners = (r, first = turn) => Array.from({ length: POSTS }, (_, i) => first + (i * 2 * Math.PI) / POSTS).map((a) => [at[0] + r * Math.cos(a), at[1] + r * Math.sin(a)]),
+      eight = (k, r, y0, y1, o) => pushPrism(to(k), [corners(r).map(ground)], y0, y1, { id, ...o }),
+      floor = h + 1,
+      eave = floor + 8,
+      top = eave + R * 0.62;
+    // two steps all around, the floor, the posts with a rail between them, and the beam
+    eight('civic-stone', R + 1.1, h - DEEP, h + 0.5);
+    eight('deckplanter', R, h + 0.5, floor);
+    const p = corners(R - 0.5);
+    p.forEach(([x, y], i) => {
+      const [X, Y] = p[(i + 1) % POSTS],
+        l = Math.hypot(X - x, Y - y),
+        way = [(X - x) / l, (Y - y) / l];
+      box('civic-trim', [x, y], way, [-0.25, 0.25, -0.25, 0.25], floor, eave, { under: false });
+      box('civic-trim', [x, y], way, [-0.2, 0.2, 0, l], eave - 0.9, eave);
+      // open on two sides, across from each other
+      if (i % 4 === 0) return;
+      box('civic-trim', [x, y], way, [-0.12, 0.12, 0, l], floor + 2.7, floor + 2.95);
+      box('civic-trim', [x, y], way, [-0.1, 0.1, 0, l], floor + 0.35, floor + 0.5);
+      const n = Math.max(3, Math.round(l / 0.9));
+      for (let k = 1; k < n; k++) box('civic-trim', [x, y], way, [-0.06, 0.06, (l * k) / n - 0.06, (l * k) / n + 0.06], floor + 0.5, floor + 2.7, { under: false, roof: false });
+    });
+    // a roof in eight sides, with a small one on top of it
+    const roof = (r, y0, r1, y1) => {
+      const [a, b] = [corners(r), corners(r1)];
+      a.forEach((q, i) => {
+        const j = (i + 1) % POSTS;
+        pushFace(to('civic-shingle'), r1 ? [[...q, y0], [...a[j], y0], [...b[j], y1], [...b[i], y1]] : [[...q, y0], [...a[j], y0], [...at, y1]], true, id);
+      });
+      pushPrism(to('civic-trim'), [corners(r - 0.1).map(ground)], y0 - 0.35, y0 - 0.02, { id, under: true });
+    };
+    roof(R + 1.2, eave + 0.35, R * 0.2, top);
+    eight('civic-trim', R * 0.17, top - 0.2, top + 0.9);
+    roof(R * 0.26, top + 1, 0, top + 1 + R * 0.26);
+  }
+  for (const [k, A] of Object.entries(made)) G.add(mesh(A, surface(k, k === 'civic-shingle' ? { side: THREE.DoubleSide } : {}), { cast: true }));
+  return G;
+}
 
 /** The fountains on the board now. */
-export const fountains = () => app.P.filter((c) => isPark(c, app.parkGone) && c.fountain).map((c) => fountainIn(c)).filter(Boolean);
-/** Whether a tree has to go: the park has none, it stands on a path, or it would hang over the water. */
+export const fountains = () => allParks().filter((c) => c.fountain).map((c) => fountainIn(c)).filter(Boolean);
+/** Whether a tree has to go: the park has none, it stands on a path or a bench, or it would hang over the water or a gazebo. */
 export function cleared(list) {
-  const bare = app.P.filter((c) => isPark(c, app.parkGone) && c.trees === false).flatMap((c) => c.foot),
+  const bare = allParks().filter((c) => c.trees === false).flatMap((c) => c.foot),
     r = app.board.fountain.r;
-  return ([x, y, , wide]) => [...bare, ...app.paths].some((p) => inside(p, [x, y])) || list.some((f) => !f.own && Math.hypot(x - f.at[0], y - f.at[1]) < r * f.s + Math.max(WALK, wide));
+  return ([x, y, , wide]) =>
+    [...bare, ...app.paths].some((p) => inside(p, [x, y])) ||
+    list.some((f) => !f.own && Math.hypot(x - f.at[0], y - f.at[1]) < r * f.s + Math.max(WALK, wide)) ||
+    app.gazebos.some((g) => Math.hypot(x - g.at[0], y - g.at[1]) < GAZEBO.r * g.s + wide) ||
+    app.benches.some((b) => Math.hypot(x - b.at[0], y - b.at[1]) < 3.2);
 }

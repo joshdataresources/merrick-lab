@@ -327,7 +327,9 @@ test('shapes a deck level by level, and its number of spaces follows while a sid
   expect(await places(page)).toEqual(kept);
   expect(await tap(page, DECK)).toBe(id);
   await button(page, 'Modify parking design details').click();
-  await button(page, 'Straight levels').click();
+  // filling the lot again makes the levels alike
+  await page.getByLabel('Straight box', { exact: true }).check();
+  await page.getByLabel('Fill lot', { exact: true }).check();
   const straight = await levels();
   for (const v of straight) expect(Math.abs(v - full[0])).toBeLessThan(2);
   // down to one level here. A paved lot is on the card

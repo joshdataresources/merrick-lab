@@ -12,11 +12,9 @@ import { crossLine, sizeText, snapMove } from '../layout/shape.js';
 import { across, around, carry, designOutline, fromMap, mark, showGhost, tint, toDesign } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import { settle, slideBy } from '../scene/cameras.js';
-import { fountainIn } from '../scene/garden.js';
 import { C } from '../scene/materials.js';
 import { renderer, stage } from '../scene/renderer.js';
 import { hint, say, setLayer, setTool } from './blocks.js';
-import { along, has, NO_ROOM } from './features.js';
 import { leave, pickFloor } from './detail.js';
 import { join, select } from './info.js';
 import { free, plain } from './keys.js';
@@ -102,7 +100,7 @@ export const target = hit;
 
 // ---- Dropping
 
-const block = (ids, as, at) => (as === 'park' ? { do: 'makePark', ids } : { do: 'drop', as, ids, at, fit: app.S.fit, ...floorsAt(ids[0], as) });
+const block = (ids, as, at) => (as === 'park' ? { do: 'makePark', ids, kind: 'park' } : { do: 'drop', as, ids, at, fit: app.S.fit, ...floorsAt(ids[0], as) });
 let shown = '';
 /** Shows what dropping a block on some lots would give, with its size. null takes it away. */
 export function preview(ids, as, at) {
@@ -134,12 +132,9 @@ const NO_PARK = (b) => (b.zone === 'park' ? 'This is a park already' : b.held ? 
 export function drop(ids, as, at) {
   const b = app.P[ids[0]];
   if (as === 'park') {
-    // what is on in the row now, before another park is picked
-    const gets = along(),
-      done = change({ ...block(ids, as), ...gets }, { pick: true });
+    const done = change(block(ids, as), { pick: true });
     setTool('select');
     if (!done) say(`${NO_PARK(b)}.`);
-    else if (gets.fountain && !fountainIn(app.P[app.sel])) say(NO_ROOM);
     return select(done ? app.sel : b.id, done ? app.sel : b.id);
   }
   setLayer('mass');

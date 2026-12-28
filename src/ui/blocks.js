@@ -7,7 +7,6 @@ import { app, onBoard } from '../app.js';
 import { standing } from '../layout/board.js';
 import { buildDowntownScene, drawSelection } from '../scene/downtown.js';
 import { renderer } from '../scene/renderer.js';
-import * as features from './features.js';
 import { info } from './info.js';
 import { ICONS } from './icons.js';
 import { place } from './labels.js';
@@ -39,7 +38,7 @@ const TIP = {
   orbit: ['Dragging turns the view and changes nothing on the board.'],
   building: ['Tap a lot to put a building on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
   deck: ['Tap a lot to put parking on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
-  park: ['Tap a lot to make it a park. Press and drag over lots to make more, or drag this button onto a lot. What stands there goes.'],
+  park: ['Tap a lot to make it a park. Press and drag over lots to make more, or drag this button onto a lot. What stands there goes. Its card has other types, and what is in it.'],
   label: ['Tap a place to put a name there, or drag this button onto the board. Tap a label to rename it, and drag it to move it.'],
   cut: ['Tap a building to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one.', 'Tap a lot to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one. Its plain block is cut with it.'],
   merge: ['Tap two buildings side by side, or press on one and drag over the others. The first one sets the floors. The lots under them stay as they are.', 'Tap two lots side by side, or press on one and drag over the others. The first one sets the zone. Their plain blocks become one too.'],
@@ -49,7 +48,7 @@ const TIP = {
 const HINT = {
   building: ['Tap a lot for the building'],
   deck: ['Tap a lot for the parking'],
-  park: ['Add park features'],
+  park: ['Tap a lot to make it a park'],
   label: ['Tap a place to name it'],
   cut: ['Tap a building to cut it', 'Tap a lot to cut it'],
   merge: ['Tap the first building', 'Tap the first lot'],
@@ -63,9 +62,7 @@ const OPTIONS = {
   cut: { name: 'Way to cut', list: [['across', 'Straight across', ICONS.cut], ['turn', 'The other way', ICONS.cutTurn], ['angle', 'At an angle', ICONS.cutAngle]], on: () => ({ [app.cut.way]: true }), pick: (k) => cutWay(k) },
   building: FIT,
   deck: FIT,
-  park: { name: 'Park features', list: [['paths', 'Paths', ICONS.path], ['fountain', 'Fountain', ICONS.fountain]], on: features.has, pick: features.toggle },
 };
-const PARK_TIP = 'Tap a lot to make it a park with what is on here. In a park that you picked, the buttons put paths or a fountain in, or take them out again.';
 /** The text for what the tools work on now. */
 const say_ = (t) => t && (t[app.S.layer === 'lot' ? 1 : 0] || t[0]);
 
@@ -78,18 +75,18 @@ function now() {
   if (app.tool === 'cut' && app.cut.way === 'angle') return app.cut.from ? 'Tap where the cut ends' : 'Tap where the cut starts';
   return say_(HINT[app.tool]);
 }
-/** The row under the tools of a card: what to do now, and the options of the tool. A park that is picked has the row of the Park tool. */
+/** The row under the tools of a card: what to do now, and the options of the tool. */
 export function options() {
-  const t = app.tool === 'select' && features.picked() ? 'park' : app.tool;
+  const t = app.tool;
   CARDS.forEach(([, list], i) => {
     const row = el().querySelectorAll('.opts')[i],
       on = list.includes(t) && !!HINT[t];
     row.hidden = !on;
     if (!on) return;
     const [says, more] = row.children,
-      text = t === app.tool ? now() : HINT.park[0],
+      text = now(),
       o = OPTIONS[t],
-      html = help(t === 'park' ? PARK_TIP : say_(TIP[t]), NAME[t]) + (o ? `<span class="step" role="group" aria-label="${o.name}">${o.list.map(([k, l, svg]) => `<button data-opt="${k}" aria-label="${l}" data-tip="${l}">${svg}</button>`).join('')}</span>` : '');
+      html = help(say_(TIP[t]), NAME[t]) + (o ? `<span class="step" role="group" aria-label="${o.name}">${o.list.map(([k, l, svg]) => `<button data-opt="${k}" aria-label="${l}" data-tip="${l}">${svg}</button>`).join('')}</span>` : '');
     if (says.textContent !== text) says.textContent = text;
     // the buttons stay the same ones, so the keyboard stays where it is
     if (row.dataset.of !== html) {
@@ -251,7 +248,6 @@ export function init() {
     if (!b || dragged) return (dragged = false);
     const { tool: t, opt } = b.dataset;
     if (t) toggle(t);
-    // the row belongs to the tool that is on, or to Park while a park is picked
-    if (opt) (OPTIONS[app.tool] ?? OPTIONS.park).pick(opt);
+    if (opt) OPTIONS[app.tool]?.pick(opt);
   });
 }

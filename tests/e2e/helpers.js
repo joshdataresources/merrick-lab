@@ -99,13 +99,15 @@ export const button = (page, name) => page.getByRole('button', { name, exact: tr
 export const masses = (page) => page.evaluate(() => window.__merrick.P.filter((b) => b.into === undefined && !b.cell).length);
 /** Where every block stands, as text. */
 export const places = (page) => page.evaluate(() => window.__merrick.P.filter((b) => !b.cell).map((b) => JSON.stringify([b.layers.map((l) => l.polys), b.foot, b.up, b.into ?? null])));
-const TYPE = { Building: 'building', Parking: 'deck', Park: 'park' };
+const TYPE = { Building: 'building', Parking: 'deck', Park: 'park', Plaza: 'plaza', Arboretum: 'arboretum', Trails: 'trails' };
 /** The type on the card, and its number of floors or levels. */
 export const is = async (page, type, n) => {
   await expect(page.locator('#type')).toHaveValue(TYPE[type]);
   await expect(page.locator('#count')).toHaveValue(`${n}`);
 };
 export const turnInto = (page, type) => page.locator('#type').selectOption(TYPE[type]);
+/** A checkbox of the design of a park. */
+export const has = (page, name) => page.locator('#info').getByRole('checkbox', { name, exact: true });
 /** The row that opens under the tools of a card, for the tool that is picked. */
 export const opts = (page) => page.locator('#blocks .opts:visible');
 /** Presses at one point and drags to another. Leaves the button down. */

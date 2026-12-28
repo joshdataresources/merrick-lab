@@ -34,10 +34,19 @@ const LOOKS = {
     vec2 eave = normalize(vec2(-face.z, face.x) + 1e-5);
     float s = dot(at.xz, eave) / 2.4, thin_ = max(fwidth(s), 0.05);
     k += (0.06 * specks(g) - 0.16 * smoothstep(thin_ * 1.5, 0.0, abs(fract(s) - 0.5)) * min(1.0, 0.12 / thin_)) * uGrain;`,
-  // bunches of leaves: some catch the light, and between them it is dark. Read from the side each one faces, so it is not drawn out anywhere on a round crown
+  // bunches of leaves: some catch the light, and between them it is dark. Read from the side that the skin faces, so it is not drawn
+  // out anywhere on a round crown. Where one side goes over into the next, the line between them is as ragged as the leaves
   leaves: `
-    vec3 side = abs(cross(dFdx(at), dFdy(at)));
-    k += 0.44 * specks((side.y > max(side.x, side.z) ? at.xz : side.x > side.z ? at.zy : at.xy) * 1.5);`,
+    vec3 side = abs(normalize(vSide)) + 0.13 * sin(at.yzx * 5.1) * sin(at.zxy * 3.7 + 1.0);
+    vec3 q = at * SPECK, qx = dFdx(q), qy = dFdy(q);
+    bool top = side.y > max(side.x, side.z), east = side.x > side.z;
+    #define FACED(v) (top ? v.xz : east ? v.zy : v.xy)
+    // how fine it is read comes from the side too, or it would be blurred along those lines
+    #if __VERSION__ >= 300
+      k += 0.44 * uGrain * (textureGrad(uPattern, FACED(q), FACED(qx), FACED(qy)).g * 2.0 - 1.0);
+    #else
+      k += 0.44 * patternAt(FACED(q)).g;
+    #endif`,
   bark: 'k += 0.3 * specks(w * vec2(4.0, 0.8));',
 };
 /** Gravel with the faint seams of a flat roof, 14 ft apart. The buildings of town.js have it too. */
@@ -52,6 +61,7 @@ uniform float uGrain;
 uniform vec4 uAxes;
 #define FLAT ${FLAT}
 #define WALL ${WALL}
+#define SPECK ${(1.5 / COVERS.specks).toFixed(6)}
 vec4 patternAt(vec2 v) { return (texture2D(uPattern, v) * 2.0 - 1.0) * uGrain; }
 float clouds(vec2 g) { return 0.5 * patternAt(g / ${COVERS.clouds.toFixed(1)}).r; }
 float specks(vec2 g) { return patternAt(g / ${COVERS.specks.toFixed(1)}).g; }
@@ -85,17 +95,19 @@ export function textured(m, name, past) {
   m.customProgramCacheKey = () => `map ${kind || 'plain'}${past ? ' past the edge' : ''}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, grain, past && { ...edge, ...waves });
-    s.vertexShader = `varying vec4 vMap;\n${s.vertexShader}`.replace(
+    const round = kind === 'leaves';
+    s.vertexShader = `varying vec4 vMap;\n${round ? 'varying vec3 vSide;\n' : ''}${s.vertexShader}`.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
       vec4 mapAt = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         mapAt = instanceMatrix * mapAt;
       #endif
+      ${round ? 'vSide = normal;\n#ifdef USE_INSTANCING\nmat3 grown = mat3(instanceMatrix);\nvSide = grown * (normal / vec3(dot(grown[0], grown[0]), dot(grown[1], grown[1]), dot(grown[2], grown[2])));\n#endif' : ''}
       vMap = vec4((modelMatrix * mapAt).xyz, abs(normal.y));`,
     );
     // the edge has the axes too
-    const head = `varying vec4 vMap;\n${past ? `${EDGE}\n${WAVES}` : ''}\n${kind ? (past ? GRAIN.replace('uniform vec4 uAxes;', '') : GRAIN) : ''}`;
+    const head = `varying vec4 vMap;\n${round ? 'varying vec3 vSide;\n' : ''}${past ? `${EDGE}\n${WAVES}` : ''}\n${kind ? (past ? GRAIN.replace('uniform vec4 uAxes;', '') : GRAIN) : ''}`;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${head}`);
     if (kind)
       s.fragmentShader = s.fragmentShader.replace(

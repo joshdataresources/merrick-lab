@@ -209,7 +209,11 @@ test('the checkboxes and the lot coverage are up close too', async ({ page }) =>
   await page.locator(F1).check();
   expect(await uses(page, id)).toEqual(['shops', 'parking', ...none(n0 - 2)]);
   await expect(page.locator(F1)).toBeFocused();
-  await expect(info).toContainText('Ramp not drawn');
+  // the note on parking is with the explanation here
+  await expect(info).not.toContainText('Ramp not drawn');
+  await button(page, 'About ground floor uses').click();
+  await expect(page.locator('#tip')).toContainText('Ramp not drawn. Spaces are approximate.');
+  await page.mouse.move(700, 500);
   await expect(info).toContainText('Lot coverage');
   await expect(page.locator('#shapeLot')).toBeChecked();
   const size = () => page.evaluate((i) => window.__merrick.P[i].box !== undefined, id);
@@ -232,7 +236,7 @@ test('a use is picked for one floor, for one and all above, or for all, and show
   await button(page, up).click();
   await expect(page.locator('#use')).toHaveValue('');
   await expect(page.locator('#use option:checked')).toHaveText('As the building, Homes');
-  await pick(0, 'This one');
+  await pick(0, 'One by one');
   await expect(page.locator('#use option:checked')).toHaveText('As the building, Shops');
   await pick(0, 'All');
   await expect(page.locator('#use option:checked')).toHaveText('As the building');
@@ -240,9 +244,9 @@ test('a use is picked for one floor, for one and all above, or for all, and show
   await page.locator('#use').selectOption('homes');
   expect(await uses(page, id)).toEqual(Array(floors).fill('homes'));
   expect(await skins()).toEqual(['front common']); // no shops on the street
-  await pick(1, 'And above');
+  await pick(1, 'Above');
   await page.locator('#use').selectOption('offices');
-  await pick(1, 'This one');
+  await pick(1, 'One by one');
   await page.locator('#use').selectOption('parking');
   expect(await uses(page, id)).toEqual(['homes', 'parking', ...Array(floors - 2).fill('offices')]);
   expect((await block(page, id)).H).toBeCloseTo(H - 0.2, 2);
@@ -250,7 +254,7 @@ test('a use is picked for one floor, for one and all above, or for all, and show
   // an open floor has no windows or balconies to pick
   await expect(page.locator('#face')).toBeDisabled();
   await expect(page.locator('#balconies')).toBeDisabled();
-  await expect(page.locator('.stack [data-floor="1"]')).toContainText('Parking');
+  await expect(page.locator('.stack [data-floor="1"]')).toHaveAccessibleName(/^Floor 2, Parking, [\d,]+ sq ft$/);
   expect(await ticked(page)).toEqual([false, true, false]);
   await pick(0, 'All');
   await expect(page.locator('#use option:checked')).toHaveText('Mixed');
@@ -258,7 +262,7 @@ test('a use is picked for one floor, for one and all above, or for all, and show
   await info.getByRole('button', { name: '+ Floor' }).click();
   expect((await uses(page, id)).at(-1)).toBe('offices');
   // shops upstairs have shop windows and no doors
-  await pick(floors, 'This one');
+  await pick(floors, 'One by one');
   await page.locator('#use').selectOption('shops');
   expect(await skins()).toEqual(['deck', 'front common', 'inside', 'store common']);
   await page.locator('#use').selectOption('');
