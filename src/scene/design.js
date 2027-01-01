@@ -126,7 +126,9 @@ function plant() {
   trees = trees || Array.from({ length: D.trees.length / 5 }, (_, i) => D.trees.slice(i * 5, i * 5 + 5).map((v, k) => (k > 2 ? v / 10 : v)));
   const more = parks(),
     out = cleared(app.fountains),
-    t = treesLeft([...trees, ...more], app.P, app.plan, !app.loaded, app.parkGone ? mainPark() : null).filter((x) => !out(x)),
+    // the ground of the parks that are gone, the main one and the ones that were erased
+    bare = [...(app.parkGone ? mainPark() : []), ...app.P.filter((c) => c.cell && c.into === undefined && c.cleared).flatMap((c) => c.foot)],
+    t = treesLeft([...trees, ...more], app.P, app.plan, !app.loaded, bare.length ? bare : null).filter((x) => !out(x)),
     key = `${t.length} ${more.length} ${more[0]?.[0]} ${app.P.filter((c) => c.trees === false).map((c) => c.id)} ${app.fountains.map((f) => f.at)} ${JSON.stringify([app.paths, app.gazebos, app.benches, more])}`;
   app.treesNow = t;
   if (stays(app.designTrees, key)) return;

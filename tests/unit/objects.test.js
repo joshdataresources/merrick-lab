@@ -72,6 +72,50 @@ describe('a lot that becomes a park', () => {
   });
 });
 
+describe('a park that is erased', () => {
+  const S = step(open(), { do: 'makePark', ids: [id], kind: 'plaza' }),
+    gone = step(S, { do: 'clearPark', id }),
+    P = show(gone).P;
+
+  it('is an open lot in the zone it had before, with nothing on it', () => {
+    expect(P[id]).toMatchObject({ zone: 'T3', build: true });
+    expect(Object.keys(P[id]).filter((k) => ['bare', 'kind', 'seed', 'paths', 'benches', 'fountain', 'gazebo'].includes(k))).toEqual([]);
+    expect(blockOn(P, id)).toBeUndefined();
+    expect(step(gone, { do: 'clearPark', id })).toBe(gone);
+  });
+
+  it('stays clear of what stands there today', () => {
+    const at = P0.find((c) => c.cell && c.zone === 'T3' && c.houses.length && !c.stays.length),
+      cleared = show(step(step(step(open(), { do: 'empty' }), { do: 'makePark', ids: [at.id] }), { do: 'clearPark', id: at.id })).P;
+    expect([...housesGone(cleared, boxes)]).toEqual(expect.arrayContaining(at.houses));
+  });
+
+  it('can be built on, and can be a park again', () => {
+    expect(step(gone, { do: 'drop', as: 'building', ids: [id], fit: 'lot' })).not.toBe(gone);
+    const again = show(step(gone, { do: 'makePark', ids: [id] })).P[id];
+    expect(again).toMatchObject({ zone: 'park', bare: true, before: 'T3' });
+    expect(again.cleared).toBeUndefined();
+  });
+
+  it('is public ground when it was a park in the plan, and what was drawn in it goes too', () => {
+    const plan = lots(P0).filter((c) => c.zone === 'park' && !c.main);
+    expect(plan.length).toBeGreaterThan(0);
+    for (const c of plan) {
+      const T = show(step(open(), { do: 'clearPark', id: c.id })).P;
+      expect(T[c.id].zone, `${c.id}`).toBe('public');
+      expect(on(T).filter((b) => b.cells.includes(c.id))).toEqual(on(P0).filter((b) => b.cells.includes(c.id)));
+      for (const i of c.stays.filter((k) => board.stays[k].park)) expect(staysGone(T, board.stays).has(i), `${c.id} drawn`).toBe(true);
+    }
+    // the drawn square west of the station is one of them
+    expect(plan.some((c) => c.stays.some((k) => board.stays[k].park))).toBe(true);
+  });
+
+  it('is not the main park, which is cleared on its card', () => {
+    const main = lots(P0).find((c) => c.main);
+    expect(step(open(), { do: 'clearPark', id: main.id })).toEqual(open());
+  });
+});
+
 describe('the paths in a park', () => {
   const foot = P0[lotAt(P0, BIG).id].foot,
     [x, y] = BIG;

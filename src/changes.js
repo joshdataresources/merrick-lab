@@ -2,7 +2,7 @@
 import { app } from './app.js';
 import { opening, show, standing, step } from './layout/board.js';
 import { heldIn, PLACES, touched, without } from './layout/stays.js';
-import { forget, load, save } from './saved.js';
+import { forget, load, openingOf, save } from './saved.js';
 import START from './data/start.json';
 
 const POPS = ['drop', 'put', 'merge', 'cut', 'split', 'shape', 'floors', 'more', 'less', 'match'];
@@ -15,8 +15,13 @@ export const onChange = (fn) => (after = fn);
 export const onRefuse = (fn) => (refused = fn);
 
 const last = () => states[states.length - 1];
-/** The board after one more change. Reset goes back to the board as it opens, and can be undone like any other change. */
-const next = (c) => (c.do === 'reset' ? states[0] : step(last(), c));
+const asOpened = new Map(); // the board as it opens, by the number of the layout
+const fresh = (n) => asOpened.get(n) ?? asOpened.set(n, opened(app.board, n)).get(n);
+/**
+ * The board after one more change. Reset goes back to the board as it opens, and can be undone like any other change. A
+ * reset from before there was a second layout does not say which one, and means the first.
+ */
+const next = (c) => (c.do === 'reset' ? fresh(c.to ?? 1) : step(last(), c));
 /** What a building that can't be changed says. i: its place in the list of what stays. */
 export const stands = (i) => `${PLACES[app.board.stays[i].is]} stays as it is.`;
 /** The same for a change that is made now: { c, S, why }. The buildings that can't be changed are left out, and nothing goes over them. */
@@ -49,16 +54,18 @@ function run() {
 }
 
 /** The board as it opens: the plan with the layout the user laid out on it, or the plan alone with ?plain in the address. */
-function opened(board) {
+function opened(board, n) {
   let S = opening(board);
-  if (!new URLSearchParams(location.search).has('plain')) for (const c of START.changes) S = step(S, c);
+  if (!new URLSearchParams(location.search).has('plain')) for (const c of [...START.changes, ...(n > 1 ? START.sunrise : [])]) S = step(S, c);
   return { ...S, made: [] };
 }
 
 export function init() {
   app.changes = [];
   undone = [];
-  states = [opened(app.board)];
+  asOpened.clear();
+  app.opening = openingOf(app.design);
+  states = [fresh(app.opening)];
   // a change that no longer does anything is left out
   for (const c of load(app.design)) {
     const S = next(c);
@@ -81,7 +88,7 @@ function update() {
   else if (b.into !== undefined) app.sel = b.into ?? (app.lot != null && app.P[app.lot]?.into === undefined ? app.lot : null);
   // a lot that just got a block shows the block, unless the lots are what is worked on
   if (app.sel != null && app.P[app.sel].cell && app.S.layer !== 'lot') app.sel = standing(app.P, app.sel);
-  if (app.changes.length) save(app.design, app.changes);
+  if (app.changes.length) save(app.design, app.changes, app.opening);
   else forget();
   after();
 }

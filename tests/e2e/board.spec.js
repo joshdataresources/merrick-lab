@@ -252,8 +252,8 @@ test('Copy board puts the changes on the clipboard, as the text the browser keep
 test('opens with the layout the user laid out, the school with its fields, and ?plain opens the plan alone', async ({ page }) => {
   await page.goto('/merrick-lab.html');
   await ready(page);
-  await expect(page.locator('#sum')).toHaveText(/139 buildings\.\s8 open lots with a rule to fill\./);
-  await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /5 parking decks and 1 parking lot\./);
+  await expect(page.locator('#sum')).toHaveText(/146 buildings\.\s8 open lots with a rule to fill\./);
+  await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /2 parking decks and 0 parking lots\./);
   await expect(page.locator('#green')).toHaveText('5 parks, about 301,000 sq ft.');
   // the layout is where the board starts, so there is nothing to undo or copy
   await expect(button(page, 'Undo')).toBeDisabled();
@@ -283,10 +283,31 @@ test('opens with the layout the user laid out, the school with its fields, and ?
   await page.mouse.click(field.x, field.y);
   await expect(page.locator('#hint')).toContainText('The ball fields and the playground of the school are protected.');
   await tab(page, 'Build');
-  await expect(page.locator('#sum')).toContainText('139 buildings');
+  await expect(page.locator('#sum')).toContainText('146 buildings');
   await page.goto('/merrick-lab.html?plain');
   await ready(page);
   await expect(page.locator('#sum')).toHaveText('146 buildings.');
+});
+
+test('a board saved with the parking inside the blocks opens as it was, until Reset board', async ({ page }) => {
+  await page.goto('/merrick-lab.html');
+  await ready(page);
+  // as saved before 2027-01-01: no word of which layout, and here one level taken off the east deck
+  await page.evaluate(() => localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 2143025377, changes: [{ do: 'floors', id: 892, n: 4 }] })));
+  await reload(page);
+  const levels = () => page.evaluate(() => window.__merrick.P.filter((b) => !b.cell && b.into === undefined && (b.deck || b.lot)).map((b) => b.floors).sort());
+  const old = await levels();
+  await expect(page.locator('#sum')).toContainText('139 buildings');
+  expect(old).toHaveLength(6);
+  expect((await block(page, 892)).floors).toBe(4);
+  await button(page, 'Reset board').click();
+  await expect(page.locator('#sum')).toContainText('146 buildings');
+  expect(await levels()).toEqual([5, 5]);
+  await expect(button(page, 'Reset board')).toBeDisabled();
+  await reload(page);
+  expect(await levels()).toEqual([5, 5]);
+  await button(page, 'Undo').click();
+  expect(await levels()).toEqual(old);
 });
 
 test('a dragged block keeps the view still, stays inside the street edge and moves alone', async ({ page }) => {

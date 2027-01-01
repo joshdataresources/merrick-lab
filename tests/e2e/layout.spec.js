@@ -72,7 +72,7 @@ test('the options of a tool open under it, as they are drawn, and what is picked
     await expect(opts(page)).toContainText(says);
     for (const b of list) await expect(opts(page).getByRole('button', { name: b, exact: true })).toBeVisible();
   }
-  for (const [name, says] of [['Merge', 'Tap the first building'], ['Erase', 'Tap a building to erase it']]) {
+  for (const [name, says] of [['Merge', 'Tap the first building'], ['Erase', 'Tap a building or a park to erase it']]) {
     await tool(page, name).click();
     await expect(opts(page)).toContainText(says);
     await expect(opts(page)).toHaveCount(1);
@@ -158,7 +158,7 @@ test('the Park tool makes a lot a park, takes off what stands there, and Clear g
   await reload(page);
   expect(await parks(page)).toContain(lot);
   await tapId(page, lot);
-  await page.locator('#endPark').click();
+  await page.locator('#clearPark').click();
   expect((await block(page, lot)).zone).toBe('T3');
   await button(page, 'Undo').click();
   await button(page, 'Undo').click();

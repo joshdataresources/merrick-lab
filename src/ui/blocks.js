@@ -42,7 +42,7 @@ const TIP = {
   label: ['Tap a place to put a name there, or drag this button onto the board. Tap a label to rename it, and drag it to move it.'],
   cut: ['Tap a building to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one.', 'Tap a lot to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one. Its plain block is cut with it.'],
   merge: ['Tap two buildings side by side, or press on one and drag over the others. The first one sets the floors. The lots under them stay as they are.', 'Tap two lots side by side, or press on one and drag over the others. The first one sets the zone. Their plain blocks become one too.'],
-  erase: ['Tap a building, parking or a label to take it off the board. The lot stays.', 'Lots can not be erased. Merge one with a lot beside it.'],
+  erase: ['Tap a building, parking, a park or a label to take it off the board. The lot stays.', 'Lots can not be erased. Merge one with a lot beside it.'],
 };
 /** One line for what to do now, with the tool that is picked. */
 const HINT = {
@@ -52,7 +52,7 @@ const HINT = {
   label: ['Tap a place to name it'],
   cut: ['Tap a building to cut it', 'Tap a lot to cut it'],
   merge: ['Tap the first building', 'Tap the first lot'],
-  erase: ['Tap a building to erase it'],
+  erase: ['Tap a building or a park to erase it'],
   paint: ['Tap or drag over lots to paint them'],
   stand: ['Tap a sidewalk or a street to stand there'],
 };

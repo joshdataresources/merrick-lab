@@ -733,6 +733,7 @@ export function step(S, o) {
   }
   if (!here(b)) return S;
   if (o.do === 'endPark') return endPark(S, b);
+  if (o.do === 'clearPark') return clearPark(S, b);
   if (o.do === 'put') return b.cell ? putOn(S, b, o) : o.as === 'building' || o.as === 'deck' ? switchTo(S, o.id, o.as) : S;
   if (o.do === 'split') {
     const n = Math.min(MOST_PARTS, Math.round(o.n));
@@ -823,10 +824,10 @@ const HAS = ['trees', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed'];
 /** What a park of some kind starts with. seed: which arrangement, so lots side by side do not look alike. */
 const laid = (c, kind, seed = c.id + 1) => ({ ...Object.fromEntries(HAS.map((k) => [k, undefined])), kind, seed, ...startsWith(kind, c.foot, seed) });
 
-/** A lot without what it got when it was made a park. */
+/** A lot without what it got when it was made a park, or when its park was erased. */
 function unmade(c) {
-  if (!c.bare) return c;
-  const { bare, before, ...rest } = c;
+  if (!c.bare && !c.cleared) return c;
+  const { bare, before, cleared, ...rest } = c;
   return rest;
 }
 /**
@@ -839,7 +840,7 @@ function makePark(S, list, { paths, fountain, kind }) {
     set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !ZONES[c.zone].fixed && (!c.bare || c.zone !== 'park' || on(c)));
   if (!set.length) return S;
   // it remembers its zone, to go back to. One that was painted as a park has none
-  const T = next(S, set.map((c) => ({ ...c, zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(isKind(kind) ? laid(c, kind) : { ...(paths && { paths: true }), ...(fountain && { fountain: true }) }) })), { lines: {} });
+  const T = next(S, set.map((c) => ({ ...lacking(c, ['cleared']), zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(isKind(kind) ? laid(c, kind) : { ...(paths && { paths: true }), ...(fountain && { fountain: true }) }) })), { lines: {} });
   return { ...follow(clearOff(T, set.flatMap((c) => c.foot)), S), made: set.map((c) => c.id) };
 }
 /** The zone that a park had before it was one, or has in the plan. Nothing when it always was a park, or for the main park. */
@@ -855,6 +856,15 @@ function endPark(S, c) {
   const rest = lacking(unmade(c), HAS);
   return { ...follow(next(S, [{ ...rest, zone: to }], { lines: {} }), S), made: [c.id] };
 }
+/**
+ * A park that is erased. Its lot stays, with nothing on it: in the zone it had before it was a park, or public ground when
+ * it always was one. What stood there before the park stays gone.
+ */
+function clearPark(S, c) {
+  if (!c.cell || c.zone !== 'park' || c.main || kept(S, c)) return S;
+  return { ...next(S, [{ ...lacking(unmade(c), HAS), zone: zoneBefore(S, c) ?? 'public', cleared: true }], { lines: {} }), made: [c.id] };
+}
+
 /** A building or parking on a lot. In a park it ends the park first, and then the plain block that comes back may be all there is to do. */
 function putOn(S, c, o) {
   const T = buildable(S, c) ? S : endPark(S, c),

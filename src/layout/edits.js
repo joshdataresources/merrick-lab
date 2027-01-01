@@ -568,7 +568,7 @@ const over = (list, [x, y]) => list.some(([p, b]) => x > b[0] - EDGE && x < b[2]
 /**
  * The trees, without the ones under something that was built, moved or stretched, or on the roof of a deck that changed.
  * Each tree starts with x, y and the height of its ground in ft. hidden: the new buildings are not shown, so trees on a
- * deck's roof go too. park: the ground of the main park when it was cleared. Its trees go with it.
+ * deck's roof go too. park: the ground of the parks that are gone. Their trees go with them.
  */
 export function treesLeft(trees, P, plan, hidden = false, park = null) {
   if (park) trees = trees.filter(([x, y]) => !park.some((p) => inside(p, [x, y])));
@@ -579,7 +579,7 @@ export function treesLeft(trees, P, plan, hidden = false, park = null) {
 }
 
 /** The lots that were made a park. What stood there before is gone. */
-const green = (P) => P.filter((c) => c?.cell && c.into === undefined && c.bare).flatMap((c) => c.foot);
+const green = (P) => P.filter((c) => c?.cell && c.into === undefined && (c.bare || c.cleared)).flatMap((c) => c.foot);
 
 /** The houses, by their place in the list, that something was built over or moved onto, or that made way for a park. boxes: [x0, y0, x1, y1] for each. */
 export function housesGone(P, boxes) {
@@ -592,10 +592,11 @@ export function housesGone(P, boxes) {
   return gone;
 }
 
-/** The same for the bigger buildings that stay, like the church. stays: { ground } for each. The main park only goes when it is cleared, and a drawn park stays in a park. */
+/** The same for the bigger buildings that stay, like the church. stays: { ground } for each. The main park only goes when it is cleared, and a drawn park stays in a park until that is erased. */
 export function staysGone(P, stays, parkGone = false) {
   const built = covered(P),
     parks = green(P),
-    under = (s) => (s.park ? built : [...built, ...parks]);
+    bared = P.filter((c) => c?.cell && c.into === undefined && c.cleared).flatMap((c) => c.foot),
+    under = (s) => [...built, ...(s.park ? bared : parks)];
   return new Set(stays.map((s, i) => i).filter((i) => (stays[i].main ? parkGone : under(stays[i]).length && overlap(under(stays[i]), stays[i].ground) > ON_STAY * sum(stays[i].ground.map(polyArea)))));
 }

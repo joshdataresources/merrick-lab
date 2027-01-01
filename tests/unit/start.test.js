@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import START from '../../src/data/start.json';
 import { opening, placeOf, show, step, whyNot } from '../../src/layout/board.js';
-import { overlap } from '../../src/layout/clip.js';
-import { groundOf } from '../../src/layout/edits.js';
+import { overlap, polyArea } from '../../src/layout/clip.js';
+import { groundOf, spacesIn } from '../../src/layout/edits.js';
 import { board, lot, lotAt, lots } from './helpers.js';
 
 const plan = opening(board),
@@ -37,6 +37,48 @@ describe('the board the app opens with', () => {
     expect(P[lot(434)]).toMatchObject({ zone: 'park', name: 'Festival area' });
     expect(placeOf(P[lot(434)])).toBe('Festival area');
     expect(placeOf(P[lot(432)])).toBe('Fire dept');
+  });
+});
+
+describe('the parking along Sunrise Hwy', () => {
+  const now = START.sunrise.reduce(step, opened),
+    Q = show(now).P,
+    standing = (R) => R.filter((b) => !b.cell && b.into === undefined),
+    parking = standing(Q).filter((b) => b.deck || b.lot),
+    middle = (b) => [0, 1].map((k) => (Math.min(...b.foot.flat(2).map((p) => p[k])) + Math.max(...b.foot.flat(2).map((p) => p[k]))) / 2),
+    MERRICK = -22,
+    HEWLETT = 700;
+
+  it('is every change of it, in turn', () => {
+    let S = opened;
+    START.sunrise.forEach((c, i) => {
+      const T = step(S, c);
+      expect(T, `change ${i}: ${JSON.stringify(c)}`).not.toBe(S);
+      S = T;
+    });
+  });
+
+  it('is two decks of five levels by Sunrise Hwy, west of Merrick Ave and east of Hewlett Ave', () => {
+    expect(parking.map((b) => [b.deck, b.floors])).toEqual([[true, 5], [true, 5]]);
+    const [west, east] = parking.map(middle).sort((a, b) => a[0] - b[0]);
+    expect(west[0]).toBeLessThan(MERRICK);
+    expect(east[0]).toBeGreaterThan(HEWLETT);
+    for (const [, y] of [west, east]) expect(y).toBeLessThan(0);
+  });
+
+  it('holds about 1,400 cars', () => {
+    const spaces = parking.reduce((a, b) => a + spacesIn(b, board.usual.perSpace).n, 0);
+    expect(spaces).toBeGreaterThan(1375);
+    expect(spaces).toBeLessThan(1450);
+  });
+
+  it('has homes on the ground that the other parking stood on, with courts between the big ones', () => {
+    const gone = standing(P).filter((b) => (b.deck || b.lot) && !parking.some((p) => overlap(groundOf(p), groundOf(b)) > 1));
+    expect(gone).toHaveLength(4);
+    for (const b of gone) {
+      const on = standing(Q).filter((c) => !c.deck && !c.lot).reduce((a, c) => a + overlap(groundOf(c), groundOf(b)), 0);
+      expect(on, `${b.id}`).toBeGreaterThan(0.7 * b.foot.reduce((a, p) => a + polyArea(p), 0));
+    }
   });
 });
 

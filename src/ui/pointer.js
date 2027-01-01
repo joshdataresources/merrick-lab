@@ -5,6 +5,7 @@ import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
 import { change, stands, tryOut } from '../changes.js';
 import { lotAt, neighbors, placeOf, riders, spot as place, standing, underLine, whyNot } from '../layout/board.js';
+import { isPark } from '../layout/garden.js';
 import { ZONES } from '../rules/zones.js';
 import { polyArea } from '../layout/clip.js';
 import { groundOf, shift } from '../layout/edits.js';
@@ -16,7 +17,7 @@ import { C } from '../scene/materials.js';
 import { renderer, stage } from '../scene/renderer.js';
 import { hint, say, setLayer, setTool } from './blocks.js';
 import { leave, pickFloor } from './detail.js';
-import { join, select } from './info.js';
+import { askToClear, join, select } from './info.js';
 import { free, plain } from './keys.js';
 import { place as putLabel } from './labels.js';
 import { floorsAt } from './limits.js';
@@ -43,6 +44,7 @@ const looking = () => app.hand || app.tool === 'move' || turning();
 
 const area = (polys) => polys.reduce((a, p) => a + polyArea(p), 0);
 const isMass = (id) => id != null && onBoard() && !app.P[id].cell;
+const isGreen = (id) => id != null && onBoard() && isPark(app.P[id], app.parkGone);
 /** Whether the tools work on the lots. The blocks that nobody changed go along with them. */
 const onLots = () => app.S.layer === 'lot';
 /** What something is called on the label beside the pointer. */
@@ -468,6 +470,7 @@ function up(e) {
   if (app.tool === 'erase') {
     if (isMass(id)) erase(id);
     else if (app.P[lot]?.held) say(safe(app.P[lot]));
+    else if (isGreen(id)) eraseGreen(id);
   } else if (id != null && app.P[id].cell) select(onLots() ? id : standing(app.P, id), id);
   else select(id, lot);
 }
@@ -497,6 +500,12 @@ export function erase(id) {
   select(null);
   change({ do: 'erase', id });
 }
+/** The same for a park. The main one only goes after the question on its card. */
+function eraseGreen(id) {
+  if (app.P[id].main) return askToClear(id);
+  select(null);
+  change({ do: 'clearPark', id });
+}
 
 // ---- Hovering, with a mouse
 
@@ -511,7 +520,7 @@ function look(e) {
     style = renderer.domElement.style;
   if (app.street) return void (style.cursor = isMass(id) && (!app.detail || id === app.detail.id) ? 'pointer' : 'grab');
   if (app.detail) return void (style.cursor = id === app.detail.id && (!app.detail.park || b.fountain) ? 'pointer' : '');
-  style.cursor = app.tool === 'stand' || app.tool === 'label' ? 'crosshair' : movable(id) ? 'grab' : app.tool === 'select' ? (isMass(id) && !onLots() ? 'pointer' : '') : b && (app.tool !== 'erase' || !b.cell) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
+  style.cursor = app.tool === 'stand' || app.tool === 'label' ? 'crosshair' : movable(id) ? 'grab' : app.tool === 'select' ? (isMass(id) && !onLots() ? 'pointer' : '') : b && (app.tool !== 'erase' || !b.cell || isGreen(id)) ? (app.tool === 'cut' ? 'crosshair' : 'pointer') : '';
   // the target goes where one would stand, and what is under it does not matter
   if (app.tool === 'stand') return void aimAt(isMass(id) ? null : at);
   if (app.tool === 'building' || app.tool === 'deck') return preview(b && (!b.cell || b.build) ? [id] : null, app.tool, at);
@@ -530,7 +539,7 @@ function look(e) {
   const key = b ? `${id} ${app.tool} ${app.sel}` : null;
   if (key === hovered) return;
   hovered = key;
-  const show = b && (app.tool !== 'erase' || !b.cell) && (app.tool !== 'merge' || !!b.cell === onLots()) && id !== app.sel;
+  const show = b && (app.tool !== 'erase' || !b.cell || isGreen(id)) && (app.tool !== 'merge' || !!b.cell === onLots()) && id !== app.sel;
   // a building is outlined, and a lot is filled in too, so it is clear which of the two it is
   const g = show && designOutline(b.cell ? { ...b, foot: shapeOf(b) } : b, { color: b.cell ? C.lots3d : C.meas });
   if (show && b.cell) g.add(...tint(shapeOf(b), C.lots3d).children);
@@ -591,6 +600,9 @@ export function init() {
       else if (app.joining) join(false);
       else select(null);
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && free(e) && !app.street && !app.detail && isMass(app.sel)) erase(app.sel);
+    if ((e.key === 'Delete' || e.key === 'Backspace') && free(e) && !app.street && !app.detail) {
+      if (isMass(app.sel)) erase(app.sel);
+      else if (isGreen(app.sel)) eraseGreen(app.sel);
+    }
   });
 }

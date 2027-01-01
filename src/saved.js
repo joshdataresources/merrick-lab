@@ -18,6 +18,11 @@ const hash = (list) => {
  * ended under the school, and until 2026-12-27 the lot across from the library lay over the end of Narwood Ave.
  */
 const FITS = [1867040183, 2143025377];
+/**
+ * The layout the board opens with. 1 is the one until 2027-01-01, and 2 has the parking along Sunrise Hwy. Saved changes
+ * point at what stands in the layout they were made on, so a board that was changed stays on it until it is reset.
+ */
+export const OPENING = 2;
 /** Changes point at buildings and lots by their place in the list, so they only fit the design they were made on. */
 const mark = (data) => hash([data.buildings.map((b) => [b.n, b.h]), data.lots.map((l) => [l.z, l.p])]);
 
@@ -34,15 +39,18 @@ export function load(data) {
   return s && (s.mark === mark(data) || FITS.includes(s.mark)) && Array.isArray(s.changes) ? s.changes.filter((c) => c && typeof c.do === 'string') : [];
 }
 
+/** Which layout the saved changes were made on. The newest one when there are none. */
+export const openingOf = (data) => (load(data).length ? (read(KEY).opening ?? 1) : OPENING);
+
 /** The address of the version that holds the latest layout from before this one, or nothing. */
 export const earlier = () => BEFORE.find(([key]) => read(key)?.changes?.length)?.[1];
 
 /** The changes as they are kept, as text. Pasted into another browser under KEY, it opens the same board. */
-export const asText = (data, changes) => JSON.stringify({ mark: mark(data), changes });
+export const asText = (data, changes, opening = OPENING) => JSON.stringify({ mark: mark(data), ...(opening > 1 && { opening }), changes });
 
-export function save(data, changes) {
+export function save(data, changes, opening) {
   try {
-    localStorage.setItem(KEY, asText(data, changes));
+    localStorage.setItem(KEY, asText(data, changes, opening));
   } catch {
     // storage is off or full. The changes still work until the page closes
   }

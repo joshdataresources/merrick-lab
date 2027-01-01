@@ -186,7 +186,8 @@ function parkInfo(b) {
   if (app.asking === 'park')
     return `<div class="inner"><p class="note">Clear the main park? Its ground becomes a lot that you can build on, and the trees and paths go. You can bring it back as it is drawn.</p>
     ${buttons(button('parkYes', 'Clear it'), button('parkNo', 'Keep it'))}</div>`;
-  const clear = b.main ? button('parkOff', 'Clear') : zoneBefore(app.state, b) ? button('endPark', 'Clear', `Takes the park away. The lot is ${ZONES[zoneBefore(app.state, b)].short} again.`) : '';
+  const before = zoneBefore(app.state, b),
+    clear = b.main ? button('parkOff', 'Clear') : b.kept ? '' : button('clearPark', 'Clear', `Takes the park off the board. The lot stays, ${before && before !== 'public' ? `${ZONES[before].short} again` : 'as public ground'}.`);
   return `<div class="inner">${b.kept ? '' : type(b)}<h3>Park details</h3>
     ${b.kept ? '' : zone(b.zone)}
     ${buttons(button('shapePark', 'Modify park design details', 'Trees, paths, benches, a fountain and a gazebo, and another arrangement of them.', true), clear)}</div>
@@ -320,7 +321,7 @@ export function info() {
   const $ = (id) => document.getElementById(id),
     on = (id, fn) => $(id) && ($(id).onclick = fn);
   on('infoX', () => select(null));
-  for (const what of ['less', 'more', 'match', 'back', 'endPark']) on(what, () => change({ do: what, id: b.id }));
+  for (const what of ['less', 'more', 'match', 'back', 'clearPark']) on(what, () => change({ do: what, id: b.id }));
   on('erase', () => change({ do: 'erase', id: b.cell ? standing(app.P, b.id) : b.id }));
   if ($('count')) {
     $('count').onchange = () => setCount(b.id, $('count').value) || ($('count').value = b.floors);
@@ -364,6 +365,14 @@ export function join(on) {
 
 /** Puts what floats over the model in its place now, so a handle that just went away can't catch the next tap. */
 const settle = () => app.frames.forEach((f) => f());
+
+/** The main park only goes after the question on its card. */
+export function askToClear(id) {
+  select(id, id);
+  app.asking = 'park';
+  info();
+  document.getElementById('parkNo')?.focus({ preventScroll: true });
+}
 
 /** Picks a block or an open lot. lot: the lot that was tapped. It stays picked when the block on it goes. */
 export function select(id, lot = null) {

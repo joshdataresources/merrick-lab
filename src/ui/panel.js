@@ -7,7 +7,7 @@ import { MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { isPark } from '../layout/garden.js';
 import { usesIn } from '../layout/uses.js';
 import { BUILT, ruleIn, T1, TODAY_SPACES, USUAL, ZONES } from '../rules/zones.js';
-import { asText, earlier } from '../saved.js';
+import { asText, earlier, OPENING } from '../saved.js';
 import { setLook } from '../look/render.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { placeNames } from '../scene/loop.js';
@@ -33,7 +33,7 @@ const $ = (id) => document.getElementById(id);
 
 /** Puts the changes on the clipboard. Where the browser has no clipboard to write to, a field that is picked is copied. */
 async function copyBoard() {
-  const text = asText(app.design, app.changes);
+  const text = asText(app.design, app.changes, app.opening);
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -222,7 +222,7 @@ function readouts() {
     $('greenTip').dataset.tip = 'Every lot in the Parks zone, the main park too. The school fields are not in it.';
     $('fill').disabled = !would({ do: 'fill' });
     $('empty').disabled = !all.length;
-    $('reset').disabled = !would({ do: 'reset' });
+    $('reset').disabled = !would({ do: 'reset', to: OPENING });
     $('replan').disabled = !would({ do: 'plan' });
     $('blender').disabled = !would({ do: 'blender' });
     $('copy').disabled = !app.changes.length;
@@ -388,7 +388,7 @@ export function init() {
     if (DO[b.id]) {
       blocks.setTool('select');
       if (b.id !== 'replan') select(null);
-      change({ do: DO[b.id] });
+      change(b.id === 'reset' ? { do: 'reset', to: OPENING } : { do: DO[b.id] });
       if (b.id === 'blender' && !app.parkGone) blocks.say('Parts of the Blender design that stood on the main park are cut back. Clear the main park first to load them whole.');
     }
     if (b.id === 'undo') undo();

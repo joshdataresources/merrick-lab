@@ -1,5 +1,5 @@
 {
-  "about": "The layout the board opens with, as changes on top of the plan: the board the user sent with Copy board on 2026-12-21, then the school fields protected behind the school, and the whole school yard as one lot with no buildings but the school, as they marked it.",
+  "about": "The layout the board opens with, as changes on top of the plan: the board the user sent with Copy board on 2026-12-21, then the school fields protected behind the school, and the whole school yard as one lot with no buildings but the school, as they marked it. sunrise: on top of that for boards that were not changed before 2027-01-01, the parking in two decks of five levels along Sunrise Hwy, west of Merrick Ave and east of Hewlett Ave, and homes where it stood inside the blocks, with 40 ft courts between the buildings.",
   "changes": [
     {"do":"pull","id":783,"side":"south","by":-348.3},
     {"do":"cut","ids":[783],"line":[[496.5,555.2],[496.5,742.2]]},
@@ -160,5 +160,27 @@
     {"do":"keep","ids":[407,409,411,414],"name":"School fields"},
     {"do":"zone","ids":[928,929,413,405,404,406],"to":"public"},
     {"do":"merge","ids":[927,928,929,413,405,404,406]}
+  ],
+  "sunrise": [
+    {"do":"floors","id":838,"n":5},
+    {"do":"floors","id":892,"n":5},
+    {"do":"pull","id":892,"side":"north","by":32},
+    {"do":"erase","id":820},
+    {"do":"zone","ids":[502],"to":"T5"},
+    {"do":"cut","ids":[502],"line":[[-380,165],[-150,165]]},
+    {"do":"erase","id":904},
+    {"do":"merge","ids":[887,901,902,903,399]},
+    {"do":"zone","ids":[887],"to":"T5"},
+    {"do":"cut","ids":[887],"line":[[120,350],[440,350]]},
+    {"do":"cut","ids":[887],"line":[[120,470],[440,470]]},
+    {"do":"erase","id":912},
+    {"do":"merge","ids":[403,909]},
+    {"do":"zone","ids":[403],"to":"T5"},
+    {"do":"erase","id":850},
+    {"do":"zone","ids":[564],"to":"T3"},
+    {"do":"pull","id":933,"side":"north","by":-20},
+    {"do":"pull","id":935,"side":"south","by":-20},
+    {"do":"pull","id":938,"side":"north","by":-40},
+    {"do":"pull","id":936,"side":"south","by":-40}
   ]
 }

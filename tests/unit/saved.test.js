@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { earlier, forget, load, save } from '../../src/saved.js';
+import { earlier, forget, load, OPENING, openingOf, save } from '../../src/saved.js';
 
 describe('changes kept between visits', () => {
   beforeEach(() => {
@@ -50,6 +50,20 @@ describe('changes kept between visits', () => {
     }
     localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 5, changes }));
     expect(load(data)).toEqual([]);
+  });
+
+  it('say which layout they were made on, and the ones from before there were two say the first', () => {
+    expect(openingOf(data)).toBe(OPENING);
+    localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 2143025377, changes: [{ do: 'erase', id: 783 }] }));
+    expect(openingOf(data)).toBe(1);
+    // it stays on it when it is changed again
+    save(data, load(data), openingOf(data));
+    expect(openingOf(data)).toBe(1);
+    save(data, [{ do: 'erase', id: 783 }], OPENING);
+    expect(openingOf(data)).toBe(OPENING);
+    // a saved board that does not fit any more is no saved board
+    localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 5, changes: [{ do: 'erase', id: 783 }] }));
+    expect(openingOf(data)).toBe(OPENING);
   });
 
   it('are empty when the browser blocks storage or holds something broken', () => {

@@ -1,4 +1,4 @@
-import { blockAt, button, expect, flat, has, lotAt, more, PARK, ready, reload, spot, tap, tapId, test, turnInto } from './helpers.js';
+import { block, blockAt, button, expect, flat, has, lotAt, more, PARK, ready, reload, spot, tap, tapId, test, tool, turnInto } from './helpers.js';
 
 const AVE = [-90, 540]; // a building on Merrick Ave, on the plan's plain board
 const cam = (page) => page.evaluate(() => window.__merrick.cam());
@@ -216,4 +216,36 @@ test('a building can be shaped from the street, where every change shows', async
   await button(page, 'Go up').click();
   (await cam(page)).pos.forEach((v, i) => expect(v).toBeCloseTo(before.pos[i], 0));
   await expect(page.locator('#blocks')).toBeVisible();
+});
+
+test('a park is erased with the Erase tool or on its card, and the main park asks first', async ({ page }) => {
+  await page.locator('#all').click();
+  const parks = () => page.evaluate(() => window.__merrick.P.filter((c) => c.cell && c.into === undefined && c.zone === 'park').map((c) => c.id)),
+    main = await lotAt(page, PARK),
+    strip = await lotAt(page, 'Park along Sunrise'),
+    square = await lotAt(page, [-130, -225]); // drawn in the Blender design, with paths of its own
+  await tool(page, 'Erase').click();
+  await tapId(page, strip);
+  expect(await parks()).not.toContain(strip);
+  expect((await block(page, strip)).zone).toBe('public');
+  expect(await trees(page, strip)).toBe(0);
+  await button(page, 'Undo').click();
+  expect(await parks()).toContain(strip);
+  // the main park is not gone by one tap
+  await tapId(page, main);
+  await expect(page.locator('#info')).toContainText('Clear the main park?');
+  expect(await parks()).toContain(main);
+  await button(page, 'Keep it').click();
+  await tool(page, 'Select').click();
+  await tapId(page, square);
+  await page.locator('#clearPark').click();
+  expect(await parks()).not.toContain(square);
+  expect(await trees(page, square)).toBe(0);
+  await reload(page);
+  expect(await parks()).not.toContain(square);
+  // and with the Delete key on a park that is picked
+  await page.locator('#all').click();
+  await tapId(page, strip);
+  await page.keyboard.press('Delete');
+  expect(await parks()).not.toContain(strip);
 });
