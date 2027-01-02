@@ -743,8 +743,8 @@ input[aria-invalid='true'] {
   border-radius: 0;
   vertical-align: 3px;
 }
-/* The two cards with tools, one under the other. Under the tools a row opens with the options of the one that is on, and the card
-   grows down */
+/* The two cards with tools, side by side in a wide window and else one under the other. Under the tools a row opens with the options
+   of the one that is on, and the card grows down */
 .blocks {
   flex: none;
   display: flex;
@@ -1109,6 +1109,21 @@ input[aria-invalid='true'] {
   box-shadow: 0 0 0 3px var(--focus);
 }
 
+/* a wide window: both cards with tools in one row */
+@media (min-width: 1201px) {
+  .blocks {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  /* only the card over it moves what is picked down */
+  .tools:last-child:has(.opts:not([hidden])) {
+    margin-bottom: -53px;
+  }
+  /* under the row of the second card */
+  .app:has(.tools:last-child .opts:not([hidden])) .hint {
+    top: calc(145px + env(safe-area-inset-top, 0px));
+  }
+}
 @media (max-width: 1100px) and (min-width: 761px) {
   .app {
     --side: 288px;

@@ -48,7 +48,7 @@ test('the map opens with true north up, and Sunrise Hwy goes up to the east', as
 });
 
 test('the compass is on one card with Hide UI, covers nothing, and points to true north', async ({ page }) => {
-  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 700], [1024, 768], [900, 640], [800, 600], [390, 844], [360, 740]]) {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 700], [1201, 700], [1200, 700], [1024, 768], [900, 640], [800, 600], [390, 844], [360, 740]]) {
     await page.setViewportSize({ width, height });
     await expect(async () => {
       const at = (s) => page.locator(s).boundingBox(),
@@ -57,8 +57,8 @@ test('the compass is on one card with Hide UI, covers nothing, and points to tru
       expect(hide.x + hide.width <= b.x + 0.5 || hide.y + hide.height <= b.y + 0.5, `${width}`).toBe(true); // Hide UI comes first
       expect(art.width, `${width}`).toBeLessThanOrEqual(48);
       expect(Math.min(b.width, b.height), `${width}`).toBeGreaterThanOrEqual(44);
-      // in the middle at the top, as high as the tools
-      if (width > 760) expect([card.y, card.height, card.x + card.width / 2].map(Math.round), `${width}`).toEqual([first.y, first.height, width / 2].map(Math.round));
+      // at the top and as high as the tools, in the middle, or right after the tools where both cards are in one row
+      if (width > 760) expect([card.y, card.height, card.x].map(Math.round), `${width}`).toEqual([first.y, first.height, Math.max((width - card.width) / 2, width > 1200 ? 676 : 0)].map(Math.round));
       expect(card.x >= 0 && card.x + card.width <= width, `${width}`).toBe(true);
       for (const s of ['#blocks .tools:first-child', '#blocks .tools:last-child', '#rail', '#legend', '#panel', '#time']) {
         const o = await at(s);

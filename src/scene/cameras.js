@@ -22,7 +22,7 @@ function bars() {
   const bar = document.getElementById('blocks').getBoundingClientRect(),
     v = stage.getBoundingClientRect(),
     [card, key] = ['around', 'legend'].map((id) => document.getElementById(id).getBoundingClientRect());
-  // the tools are in the column on the left. Without them there is one building to shape, or the street
+  // the tools are as high, or in the column on the left. Without them there is one building to shape, or the street
   if (app.VW > 760) return [bar.height && card.bottom - v.top, key.height && v.bottom - key.top];
   if (!bar.height) return [0, 0];
   return [key.bottom - v.top, v.bottom - bar.top];

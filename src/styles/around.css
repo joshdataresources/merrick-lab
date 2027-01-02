@@ -1,11 +1,12 @@
-/* Hide UI and the compass, on one card as high as the tools, in the middle at the top. It does not move when the rest is hidden. */
+/* Hide UI and the compass, on one card as high as the tools, in the middle at the top, or right after the tools where they come that
+   far. It does not move when the rest is hidden. */
 .around {
   --hide: 68px; /* with the key after its name */
   --wide: calc(var(--hide) + 68px);
   position: absolute;
   z-index: 6;
   top: calc(var(--edge) + env(safe-area-inset-top, 0px));
-  left: calc(50% - var(--wide) / 2);
+  left: max(calc(50% - var(--wide) / 2), var(--past, 0px));
   display: flex;
   width: var(--wide);
   padding: 6px 8px;
@@ -17,6 +18,12 @@
 }
 #hide[aria-pressed='true'] {
   color: #fff;
+}
+/* with both cards with tools in one row. On the street and around one building there are none */
+@media (min-width: 1201px) {
+  .app:not(.bare) .around {
+    --past: calc(2 * var(--side) + 3 * var(--edge));
+  }
 }
 /* only the town, this card, and the way up from the street */
 .alone :is(.blocks, .left > .mod, .rail:not(.one), .right, .legend) {
