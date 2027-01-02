@@ -176,11 +176,18 @@ export function stood([x, y, z], { lean, turn }, up, [sx, sy, sz]) {
   return M.multiplyMatrices(LEANS, o.matrix);
 }
 
-let shapes, shade;
+let shapes, shade, low;
+/** Lets light through between the leaves of a shadow. */
+const leafShade = () => (shade = shade || Object.assign(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: spray(), alphaTest: 0.5, side: THREE.DoubleSide }), { userData: { keep: true } }));
+/** The material of the leaves of one shape. */
+function leafOf(k) {
+  const m = skin(`leaf${k}`, { side: THREE.DoubleSide });
+  if (!m.alphaMap) Object.assign(m, { alphaMap: spray(), alphaTest: 0.5, vertexColors: true, needsUpdate: true });
+  return m;
+}
 /** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
 export function leafyTrees(list) {
   shapes = shapes || MADE.map((m, i) => ({ crown: crown(m, 31 + i * 17), trunk: trunk(m, SHAPES[i], 5 + i) }));
-  shade = shade || Object.assign(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: spray(), alphaTest: 0.5, side: THREE.DoubleSide }), { userData: { keep: true } });
   const g = new THREE.Group(),
     sets = SHAPES.map(() => []),
     c = new THREE.Color();
@@ -190,20 +197,41 @@ export function leafyTrees(list) {
   }
   sets.forEach((set, k) => {
     if (!set.length) return;
-    const m = skin(`leaf${k}`, { side: THREE.DoubleSide });
-    if (!m.alphaMap) Object.assign(m, { alphaMap: spray(), alphaTest: 0.5, vertexColors: true, needsUpdate: true });
-    const crowns = new THREE.InstancedMesh(shapes[k].crown.clone(), m, set.length),
+    const m = leafOf(k),
+      crowns = new THREE.InstancedMesh(shapes[k].crown.clone(), m, set.length),
       trunks = new THREE.InstancedMesh(shapes[k].trunk.clone(), skin('trunk'), set.length);
     set.forEach(([t, how], j) => {
       crowns.setMatrixAt(j, stood(t, how, how.mid, [how.wide, how.half, how.wide]));
       crowns.setColorAt(j, c.setRGB(...how.green));
       trunks.setMatrixAt(j, stood(t, how, 0, [how.wide, how.tall, how.wide]));
     });
-    crowns.customDepthMaterial = shade;
+    crowns.customDepthMaterial = leafShade();
     for (const mesh of [crowns, trunks]) {
       mesh.castShadow = mesh.receiveShadow = true;
       g.add(mesh);
     }
   });
   return g;
+}
+
+/** Bushes as [x, y, ground height, radius, height] in ft, in map axes. They come down to the ground: a dark round middle with sprays of leaves all over it. */
+export function leafyBushes(list) {
+  low = low || { leaves: crown({ lumps: [...ring(5, 0.42, -0.22, 0.56), ...ring(3, 0.26, 0.34, 0.54, 0.5)], sprays: 76, size: [0.34, 0.5] }, 71), heart: new THREE.IcosahedronGeometry(0.8, 1) };
+  const G = new THREE.Group(),
+    all = [[low.leaves, leafOf(0), 1], [low.heart, skin('far'), 0.72]].map(([g, m, dark]) => ({ m: new THREE.InstancedMesh(g.clone(), m, list.length), dark })),
+    c = new THREE.Color();
+  list.forEach(([x, y, z, r, h], i) => {
+    o.position.set(x, z + h * 0.42, -y);
+    o.rotation.set(0, i * 2.4, 0);
+    o.scale.set(r, h * 0.56, r);
+    o.updateMatrix();
+    const [a, b] = [(i * 0.618034) % 1, (i * 0.754877) % 1];
+    for (const { m, dark } of all) {
+      m.setMatrixAt(i, o.matrix);
+      m.setColorAt(i, c.setRGB(0.8 + 0.5 * a, 0.86 + 0.24 * b, 0.74 + 0.3 * (1 - a)).multiplyScalar(dark));
+    }
+  });
+  all[0].m.customDepthMaterial = leafShade();
+  for (const { m } of all) ((m.castShadow = m.receiveShadow = true), G.add(m));
+  return G;
 }

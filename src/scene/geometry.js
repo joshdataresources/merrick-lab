@@ -167,11 +167,11 @@ export function fatLines(arr, color, px) {
   return o;
 }
 
-/** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
-export function treeGroup(list) {
+/** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. calm: says on the map whether only a round one stands there. */
+export function treeGroup(list, calm) {
   if (app.look) return leafyTrees(list);
   // a line drawing has the plain ones: one shape each, so only their outline shows
-  if (!app.drawing) return mapTrees(list);
+  if (!app.drawing) return mapTrees(list, { calm });
   const n = list.length,
     lambert = (color) => follow(new THREE.MeshLambertMaterial(), (m) => m.color.copy(color)),
     crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), lambert(C.crown), n),

@@ -175,7 +175,8 @@ export function paintSpill() {
       out.push(a.normal.getX(i), -a.normal.getZ(i));
       high.push(Math.max(0.05, y0 - 0.8), y1 - 0.8);
       const m = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2).applyMatrix4(matrixWorld);
-      mid.push(m.x, m.z);
+      const one = Math.floor(a.bay.getY(i) / 256);
+      mid.push(...(one ? [one * 37, -9999] : [m.x, m.z]));
     }
   map = map || new THREE.WebGLRenderTarget(WIDE, Math.round((WIDE * h) / w), { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const g = new THREE.InstancedBufferGeometry(),

@@ -11,14 +11,16 @@
  * Every lot and mass has one number: first the masses in the Blender model, then the lots in the plan, then whatever is
  * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
-import { DECK_FACADES, PARKING_FRONTS, SLATS, STYLES, withFront, withSlats } from '../look/facade.js';
-import { changeRule, limitsIn, planRules, ruleIn, ZONES } from '../rules/zones.js';
+import { DECK_FACADES, PARKING_FRONTS, SLAT_GAPS, SLAT_WIDTHS, SLATS, STYLES, withFront, withSlats } from '../look/facade.js';
+import { ROOFS } from '../look/roofs.js';
+import { changeRule, limitsIn, newIn, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
 import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, roofOf, setFloors, shift, spacesIn } from './edits.js';
 import { fits, nudge } from './fit.js';
 import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { isPark } from './garden.js';
 import { hasGate } from './gate.js';
+import { HOME, homeFloors, homeOn, HOME_LOOKS } from './homes.js';
 import { PARKS, startsWith } from './parks.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
 import { freed, mainNow, MAINS, ownUses, stacked, stackFits, stackOf, useOn, USES } from './uses.js';
@@ -74,6 +76,7 @@ export function start(board) {
     lines: {}, // a new one for every change to the lot lines
     labels: [], // names that the user put on the board: { id, text, at }
     made: [], // what the last change made or changed
+    t2: false, // T2 lots work like all others. On a board from before 2027-01-02 they do once it is changed again
   };
 }
 /** The board as it opens. */
@@ -139,8 +142,12 @@ export const placeOf = (c) => (c.name !== 'Lot' && !ZONES[c.zone]?.build ? c.nam
 
 /** The main park, for as long as it is not cleared, and the school fields always. Nothing is put on it, and it is not cut, joined or given a zone. */
 const kept = (S, c) => (c.main ? !S.parkGone : !!c.kept);
+/** Whether a lot stays in its zone, as the ones in T2 did in changes from before they worked like all others. */
+const stuck = (S, c) => !!ZONES[c.zone].fixed && !S.t2;
+/** The same board, with T2 lots that work like all others. */
+export const opened = (S) => (S.t2 ? S : { ...S, t2: true });
 /** A lot can be built on when its zone holds buildings or decks, or was given a height, and in the parks along Sunrise. */
-const buildable = (S, c) => !kept(S, c) && !!(ZONES[c.zone].build || ruleIn(S.rules, c.zone) || c.park || c.main);
+const buildable = (S, c) => !kept(S, c) && !!(ZONES[c.zone].build || (ZONES[c.zone].fixed && S.t2) || ruleIn(S.rules, c.zone) || c.park || c.main);
 
 const lands = new WeakMap();
 /** All ground that can be built on, up to the street edge: the lots that can be built on, joined where they meet. */
@@ -196,8 +203,8 @@ const nearest = (S, b) => under(S, b).reduce((m, [c]) => (m === undefined ? c.mi
 
 // ---- The plan's rules
 
-/** The rule where a mass stands: { least, most, start }. On a lot marked for a deck, the zone in the model decides. */
-const ruleOn = (S, b) => (isParking(b) ? undefined : ruleIn(S.rules, b.zone) || (b.zone === 'deck' ? ruleIn(S.rules, b.transect) : undefined));
+/** The rule where a mass stands: { least, most, start }. A single family home has numbers of its own in every zone. On a lot marked for a deck, the zone in the model decides. */
+const ruleOn = (S, b) => (isParking(b) || b.home ? undefined : ruleIn(S.rules, b.zone) || (b.zone === 'deck' ? ruleIn(S.rules, b.transect) : undefined));
 
 /** The number of floors that a mass may get. A building outside its zone's numbers can only come closer to them. */
 export function floorsAllowed(b, n, hold) {
@@ -371,7 +378,7 @@ function switchTo(S, id, as) {
 /** Cuts a lot or a mass along a line. The biggest part keeps its number and the others get new ones. */
 function cut(S, id, parts) {
   const b = S.things[id];
-  if (!parts || parts.length < 2 || parts.some((p) => area(p) < LEAST)) return S;
+  if (b.home || !parts || parts.length < 2 || parts.some((p) => area(p) < LEAST)) return S;
   parts = [...parts].sort((p, q) => area(q) - area(p));
   const ids = parts.map((_, i) => (i ? S.things.length + i - 1 : id));
   if (b.cell) {
@@ -460,7 +467,7 @@ const canMerge = (S, i, j) => whyNot(S, i, j) === null;
 
 /**
  * Why two can not become one, or null when they can: 'kept' for the main park and the school fields, 'zone' for a lot in a zone that stays or that
- * is not built on, 'type' for a building and parking, 'level' for one that stands on a deck, 'apart' when they are not side
+ * is not built on, 'type' for a building and parking, 'home' for a single family home, 'level' for one that stands on a deck, 'apart' when they are not side
  * by side on one block, and 'between' when something else stands there.
  */
 export function whyNot(S, i, j) {
@@ -469,11 +476,13 @@ export function whyNot(S, i, j) {
     if (!b.cell) return 'type';
     if (kept(S, a) || kept(S, b)) return 'kept';
     // a lot in a zone that stays only becomes one with a lot in the same zone
-    if (a.zone !== b.zone && (ZONES[a.zone].fixed || ZONES[b.zone].fixed)) return 'zone';
+    if (a.zone !== b.zone && (stuck(S, a) || stuck(S, b))) return 'zone';
     return between(a.foot, b.foot) ? null : 'apart';
   }
   if (b.cell && kept(S, b)) return 'kept';
   if (b.cell && !buildable(S, b)) return 'zone';
+  // a home is for one family, so it stays by itself
+  if (a.home || b.home) return 'home';
   if (b.cell ? a.up : a.under !== b.under) return 'level';
   const g = ownGround(S, b);
   if (!g.length) return 'between';
@@ -505,7 +514,7 @@ function joinTwo(S, a, b) {
     strips = near ? minus(a.up ? between(groundOf(A), groundOf(B)) : gaps(S, [groundOf(A), groundOf(B)]), others, true) : bridge(S, A, B),
     c = { ...combine(A, B, strips, S.board.usual), id: a.id, part: undefined, box: undefined, min: undefined };
   // the look of its parking comes along with it
-  if (b.slats && !b.deck && !stackOf(a)?.parking && stackOf(b)?.parking) Object.assign(c, { front: b.front, slats: b.slats });
+  if (b.slats && !b.deck && !stackOf(a)?.parking && stackOf(b)?.parking) Object.assign(c, { front: b.front, slats: b.slats, ...(b.slatWide && { slatWide: b.slatWide }), ...(b.slatGap && { slatGap: b.slatGap }) });
   return next(S, b.cell ? [c] : [c, { ...b, into: a.id }]);
 }
 
@@ -637,7 +646,7 @@ function wall(S, b, { from, to, wall: line, by }) {
 function line(S, a, { wall: line, by }) {
   const w = !kept(S, a) && wallAt(a.foot, line);
   if (!w || !by) return S;
-  const near = cells(S).filter((c) => c !== a && !kept(S, c) && (c.zone === a.zone || !(ZONES[c.zone].fixed || ZONES[a.zone].fixed))),
+  const near = cells(S).filter((c) => c !== a && !kept(S, c) && (c.zone === a.zone || !(stuck(S, c) || stuck(S, a)))),
     s = strip(line, w.n, by),
     set = [];
   let own;
@@ -674,8 +683,14 @@ const isLine = (l) => Array.isArray(l) && l.length === 2 && l.every(isPoint);
 
 /** The board after one more change. The same board when the change does nothing. */
 export function step(S, o) {
-  const { usual } = S.board,
-    b = S.things[o.id];
+  if (!o.t2 || S.t2) return changed(S, o);
+  const to = opened(S),
+    T = changed(to, o);
+  return T === to ? S : T;
+}
+function changed(S, o) {
+  const b = S.things[o.id],
+    usual = b?.home ? homeFloors(S.board.usual) : S.board.usual;
   // the whole board
   if (o.do === 'fill') return fill(S);
   if (o.do === 'empty') return { ...S, things: S.things.map((x) => (x.cell || !here(x) ? x : { ...x, into: null })), empty: true, filled: false, loaded: false, made: [] };
@@ -693,11 +708,12 @@ export function step(S, o) {
   }
   // the plan
   if (o.do === 'rule') return S.rules[o.zone] && o.set ? follow({ ...S, rules: { ...S.rules, [o.zone]: changeRule(S.rules[o.zone], o.set, o.zone === 'deck' ? 0 : 1) }, made: [] }, S) : S;
+  if (o.do === 'applyRule') return applyRule(S, o.zone);
   if (o.do === 'hold') return S.hold === !!o.on ? S : { ...S, hold: !!o.on, made: [] };
   if (o.do === 'homeSize') return (o.n === null || (Number.isFinite(o.n) && o.n > 0)) && o.n !== S.homeSize ? { ...S, homeSize: o.n, made: [] } : S;
   if (o.do === 'zone') {
-    const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c) && !ZONES[c.zone].fixed);
-    return ZONES[o.to] && !ZONES[o.to].fixed && set.length ? follow(next(S, set.map((c) => ({ ...unmade(c), zone: o.to })), { lines: {} }), S) : S;
+    const set = ids(S, o.ids).map((i) => S.things[i]).filter((c) => c.cell && c.zone !== o.to && !kept(S, c) && !stuck(S, c));
+    return ZONES[o.to] && !stuck(S, { zone: o.to }) && set.length ? follow(next(S, set.map((c) => ({ ...unmade(c), zone: o.to })), { lines: {} }), S) : S;
   }
   if (o.do === 'makePark') return makePark(S, o.ids, o);
   if (o.do === 'label') return label(S, o);
@@ -734,6 +750,7 @@ export function step(S, o) {
   if (!here(b)) return S;
   if (o.do === 'endPark') return endPark(S, b);
   if (o.do === 'clearPark') return clearPark(S, b);
+  if (o.do === 'put' && (o.as === 'home' || b.home)) return home(S, b, o);
   if (o.do === 'put') return b.cell ? putOn(S, b, o) : o.as === 'building' || o.as === 'deck' ? switchTo(S, o.id, o.as) : S;
   if (o.do === 'split') {
     const n = Math.min(MOST_PARTS, Math.round(o.n));
@@ -743,7 +760,7 @@ export function step(S, o) {
   if (o.do === 'garden') return garden(S, b, o);
   if (o.do === 'raise') return raise(S, b, o);
   // what is around the parking under a park, and where the cars go in, as for a deck below
-  if (b.cell && b.raised && ['facade', 'slats', 'gate'].includes(o.do)) return dressUnder(S, b, o);
+  if (b.cell && b.raised && ['facade', 'slats', 'slatSize', 'gate'].includes(o.do)) return dressUnder(S, b, o);
   if (o.do === 'line') return b.cell && isLine(o.wall) && Number.isFinite(o.by) ? line(S, b, o) : S;
   if (b.cell) return S;
   const byHand = b.made && { auto: false },
@@ -770,10 +787,12 @@ export function step(S, o) {
     // a change from before there were slats has none, so an old board looks the way it did
     slats = Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined,
     parks = (c) => stackOf(c)?.parking || 0;
-  if (o.do === 'facade') return b.deck && DECK_FACADES.includes(o.to) ? looks({ facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: b.slats ?? (o.to === 'neighbors' ? slats : undefined) }) : S;
+  if (o.do === 'facade') return b.deck && DECK_FACADES.includes(o.to) ? looks({ facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: b.slats ?? (SLATTED.includes(o.to) ? slats : undefined) }) : S;
   if (o.do === 'front') return parks(b) && PARKING_FRONTS.includes(o.to) && (o.at === undefined || (Number.isInteger(o.at) && o.at >= 0 && o.at < parks(b))) ? looks(withFront(b, o.to, o.at, slats)) : S;
   if (o.do === 'slats') return b.slats && (b.deck || parks(b)) && Object.hasOwn(SLATS, `${o.to}`) ? looks({ slats: o.to }) : S;
+  if (o.do === 'slatSize') return b.slats && (b.deck || parks(b)) && isSize(o) ? looks(sized(b, o)) : S;
   if (o.do === 'gate') return o.at === null || (isPoint(o.at) && hasGate(find(S, b.id))) ? looks({ gate: o.at?.map((v, i) => Math.round((v - (b.at?.[i] || 0)) * 10) / 10) }) : S;
+  if (o.do === 'roof') return !isParking(b) && !b.open && !b.home && Object.hasOwn(ROOFS, `${o.to}`) ? looks({ roofing: o.to }) : S;
   if (o.do === 'erase') return next(S, [{ ...b, into: null }]);
   if (o.do === 'more') return to(b.floors + 1) > b.floors ? keep(addFloor(b, usual), byHand) : S;
   if (o.do === 'less') return b.floors - 1 >= least && to(b.floors - 1) < b.floors ? keep(removeFloor(b, usual), byHand) : S;
@@ -791,7 +810,8 @@ export function step(S, o) {
   const floors = Number.isInteger(o.from) && Number.isInteger(o.to) && o.from >= 0 && o.to >= o.from;
   if (o.do === 'wall') return floors && isLine(o.wall) && Number.isFinite(o.by) && o.by ? keep(wall(S, b, o)) : S;
   if (o.do === 'plain') return keep(plain(S, b));
-  if (b.deck) return S;
+  // a home is a home on every floor
+  if (b.deck || b.home) return S;
   if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(((c) => (c !== b && o.keep ? withLooks(c, ownUses(b)) : c))(dress(b, o.from, o.to, { face: o.style ?? undefined }))) : S;
   if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
   // what the floors are for: some of them, or shops and parking from the ground up. New parking that matches has slats
@@ -804,6 +824,8 @@ export function step(S, o) {
     // like a style, it leaves a block that nobody changed with its lot
     return c === b ? looks(set) : keep(withLooks(c, set));
   }
+  // one store on the whole ground floor, or the usual row of shops
+  if (o.do === 'single') return stackOf(b)?.shops ? looks({ single: o.on ? true : undefined }) : S;
   if (o.do === 'stack') return stackFits(b, o) ? keep(slatted(stacked(b, o, usual))) : S;
   return S;
 }
@@ -816,16 +838,22 @@ function withLook(b, key, to) {
   return c;
 }
 
+/** The facades of a deck that have slats. */
+const SLATTED = ['neighbors', 'slats'];
+/** A size that slats can have: one of each list, or null for both, which are the usual ones. */
+const isSize = ({ wide, gap }) => (wide === null && gap === null) || ((wide !== undefined || gap !== undefined) && (wide === undefined || SLAT_WIDTHS.includes(wide)) && (gap === undefined || SLAT_GAPS.includes(gap)));
+const sized = (b, { wide, gap }) => ({ slatWide: wide === undefined ? b.slatWide : (wide ?? undefined), slatGap: gap === undefined ? b.slatGap : (gap ?? undefined) });
+
 /** The same for some looks at once. */
 const withLooks = (b, set) => Object.entries(set).reduce((c, [k, v]) => withLook(c, k, v), b);
 /** The looks of a block, and what it says about its uses, which stay when it is drawn again. */
-const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', 'slats', 'gate'].filter((k) => b?.[k] !== undefined).map((k) => [k, b[k]]));
+const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', 'slats', 'slatWide', 'slatGap', 'gate', 'roofing', 'single'].filter((k) => b?.[k] !== undefined).map((k) => [k, b[k]]));
 
 const isKind = (kind) => Object.hasOwn(PARKS, `${kind}`);
 /** What a park can have, or not. */
-const HAS = ['trees', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed'];
+const HAS = ['trees', 'bushes', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed'];
 /** What one with parking under it has, whatever its type is: how many levels, its steps, and what a deck has. */
-const UNDER = ['raised', 'steps', 'facade', 'slats', 'gate'];
+const UNDER = ['raised', 'steps', 'facade', 'slats', 'slatWide', 'slatGap', 'gate'];
 /** What a park of some kind starts with. seed: which arrangement, so lots side by side do not look alike. */
 const laid = (c, kind, seed = c.id + 1) => ({ ...Object.fromEntries(HAS.map((k) => [k, undefined])), kind, seed, ...startsWith(kind, c.foot, seed) });
 
@@ -842,7 +870,7 @@ function unmade(c) {
  */
 function makePark(S, list, { paths, fountain, kind }) {
   const on = (c) => masses(S).some((b) => overlap(groundOf(b), c.foot) > 1),
-    set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !ZONES[c.zone].fixed && (!c.bare || c.zone !== 'park' || on(c)));
+    set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !stuck(S, c) && (!c.bare || c.zone !== 'park' || on(c)));
   if (!set.length) return S;
   // it remembers its zone, to go back to. One that was painted as a park has none
   const T = next(S, set.map((c) => ({ ...lacking(c, ['cleared']), zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(isKind(kind) ? laid(c, kind) : { ...(paths && { paths: true }), ...(fountain && { fountain: true }) }) })), { lines: {} });
@@ -852,7 +880,7 @@ function makePark(S, list, { paths, fountain, kind }) {
 export function zoneBefore(S, c) {
   if (!c.cell || c.zone !== 'park' || c.main || kept(S, c)) return undefined;
   const z = c.before ?? S.first[c.id]?.zone;
-  return z && z !== 'park' && !ZONES[z].fixed ? z : undefined;
+  return z && z !== 'park' && !stuck(S, { zone: z }) ? z : undefined;
 }
 /** A park that is a lot again, with its zone from before. */
 function endPark(S, c) {
@@ -887,8 +915,9 @@ function raise(S, c, { n = c.raised ?? 0, steps = c.steps !== false }) {
 /** A look of the parking under a park. The usual one leaves nothing behind. */
 function dressUnder(S, c, o) {
   const to = { ...c };
-  if (o.do === 'facade' && DECK_FACADES.includes(o.to)) Object.assign(to, { facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: c.slats ?? (o.to === 'neighbors' && Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined) });
+  if (o.do === 'facade' && DECK_FACADES.includes(o.to)) Object.assign(to, { facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: c.slats ?? (SLATTED.includes(o.to) && Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined) });
   if (o.do === 'slats' && c.slats && Object.hasOwn(SLATS, `${o.to}`)) to.slats = o.to;
+  if (o.do === 'slatSize' && c.slats && isSize(o)) Object.assign(to, sized(c, o));
   if (o.do === 'gate' && (o.at === null || isPoint(o.at))) to.gate = o.at?.map((v) => Math.round(v * 10) / 10);
   if (UNDER.every((k) => `${to[k]}` === `${c[k]}`)) return S;
   return next(S, [{ ...lacking(c, UNDER), ...Object.fromEntries(UNDER.filter((k) => to[k] !== undefined).map((k) => [k, to[k]])) }]);
@@ -918,7 +947,7 @@ function label(S, { id, text, at }) {
 const isDrawn = (S, c) => c.id === S.main || S.board.stays.some((s) => s.park && !s.main && overlap(s.ground, c.foot) > SLIVER);
 /**
  * What a park has. trees: false takes them all out. fountain: true puts one where it fits, a point inside the park puts it
- * there, and false takes it away. paths, benches and gazebo: true or false. kind: one of PARKS, and the park starts over with
+ * there, and false takes it away. bushes, paths, benches and gazebo: true or false. kind: one of PARKS, and the park starts over with
  * what that comes with. seed: another arrangement of what it has. A drawn park has its own, and keeps it.
  */
 function garden(S, b, o) {
@@ -929,10 +958,52 @@ function garden(S, b, o) {
     spot = Array.isArray(o.fountain) && o.fountain.length === 2 && o.fountain.every(Number.isFinite) && b.foot.some((p) => inside(p, o.fountain));
   if (Number.isInteger(o.seed) && o.seed > 0 && !own) Object.assign(to, { seed: o.seed, kind: to.kind ?? 'park' });
   if (typeof o.trees === 'boolean') to.trees = o.trees ? undefined : false;
-  for (const k of ['paths', 'benches', 'gazebo', 'fountain']) if (typeof o[k] === 'boolean') to[k] = o[k] || undefined;
+  for (const k of ['bushes', 'paths', 'benches', 'gazebo', 'fountain']) if (typeof o[k] === 'boolean') to[k] = o[k] || undefined;
   if (spot) to.fountain = o.fountain.map((v) => Math.round(v * 10) / 10);
   if (HAS.every((k) => String(to[k]) === String(was[k]))) return S;
   return next(S, [{ ...lacking(b, HAS), ...Object.fromEntries(HAS.filter((k) => to[k] !== undefined).map((k) => [k, to[k]])) }]);
+}
+
+/**
+ * Single family homes. On a lot, one where its house was or in the middle of it. In place of a building or parking, one on each
+ * of the lots it stands on. A home that becomes something else makes room for it on its lot.
+ */
+function home(S, b, o) {
+  if (o.as !== 'home') {
+    if (o.as !== 'building' && o.as !== 'deck') return S;
+    const lot = under(S, find(S, b.id)).map(([c]) => c)[0],
+      T = lot && drop(next(S, [{ ...b, into: null }]), { ids: [lot.id], as: o.as, fit: o.fit, n: o.n });
+    return T && T.made.length && here(T.things[T.made[0]]) ? T : S;
+  }
+  if (b.cell) {
+    const T = buildable(S, b) ? S : endPark(S, b),
+      block = T !== S && blockOn(T, b.id);
+    return block ? homesFor(T, block) : homesOn(T, [T.things[b.id]]);
+  }
+  return homesFor(S, b);
+}
+/** Homes in place of a building or parking. What stands on a deck, or has something on it, stays. */
+function homesFor(S, b) {
+  const w = find(S, b.id);
+  if (b.home || w.up || onRoof(S, b.id).length) return S;
+  const lots = place(S, w).cells.map((i) => S.things[i]),
+    bare = next(S, [{ ...b, into: null }]),
+    T = homesOn(bare, lots);
+  return T === bare ? S : T;
+}
+function homesOn(S, lots) {
+  let T = S;
+  const list = [];
+  for (const c of lots.filter((x) => buildable(S, x))) {
+    const free = biggest(freeIn(c, grounds(T))),
+      box = free && homeOn(free, c.houses.map((i) => S.board.houses[i]).filter(Boolean));
+    if (!box) continue;
+    const id = T.things.length,
+      b = put({ id, ids: [id], name: '', open: true, floors: HOME.start, H: 0, foot: [box], layers: [], made: true }, 'building', homeFloors(S.board.usual), {}, S.rules);
+    T = next(T, [{ ...b, ...HOME_LOOKS, name: 'Single family home', home: true, min: undefined }]);
+    list.push(id);
+  }
+  return list.length ? { ...T, made: list } : S;
 }
 
 /** The building or the deck with full floors on the ground it covers, and no floor with a look of its own. */
@@ -940,7 +1011,7 @@ function plain(S, b) {
   const list = floorsOf(b),
     foot = list[0].polys;
   if (list.every((l) => l.face === undefined && l.balcony === undefined && Math.abs(overlap(l.polys, foot) - area(foot)) < 2 && Math.abs(area(l.polys) - area(foot)) < 2)) return b;
-  return restacked(b, foot, S.board.usual);
+  return restacked(b, foot, b.home ? homeFloors(S.board.usual) : S.board.usual);
 }
 
 /** Back where it was before it was moved, when nothing else stands there by now. */
@@ -995,6 +1066,23 @@ function clearOff(S, ground) {
   if (!ground.length) return S;
   for (const b of masses(S)) if (overlap(groundOf(b), ground) > 1) things[b.id] = tidy(without(b, ground) || { ...S.things[b.id], into: null });
   return { ...S, things };
+}
+
+/**
+ * The buildings in a zone that have another number of floors than a new one gets there: { n, list }. Plain blocks go along with the
+ * number by themselves, so these were changed by hand. For 'deck', the parking decks
+ * with another number of levels. Single family homes and surface parking are not in it, as they don't go by that number.
+ */
+export function offRule(S, zone) {
+  const n = newIn(S.rules, zone);
+  return { n, list: n ? masses(S).filter((b) => b.floors !== n && (zone === 'deck' ? b.deck : !isParking(b) && !b.home && place(S, b).zone === zone)) : [] };
+}
+/** All of them with that number. One whose roof carries something keeps its levels. */
+function applyRule(S, zone) {
+  if (!S.rules[zone]) return S;
+  const { n, list } = offRule(S, zone),
+    set = list.map(({ id }) => setFloors(S.things[id], n, S.board.usual)).filter((c) => c.floors !== S.things[c.id].floors && !(c.deck && onRoof(S, c.id).length));
+  return set.length ? { ...next(S, set), made: [] } : S;
 }
 
 /** A building with a number of floors that its zone allows. */

@@ -1,25 +1,28 @@
 // The suburb past the edge of the board, faded into what is behind it. What goes where is in layout/suburb.js. It is only to look
-// at: nothing in it can be tapped, and no number counts it. Its shapes are made once, and only its materials change with the look.
+// at: nothing in it can be tapped, and no number counts it. Its shapes are made once, and only its materials change with the look. On
+// the map its houses and streets have thin lines around them, which fade with it.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { FADE, suburb } from '../layout/suburb.js';
-import { fadeFor, setEdge } from '../look/edge.js';
+import { FADE, openParts, suburb } from '../layout/suburb.js';
+import { edge, EDGE, fadeFor, setEdge } from '../look/edge.js';
 import { skin } from '../look/skins.js';
 import { leafyTrees } from '../look/trees.js';
 import { night } from '../look/night.js';
 import { HOUSES, placed, ROAD_Y, ROOFS } from './design.js';
 import { acc, ground, mesh, pushFace, pushFlat, pushPrism } from './geometry.js';
-import { C, DAY, follow, surface } from './materials.js';
+import { C, follow, surface } from './materials.js';
 import { scene } from './renderer.js';
 import { shared } from './shared.js';
 import { textured } from './grain.js';
-import { farCrown } from './trees.js';
+import { darker, mapTrees } from './trees.js';
 
-const NEAR = 700, // ft from the edge that have trees with leaves in the Render look, and with lumps on the map
+const NEAR = 700, // ft from the edge that have trees with leaves in the Render look
   EAVES = 1.4, // ft that a roof goes past the walls
+  LINES = 0.6, // how dark the lines around the houses and the streets are right at the edge. Further out they fade
   PIERS = 90; // ft between two of them under the tracks
 
-let parts, // { m: a mesh, name: of its surface, o: options, cast: whether it has a shadow in the Render look, seen: how much of it the map draws }
+let outline, // the lines around the houses and the streets
+  parts, // { m: a mesh, name: of its surface, o: options, cast: whether it has a shadow in the Render look, seen: how much of it the map draws }
   crowns, // the trees: { map, look }, where look is made when the Render look is first on
   leafy;
 const both = { side: THREE.DoubleSide },
@@ -30,7 +33,7 @@ const flat = (p) => [p.map(ground)],
   strip = ({ a, d: [u, v], l }, from, to) => flat([[0, from], [l, from], [l, to], [0, to]].map(([s, t]) => [a[0] + u * s - v * t, a[1] + v * s + u * t]));
 
 /** A house like the ones on the board: four walls and a gable roof along the longer side. */
-function house(walls, roof, { p, d, h: [wide, deep, eave, top] }) {
+function house(walls, roof, { p, d, h: [wide, deep, eave, top] }, line) {
   const at = (s, t, z) => [p[0] + d[0] * s - d[1] * t, p[1] + d[1] * s + d[0] * t, z],
     [a, b] = [wide / 2, deep / 2],
     [e, f] = [a + EAVES, b + EAVES],
@@ -41,6 +44,36 @@ function house(walls, roof, { p, d, h: [wide, deep, eave, top] }) {
   pushPrism(walls, flat([at(-a, -b), at(a, -b), at(a, b), at(-a, b)]), 0, eave, { roof: false });
   for (const q of along ? [[c[0], c[1], s, r], [c[2], c[3], r, s]] : [[c[1], c[2], s, r], [c[3], c[0], r, s]]) pushFace(roof, q, true);
   for (const q of along ? [[c[3], c[0], r], [c[1], c[2], s]] : [[c[0], c[1], r], [c[2], c[3], s]]) pushFace(walls, q, false);
+  if (!line) return;
+  // around the roof, along its ridge, and down the corners
+  for (const [A, B] of [[c[0], c[1]], [c[1], c[2]], [c[2], c[3]], [c[3], c[0]], [r, s], ...(along ? [[c[3], r], [c[0], r], [c[1], s], [c[2], s]] : [[c[0], r], [c[1], r], [c[2], s], [c[3], s]])]) line(A, B);
+  for (const [x, y] of [[-a, -b], [a, -b], [a, b], [-a, b]]) line(at(x, y, 0), at(x, y, low));
+}
+
+/** Thin lines that fade like what they are around. list: [x, y, z] of both ends of each, in the scene. */
+function thin(list) {
+  const g = new THREE.BufferGeometry(),
+    m = new THREE.ShaderMaterial({
+      uniforms: { ...edge, uInk: { value: new THREE.Color() }, uDark: { value: LINES } },
+      vertexShader: `
+        varying vec2 vAt;
+        void main() {
+          vec4 at = modelMatrix * vec4(position, 1.0);
+          vAt = at.xz;
+          gl_Position = projectionMatrix * viewMatrix * at;
+        }`,
+      fragmentShader: `
+        uniform vec3 uInk;
+        uniform float uDark;
+        varying vec2 vAt;
+        ${EDGE}
+        void main() { gl_FragColor = vec4(uInk, uDark * (1.0 - goneAt(vAt)) / uFade.x); }`,
+      transparent: true,
+      depthWrite: false,
+    });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
+  follow(m, (v) => v.uniforms.uInk.value.copy(C.edge));
+  return new THREE.LineSegments(g, m);
 }
 
 /** The plainest crown there is, with one light side and one dark side, for what is far away in the Render look. */
@@ -87,9 +120,14 @@ function build() {
   setEdge(frame, D.turn);
   // a hair lower than on the board, where a street runs a little way in under its edge
   pushFlat(land, [[[x0 - out, y0 - out], [x1 + out, y0 - out], [x1 + out, y1 + out], [x0 - out, y1 + out]], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]].map((r) => r.map(ground)), -0.05, -1);
+  const ink = [],
+    line = (...ends) => ends.forEach(([x, y, z]) => ink.push(x, z, -y));
   for (const s of made.streets) {
     pushFlat(walk, strip(s, -s.side, s.side), 0.12, -1);
     pushFlat(road, strip(s, -s.w / 2, s.w / 2), ROAD_Y - 0.02, -1);
+    // along the curbs and behind the sidewalks, open where another street crosses
+    for (const wide of [(m) => m.w / 2, (m) => m.side])
+      for (const t of [wide(s), -wide(s)]) for (const [from, to] of openParts(s, t, made.streets, wide)) line(...[from, to].map((e) => [s.a[0] + s.d[0] * e - s.d[1] * t, s.a[1] + s.d[1] * e + s.d[0] * t, ROAD_Y + 0.05]));
   }
   for (const t of made.tracks) {
     const way = t.d[0]; // it runs along the board's own axis
@@ -101,7 +139,7 @@ function build() {
   }
   homes.forEach(([ft, h], i) => {
     const [A, B] = [walls[(i * 7) % walls.length], roofs[(i * 5) % roofs.length]];
-    house(A, B, h);
+    house(A, B, h, ft < SEEN && line);
     if (ft < SEEN) for (const x of [A, B]) seen.set(x, x.ix.length);
   });
   // what covers the most is drawn last, so what is hidden costs nothing
@@ -118,14 +156,11 @@ function build() {
     add(walk, 'paving', 4),
     add(land, 'grass', 5),
   ];
-  const greens = [DAY.crown, DAY['crown-b'], DAY['crown-c']],
-    darker = (m) => m.color.setRGB(...['r', 'g', 'b'].map((k) => C.crown[k] / DAY.crown[k])), // each has its own green, and at night all get darker alike
-    upTo = (ft) => grown.filter(([d]) => d < ft).map(([, t]) => t);
-  const soft = (vertexColors) => textured(follow(new THREE.MeshLambertMaterial({ vertexColors }), darker), 'crown', true),
-    green = (c, a, b) => c.copy(greens[Math.floor(a * 3)]).lerp(greens[Math.floor(b * 3)], 0.5).multiplyScalar(0.9 + 0.14 * b),
-    close = upTo(NEAR);
+  G.add((outline = thin(ink)));
+  const upTo = (ft) => grown.filter(([d]) => d < ft).map(([, t]) => t);
   crowns = { map: new THREE.Group() };
-  crowns.map.add(light(close, farCrown(), soft(true), green), light(upTo(SEEN).slice(close.length), plainCrown(), soft(false), green, 1));
+  crowns.map.add(...mapTrees(upTo(SEEN), { material: textured(follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), 'crown', true), detail: 0 }).children);
+  for (const m of crowns.map.children) m.castShadow = m.receiveShadow = false; // it is faint, and shadows take the most time
   leafy = () => {
     const near = upTo(NEAR),
       g = leafyTrees(near);
@@ -165,6 +200,8 @@ export function buildSuburb() {
       fadeFor('map'); // render.js sets it for the Render look
     }
   }
+  outline.visible = !look;
+  if (!look) outline.material.userData.follow(outline.material, night.value);
   crowns.map.visible = !look;
   if (crowns.look) crowns.look.visible = look;
   app.suburb.updateMatrixWorld(true);

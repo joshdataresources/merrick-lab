@@ -114,11 +114,11 @@ export function lamplit(s) {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLit;\n${LAMPS}\n${HAZE}`).replace('#include <fog_fragment>', 'gl_FragColor.rgb = hazy(gl_FragColor.rgb, vLit);').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${addLamps('vLit', '0.15')}`);
 }
 
-/** The color of the light in a shop: warm in most, whiter in some, and a few have closed. c: the middle of its window. Needs noise(). */
+/** The color of the light in a shop: warm in most, whiter in some, and a few have closed. c: the middle of its window, or what storeAt() of stores.js gives. Needs noise(). */
 export const SHOP_LIGHT = `
 vec3 shopLight(vec2 c) {
   vec3 l = mix(vec3(1.0, 0.7, 0.4), vec3(1.0, 0.86, 0.66), smoothstep(0.3, 0.7, noise(c * 0.045 + 3.0)));
-  return l * mix(0.22, 1.0, smoothstep(0.2, 0.24, noise(c * 0.03 + 40.0)));
+  return l * (c.y < -9000.0 ? 1.0 : mix(0.22, 1.0, smoothstep(0.2, 0.24, noise(c * 0.03 + 40.0))));
 }`;
 export const NOISE = `
 float hash(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

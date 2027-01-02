@@ -1,7 +1,7 @@
 // Pure: whose look the parking has. In a building it is the building's own, and a deck can have the one of its neighbor.
 import { overlap, polyArea } from '../layout/clip.js';
 import { groundOf } from '../layout/edits.js';
-import { facadeOf, frontsOf, SLAT, styleOf } from './facade.js';
+import { facadeOf, frontsOf, SLAT, slatSize, styleOf } from './facade.js';
 
 const off = ([x, y], [ax, ay], [bx, by]) => {
   const [dx, dy] = [bx - ax, by - ay],
@@ -35,12 +35,13 @@ const nth = (b, l) => new Set(b.layers.filter((m) => m.use === 'parking' && m.y0
  * number. kind is 'windows' in place of 'match' for the earlier look, which has no slats.
  */
 export function lookOf(b, l, town) {
-  const like = (kind, style, seed) => ({ kind, style, seed, ...(kind === 'match' && { slats: b.slats ?? SLAT }) });
+  const like = (kind, style, seed) => ({ kind, style, seed, ...(kind === 'match' && { slats: b.slats ?? SLAT, size: slatSize(b) }) }),
+    plain = (kind) => ({ kind, ...(kind === 'slats' && { slats: b.slats ?? SLAT, size: slatSize(b, true) }) });
   if (!b.deck) {
     const kind = frontsOf(b)[nth(b, l)];
-    return kind === 'match' || kind === 'windows' ? like(kind, styleOf(b, l), b.id) : { kind };
+    return kind === 'match' || kind === 'windows' ? like(kind, styleOf(b, l), b.id) : plain(kind);
   }
   const kind = facadeOf(b),
     n = kind === 'neighbors' && neighborOf(b, town);
-  return n ? like(b.slats ? 'match' : 'windows', styleOf(n), n.id) : { kind: kind === 'neighbors' ? 'brick' : kind };
+  return n ? like(b.slats ? 'match' : 'windows', styleOf(n), n.id) : plain(kind === 'neighbors' ? 'brick' : kind);
 }

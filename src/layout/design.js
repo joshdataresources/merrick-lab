@@ -66,6 +66,9 @@ const readLine = (l) => Array.from({ length: l.length / 3 }, (_, i) => l.slice(i
 /** The buildings that stay, and the two drawn parks: the ground they cover, and what is under the main one. */
 export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park, main: !!s.main, ...(s.is && { is: s.is }), ...(s.under && { under: readUnder(s.under) }), ...(s.rails && { rails: s.rails.map(readLine) }) }));
 
+/** The houses that are there today: [x0, y0, x1, y1] of each. */
+export const readHouses = (data) => Array.from({ length: (data.houses?.length ?? 0) / 15 }, (_, i) => data.houses.slice(i * 15, i * 15 + 4).map((v) => v / 10));
+
 /** Everything that the changes are made to. blocks: the back of the sidewalk around each block, which no lot and no building crosses. */
 export function readBoard(data) {
   const plan = readDesign(data),
@@ -76,6 +79,7 @@ export function readBoard(data) {
     lots: readGrid(data).map((l) => (l.stays.includes(fountain.stay) ? { ...l, fountain: true } : l)),
     blocks: shapes(data.blocks),
     stays: readStays(data),
+    houses: readHouses(data),
     usual: usualFloors(plan),
     fountain,
   };

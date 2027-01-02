@@ -25,7 +25,8 @@ const n = (text) => +text.replace(/[^\d]/g, '');
 const SHOPS = '#useShops',
   F1 = '#usePark1',
   F2 = '#usePark2';
-const ticked = (page) => page.locator('#info .boxes input').evaluateAll((l) => l.map((x) => x.checked));
+/** Shops, Parking F1 and Parking F2. */
+const ticked = (page) => page.locator('#info .boxes input:not(#useSingle)').evaluateAll((l) => l.map((x) => x.checked));
 const none = (n) => Array(n).fill(null);
 const up = 'Modify building design details';
 
@@ -35,7 +36,7 @@ test('a building gets shops and parking with three checkboxes that always show, 
     was = await block(page, id),
     n0 = was.floors;
   await expect(info).toContainText('Ground floor uses');
-  await expect(info.locator('.boxes label')).toHaveText(['Shops', 'Parking F1', 'Parking F2']);
+  await expect(info.locator('.boxes label')).toHaveText(['Shops', 'Single store', 'Parking F1', 'Parking F2']);
   // its shop fronts are there from the start, so nobody has to turn them on one by one
   expect(await ticked(page)).toEqual([true, false, false]);
   let f = await facts(page, '#info dl');
@@ -165,7 +166,7 @@ test('a floor of parking needs a floor over it', async ({ page }) => {
   await page.locator('#count').press('Enter');
   await expect(page.locator(F1)).toBeEnabled();
   await expect(page.locator(F2)).toBeDisabled();
-  await expect(page.locator('.boxes label').nth(2)).toHaveAttribute('title', 'This needs 4 floors.');
+  await expect(page.locator('.boxes label').nth(3)).toHaveAttribute('title', 'This needs 4 floors.');
   await page.locator(SHOPS).uncheck();
   await expect(page.locator(F2)).toBeEnabled();
 });
@@ -188,14 +189,14 @@ test('the buttons of a building stay in view while its card scrolls', async ({ p
   await expect(page.locator('#info')).not.toContainText('Lot coverage');
 });
 
-test('the checkboxes and the buttons each fit in one row, also on an iPad', async ({ page }) => {
+test('the checkboxes stand two by two and the buttons in one row, also on an iPad', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await reload(page);
     await pickT4(page);
-    for (const list of ['#info .boxes label', '#info .foot .btn']) {
+    for (const [list, rows] of [['#info .boxes label', 2], ['#info .foot .btn', 1]]) {
       const tops = await page.locator(list).evaluateAll((l) => l.map((x) => Math.round(x.getBoundingClientRect().top)));
-      expect(new Set(tops).size, `${list} at ${width}`).toBe(1);
+      expect(new Set(tops).size, `${list} at ${width}`).toBe(rows);
     }
   }
 });

@@ -5,6 +5,7 @@ import THREE from '../three-global.js';
 import { frontKind, shopStyle, STYLES, styleOf } from './facade.js';
 import { GRAIN, grain } from '../scene/grain.js';
 import { night } from './night.js';
+import { PANES, PATTERNS } from './panes.js';
 import { TOWN } from './palette.js';
 import { FILL, SCREENS } from './screens.js';
 
@@ -21,16 +22,18 @@ uniform vec4 uShop; // the windows of one shop, the ledge, the top of its openin
 uniform vec3 uWall[5];
 uniform float uCount;
 uniform float uSeed;
-uniform float uDoor; // 1 when its shops have doors
+uniform float uDoor; // 1 when its shops have doors, and 2 for one store, with fewer of them
 uniform float uKind; // 0 a wall with windows, 1 bands of glass, 2 shops, 3 shops all of glass, 4 parking
 uniform vec3 uRoof;
 uniform vec3 uTrim;
 uniform vec3 uPane;
+uniform vec3 uTint[3]; // the closed panes of a mosaic
 ${GRAIN}
 #define WALL_ (0.16 * specks(w_) + 0.1 * clouds(w_ * 3.1))
 float rnd(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float within(float x, float a, float b, float soft) { return clamp((min(x + soft * 0.5, b) - max(x - soft * 0.5, a)) / soft, 0.0, 1.0); }
-${SCREENS}`;
+${SCREENS}
+${PANES}`;
 
 const BODY = `
   vec3 lit = vec3(0.0);
@@ -78,14 +81,22 @@ const BODY = `
       c = mix(c, uTrim, frame);
     } else if (uKind < 1.5) {
       hole = mix(1.0 - within(abs(at.x), vBay.x * 0.5 - 0.22, 1e3, soft.x), 0.95, blur) * within(at.y, lo, high - 0.7, soft.y);
-      c = mix(c, uTrim, 0.4);
+      if (uPanes < 0.5) c = mix(c, uTrim, 0.4);
+      else {
+        vec4 p = panes(at, vBay, n, vAt.y - at.y, soft);
+        hole = within(at.y, lo, high - 0.7, soft.y) * (1.0 - p.x);
+        // between the fins the edges of the floors are dark
+        if (uPanes > 1.5 && uPanes < 2.5) c *= mix(0.5, 1.0, p.x);
+        pane = mix(uPane * (0.84 + 0.32 * p.w) + 0.1 * smoothstep(0.0, 1.0, (at.x + at.y * 0.7) / 8.0), p.z < 0.5 ? uTint[0] : p.z < 1.5 ? uTint[1] : uTint[2], p.y);
+        on *= 1.0 - p.y;
+      }
     } else {
       // the ground floor: shop windows with a ledge under them, and a door in the middle of each shop
-      float s = mod(n, uShop.x), door = uDoor * (1.0 - step(0.5, abs(s - floor(uShop.x * 0.5))));
+      float s = uDoor > 1.5 ? mod(n, 12.0) : mod(n, uShop.x), door = min(1.0, uDoor) * (1.0 - step(0.5, abs(s - floor(uShop.x * 0.5))));
       float half_ = vBay.x * 0.5 - uShop.w * 0.5, low = mix(uShop.y, 0.0, door);
       hole = mix(within(at.x, -half_, half_, soft.x), 2.0 * half_ / vBay.x, blur) * within(at.y, low, high - uShop.z, soft.y);
       float bar = mix(1.0 - within(abs(at.x), -0.1, 0.18, soft.x), 0.95, blur) * (1.0 - within(at.y, 8.1, 8.5, soft.y));
-      vec3 front = mix(wall * 0.72, vec3(0.93, 0.9, 0.84), step(0.5, rnd(vec2(floor(n / uShop.x), uSeed))));
+      vec3 front = mix(wall * 0.72, vec3(0.93, 0.9, 0.84), step(0.5, rnd(vec2(uDoor > 1.5 ? 1.0 : floor(n / uShop.x), uSeed))));
       c = uKind > 2.5 ? mix(wall, uTrim, 0.4) : front;
       c = mix(c, uTrim * 0.55, hole);
       hole *= bar;
@@ -102,13 +113,13 @@ const BODY = `
   totalEmissiveRadiance += lit + diffuseColor.rgb * (vBay.x == 0.0 ? 0.04 : 0.17) * (1.0 - uNight);`;
 
 function build(kind, style, seed) {
-  const shop = /^(shops|store)$/.test(kind),
+  const shop = /^(shops|single|store)$/.test(kind),
     parking = kind === 'park',
     s = shop ? shopStyle(style) : STYLES[style],
     w = s.window,
     walls = TOWN[s.colors],
     list = Array.isArray(walls) ? walls : [walls],
-    glassy = s.colors === 'curtain',
+    glassy = !!s.pattern,
     fronts = s.colors === 'fronts',
     // buildings take turns with the colors, and rows of house fronts change along the wall
     first = fronts ? list : [list[seed % list.length]],
@@ -117,14 +128,16 @@ function build(kind, style, seed) {
     ...grain,
     uNight: night, // at night the walls go dim and windows light up
     uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, fronts ? w.pair || 1 : 1e4) },
-    uDoor: { value: kind === 'shops' ? 1 : 0 },
+    uDoor: { value: { shops: 1, single: 2 }[kind] || 0 },
     uShop: { value: shop ? new THREE.Vector4(s.shop.every, s.shop.seat, s.shop.head, s.shop.pier) : new THREE.Vector4() },
     uWall: { value: Array.from({ length: 5 }, (_, i) => lin(first[i % first.length])) },
     uCount: { value: first.length },
     uSeed: { value: fronts ? seed : 0 },
     uKind: { value: parking ? 4 : shop ? (glassy ? 3 : 2) : glassy ? 1 : 0 },
     uRoof: { value: lin(TOWN.roofs[seed % TOWN.roofs.length]) },
-    uTrim: { value: lin(s.colors === 'modern' ? TOWN.darkTrim : TOWN.trim) },
+    uTrim: { value: lin(s.dark ? TOWN.darkTrim : TOWN.trim) },
+    uPanes: { value: glassy && !parking ? PATTERNS.indexOf(s.pattern) : 0 },
+    uTint: { value: TOWN.mosaic.map(lin) },
     uPane: { value: lin(TOWN.pane) },
     uPark: { value: new THREE.Vector4(parking || glassy ? FILL[s.park.fill] : 0, s.park.every, s.park.wide, STYLES.common.deck.base) },
     uBars: { value: lin(TOWN.screens[s.park.fill]) },
@@ -144,7 +157,7 @@ function build(kind, style, seed) {
 }
 
 const made = new Map();
-/** The material of a floor by its name, "front common 2", "shops common 2", "store common 2" for shops without doors, or "park common 2" for parking. */
+/** The material of a floor by its name, "front common 2", "shops common 2", "single common 2" for one store, "store common 2" for shops without doors, or "park common 2" for parking. */
 export function town(name) {
   if (!made.has(name)) {
     const [kind, style, seed] = name.split(' ');
@@ -153,6 +166,6 @@ export function town(name) {
   return made.get(name);
 }
 /** The name of the material of a floor. Buildings take turns with the colors. */
-export const frontOf = (b, l) => `${{ shops: 'shops', store: 'store' }[frontKind(b, l)] || 'front'} ${styleOf(b, l)} ${b.id % 8}`;
+export const frontOf = (b, l) => `${{ shops: b.single ? 'single' : 'shops', store: 'store' }[frontKind(b, l)] || 'front'} ${styleOf(b, l)} ${b.id % 8}`;
 /** The same for a parking floor that looks like the building of that number. */
 export const parkFront = ({ style, seed }) => `park ${style} ${seed % 8}`;

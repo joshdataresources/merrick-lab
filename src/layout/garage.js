@@ -80,8 +80,8 @@ export function garageOf(c, town, board) {
   if (!(c.raised > 0)) return null;
   const H = c.raised * board.usual.level,
     top = H + COVER,
-    { zone, facade, slats, gate } = c,
-    b = { id: c.id, deck: true, covered: true, zone, cells: [c.id], floors: c.raised, H, top, ...(facade && { facade }), ...(slats && { slats }), ...(gate && { gate }), foot: c.foot, steps: null };
+    { zone, facade, slats, slatWide, slatGap, gate } = c,
+    b = { id: c.id, deck: true, covered: true, zone, cells: [c.id], floors: c.raised, H, top, ...(facade && { facade }), ...(slats && { slats }), ...(slatWide && { slatWide }), ...(slatGap && { slatGap }), ...(gate && { gate }), foot: c.foot, steps: null };
   b.layers = layers(b.foot, b);
   const steps = c.steps === false ? null : stepsIn(b, town, flight(top).deep);
   if (!steps) return b;

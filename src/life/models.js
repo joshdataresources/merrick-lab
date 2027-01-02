@@ -67,6 +67,14 @@ function wheels(m, x0, x1, r = 1.1, w = 3) {
 function axles(m, x0, x1, r, w) {
   for (const x of [x0, x1]) m.wheel(x, 0, r, 2 * w, TIRE, 8);
 }
+/**
+ * The colors of the buses of Nassau County, as seen in the user's pictures, without their name or sign. stripes: from where to how
+ * wide along the bus, in ft, and which of its colors: 1 white, 2 blue.
+ */
+export const BUS = {
+  paint: ['#ee5a2a', '#f1f2ee', '#2a62ae'],
+  stripes: [[6.2, 3.2, 2], [9.4, 0.6, 1], [10, 1.3, 2], [11.3, 0.6, 1], [11.9, 1.3, 2]], // prettier-ignore
+};
 const SHAPE = {
   sedan() {
     const m = maker();
@@ -123,10 +131,21 @@ const SHAPE = {
   },
   bus() {
     const m = maker();
-    m.box(-19, 19, 1.2, 4.1, -4.2, 4.2, 1);
-    m.box(-18.9, 18.9, 4.1, 8.0, -4.1, 4.1, GLASS);
-    m.box(-19, 19, 8.0, 10.2, -4.2, 4.2, TRIM, [0.2, 0.2, 0.3]);
-    for (let x = -18.9; x < 19; x += 5.4) for (const z of [-4.18, 4.02]) m.box(x, x + 0.5, 4.1, 8.0, z, z + 0.16, TRIM);
+    // white below, a dark row of windows with orange under it, orange above and on the roof
+    m.box(-19, 18.9, 1.2, 3.5, -4.2, 4.2, 1);
+    m.box(-19, 19, 3.5, 4.2, -4.22, 4.22, 0);
+    m.box(18.5, 19.1, 1.1, 1.9, -4.1, 4.1, DARK);
+    m.box(-18.9, 18.95, 4.2, 7.9, -4.1, 4.1, GLASS);
+    m.box(-19, 19, 7.9, 10.2, -4.2, 4.2, 0, [0.2, 0.2, 0.3]);
+    m.box(-17.5, 6, 10.2, 10.9, -3, 3, 0, [0.5, 0.5, 0.3]);
+    m.box(18.9, 19.1, 8.3, 9.4, -2.7, 2.7, DARK);
+    // the stripes lean to the front, down both sides and over the roof
+    for (const [x, wide, tone] of BUS.stripes) {
+      const lean = [0.45, -0.45, 0.3];
+      m.box(x, x + wide, 7.9, 10.24, -4.24, 4.24, tone, lean);
+      if (x < 6) m.box(x, x + wide, 10.2, 10.94, -3.04, 3.04, tone, [0.5, -0.1, 0.3]);
+      for (const z of [-4.25, 4.15]) m.box(x - 1, x - 1 + wide, 2.9, 4.2, z, z + 0.1, tone, [0.25, -0.25, 0]);
+    }
     m.box(18.8, 19.15, 2.0, 2.8, -3.8, -2.6, FRONT);
     m.box(18.8, 19.15, 2.0, 2.8, 2.6, 3.8, FRONT);
     m.box(-19.15, -18.8, 2.2, 3.4, -4.0, -3.3, BACK);

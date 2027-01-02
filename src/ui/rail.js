@@ -1,6 +1,7 @@
 // The view, at the bottom left: Move and Orbit, closer and further, how it looks at the board, and where from.
 import { app } from '../app.js';
 import { press, toggle, tool } from './blocks.js';
+import { free, named, plain, pressed, VIEW } from './keys.js';
 import { goDown, goUp } from './panel.js';
 import { fit, isIso, isTop, lookDown, toggleCamera, zoomBy } from '../scene/cameras.js';
 
@@ -16,7 +17,7 @@ const ICON = {
   all: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
 };
 const btn = (id, icon, label, title, off) =>
-  `<button class="ri" id="${id}" data-tip="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg><span>${label}</span></button>`;
+  `<button class="ri" id="${id}" data-tip="${title}" aria-keyshortcuts="${VIEW[id]}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg><span>${named(label, VIEW[id])}</span></button>`;
 
 export function init() {
   const el = document.getElementById('rail');
@@ -37,6 +38,13 @@ export function init() {
     press();
   };
   draw();
+  // a key presses its button, where that is there and can be pressed
+  addEventListener('keydown', (e) => {
+    const id = plain(e) && free(e) && (!e.repeat || '+−'.includes(pressed(e))) && Object.keys(VIEW).find((k) => VIEW[k] === pressed(e) && el.querySelector(`#${k}:enabled`));
+    if (!id) return;
+    e.preventDefault();
+    el.querySelector(`#${id}`).click();
+  });
   const again = (id) => {
     draw();
     document.getElementById(id).focus();

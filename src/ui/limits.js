@@ -1,11 +1,12 @@
 // How many floors or levels something can have, and what a new building starts with, as the board stands now.
 import { app } from '../app.js';
 import { floorsAllowed } from '../layout/board.js';
+import { HOME } from '../layout/homes.js';
 import { limitsIn, startIn } from '../rules/zones.js';
 
 const isParking = (b) => !!(b.deck || b.lot);
 /** The numbers that hold for a building or parking: { least, most }, or nothing. */
-export const limitsOf = (b) => (isParking(b) ? limitsIn(app.rules, 'deck') : b.rule || limitsIn(app.rules, b.zone));
+export const limitsOf = (b) => (b.home ? { least: 1, most: HOME.most } : isParking(b) ? limitsIn(app.rules, 'deck') : b.rule || limitsIn(app.rules, b.zone));
 /** The closest number of floors it can have. Something outside the numbers only goes toward them. */
 export function allowed(b, n) {
   const to = floorsAllowed(b, n, app.hold),

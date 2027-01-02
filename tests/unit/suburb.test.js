@@ -1,6 +1,6 @@
 // The streets, houses and trees that go on past the edge of the board. They are a picture made from the board's own, not a map.
 import { describe, expect, it } from 'vitest';
-import { FADE, gone, suburb } from '../../src/layout/suburb.js';
+import { FADE, gone, openParts, suburb } from '../../src/layout/suburb.js';
 import { data } from './helpers.js';
 
 const made = suburb(data),
@@ -82,5 +82,24 @@ describe('the suburb past the edge of the board', () => {
     expect(at(FADE.map.over)).toBe(1);
     // the farthest streets and houses are where all of it is gone, however one looks at it
     for (const view of ['map', 'above', 'street']) expect(FADE.reach).toBeGreaterThanOrEqual(FADE[view].over);
+  });
+  it('has lines along its streets that stop where another street crosses', () => {
+    const a = { a: [0, 0], d: [1, 0], l: 400, w: 30, side: 20 },
+      b = { a: [200, -100], d: [0, 1], l: 300, w: 40, side: 26 },
+      half = (m) => m.w / 2;
+    expect(openParts(a, 15, [a, b], half)).toEqual([[0, 180], [220, 400]]);
+    expect(openParts(a, -20, [a, b], (m) => m.side)).toEqual([[0, 174], [226, 400]]);
+    // one that starts at the middle of the first opens only the side it goes to
+    const c = { ...b, a: [200, 0] };
+    expect(openParts(a, 15, [a, c], half)).toEqual([[0, 180], [220, 400]]);
+    expect(openParts(a, -15, [a, c], half)).toEqual([[0, 400]]);
+    // no line of any street runs over another street
+    for (const s of made.streets)
+      for (const t of [s.w / 2, -s.w / 2])
+        for (const [p, q] of openParts(s, t, made.streets, half)) {
+          const m = (p + q) / 2,
+            at = [s.a[0] + s.d[0] * m - s.d[1] * t, s.a[1] + s.d[1] * m + s.d[0] * t];
+          for (const o of made.streets) if (o !== s) expect(from(at, o)).toBeGreaterThan(o.w / 2 - 0.5);
+        }
   });
 });

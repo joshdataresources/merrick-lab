@@ -14,6 +14,7 @@ import { hands } from '../scene/cameras.js';
 import { restyle, showTools } from './panel.js';
 import { clear, cutWay, drop, preview, target } from './pointer.js';
 import { lightStreets } from '../view/aim.js';
+import { named } from './keys.js';
 import { help } from './tip.js';
 
 const SLOP = 6; // px. Same as on the model
@@ -29,8 +30,12 @@ const svg = (k) => ICONS[k] ?? `<svg viewBox="0 0 34 36" aria-hidden="true">${IC
 const NAME = { select: 'Select', move: 'Move', orbit: 'Orbit', building: 'Building', deck: 'Parking', park: 'Park', label: 'Label', cut: 'Cut', merge: 'Merge', erase: 'Erase' };
 const CARDS = [['Modify', ['select', 'cut', 'merge', 'erase']], ['Objects', ['building', 'deck', 'park', 'label']]];
 const OBJECTS = CARDS[1][1];
-/** What a drag on the model does: the tools that change nothing, and the one to come back to. With their keys. */
-export const WAYS = { select: 'V', move: 'H', orbit: 'O' };
+/** The key of each tool. */
+export const KEYS = { select: 'V', cut: 'C', merge: 'G', erase: 'E', building: 'B', deck: 'P', park: 'K', label: 'L', move: 'M', orbit: 'O' };
+/** What a drag on the model does: the tools that change nothing, and the one to come back to. Their keys work where there are no other tools too. */
+const WAYS = ['select', 'move', 'orbit'];
+/** The tool that a key picks now, or nothing. */
+export const byKey = (key) => Object.keys(KEYS).find((k) => KEYS[k] === key && (WAYS.includes(k) || (!el().hidden && !el().querySelector(`[data-tool="${k}"]`).disabled)));
 /** What each tool does, for the bubble over it: for buildings, and for lots where that is something else. */
 const TIP = {
   select: ['Tap a building to pick it. Then drag it to move it, and pull its handles to stretch it or add floors. A drag on anything else slides the view. Esc lets go of what is picked.', 'Tap a lot to pick it. Pull its orange handles to move its lot lines. A drag on anything else slides the view.'],
@@ -184,7 +189,7 @@ export function paintWith(zone) {
 }
 
 /** The button of a tool. It is the same one on its card and in the view, where it has the look of the buttons around it. */
-export const tool = (k, look = '') => `<button class="${look}" data-tool="${k}"${WAYS[k] ? ` data-keys="${WAYS[k]}" aria-keyshortcuts="${WAYS[k]}"` : ''} aria-pressed="false">${svg(k)}<span>${NAME[k]}</span></button>`;
+export const tool = (k, look = '') => `<button class="${look}" data-tool="${k}" aria-keyshortcuts="${KEYS[k]}" aria-pressed="false">${svg(k)}<span>${named(NAME[k], KEYS[k])}</span></button>`;
 /** Picks the tool of a button that was pressed. The one that is on goes back to Select. */
 export const toggle = (k) => setTool(app.tool === k ? 'select' : k);
 /** Today and the view from the street are for looking, so they have no tools. The ones that move the view stay, but not on the street. */

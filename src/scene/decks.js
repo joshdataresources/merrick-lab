@@ -25,7 +25,7 @@ const garages = new WeakMap(); // for everything on the board as it is
 export function garageNow(c) {
   if (!c?.cell || c.zone !== 'park' || !(c.raised || (c.main && !app.parkGone))) return null;
   // one that is only asked about, such as with something more in it, is the same one
-  const key = `${app.parkGone} ${c.id} ${c.raised} ${c.steps} ${c.gate} ${c.facade} ${c.slats}`;
+  const key = `${app.parkGone} ${c.id} ${c.raised} ${c.steps} ${c.gate} ${c.facade} ${c.slats} ${c.slatWide} ${c.slatGap}`;
   if (!garages.has(app.P)) garages.set(app.P, new Map());
   const all = garages.get(app.P);
   if (!all.has(key)) all.set(key, garageOf(c, townNow(), app.board));
@@ -147,7 +147,7 @@ export function pushFacade(to, poly, floors, kind, { id, up = 0, wall, ...how })
 }
 
 /** For a shape beside a wall: how far along it a point is, counted in windows, so its colors and its brick go on from there. */
-function besideWall(poly, line, style) {
+export function besideWall(poly, line, style) {
   const m = ground([(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2]);
   for (const ring of poly.map((r) => r.map(ground))) {
     const bays = baysOf(ring, style);

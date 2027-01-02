@@ -8,7 +8,7 @@ import { glow } from '../look/night.js';
 import { PER } from '../look/lampcells.js';
 import { mirrors } from '../look/skins.js';
 import { BODIES, bodyFor, carBody, LEVEL, paintFor } from './carbodies.js';
-import { over } from './models.js';
+import { BUS, over } from './models.js';
 
 /** All of it is a look. near: ft from the eye up to which a body is round, and up to which one that is parked is not the plainest. */
 export const FLEET = {
@@ -22,7 +22,8 @@ export const FLEET = {
   shade: 0.86, // how dark it is right under a car
 };
 const NAMES = Object.keys(BODIES),
-  LIVERY = { bus: '#dfe3e4' },
+  LIVERY = { bus: BUS.paint[1] },
+  inGl = (hex) => `vec3(${new THREE.Color(hex).convertSRGBToLinear().toArray().map((v) => v.toFixed(4)).join()})`, // prettier-ignore
   FLAKE = { '#b4b8bb': 1, '#5d6267': 0.9, '#1f3350': 0.6, '#5e1519': 0.5 }; // paint with metal in it
 
 const VERTEX = `
@@ -66,6 +67,7 @@ void put(inout Skin s, float k, vec3 color, float rough, float coat) {
   s.coat = mix(s.coat, coat, k);
   s.light *= 1.0 - k;
 }
+const vec3 ORANGE = ${inGl(BUS.paint[0])}, BLUE = ${inGl(BUS.paint[2])};
 const vec3 BLACK = vec3(0.012), PANE = vec3(0.008, 0.011, 0.013);
 void body(inout Skin s) {
   float x = vCar.x, y = vCar.y, z = abs(vCar.z), run = vMark.x, F = uBody.x, bus = float(uBody.z > 1.5 && uBody.z < 2.5);
@@ -74,9 +76,16 @@ void body(inout Skin s) {
   float wheel = min(length(vec2(x - uWheels.x, y - uWheels.z)), length(vec2(x - uWheels.y, y - uWheels.z)));
   put(s, max(over0(under + 0.13 + 0.3 * uBody.w - y), uBody.w * over0(uWheels.w + 0.26 - wheel)), vec3(0.03), 0.8, 0.1);
   if (bus > 0.5) {
-    // a bus: a band of windows, a stripe under it, two doors on the right side, and the sign over the windshield
-    float side = over0(F - 0.75 - abs(x)), pane = line(mod(x + 1.3, 5.2) - 2.6, 2.5);
-    put(s, within(y, 2.75, 3.25) * side, vec3(0.02, 0.1, 0.32), 0.3, 1.0);
+    // a bus: white below and orange above and around the windows, with stripes that lean to the front
+    float pane = line(mod(x + 1.3, 5.2) - 2.6, 2.5), high = over0(y - 7.6);
+    put(s, over0(y - 3.45), ORANGE, 0.34, 1.0);
+    float along_ = x - 0.2 * (min(y, 10.1) - 9.0) + 1.1 * (1.0 - high), stripe = 0.0, gap_ = 0.0;
+    ${BUS.stripes.map(([at, wide, tone]) => `${tone === 2 ? 'stripe' : 'gap_'} = max(${tone === 2 ? 'stripe' : 'gap_'}, within(along_, ${at.toFixed(1)}, ${(at + wide).toFixed(1)}));`).join(' ')}
+    float striped = max(high, within(y, 2.75, 4.1));
+    put(s, gap_ * striped, vPaint, 0.34, 1.0);
+    put(s, stripe * striped, BLUE, 0.34, 1.0);
+    // the dark bumper, and the two doors on the right side
+    put(s, over0(x - F + 0.7) * over0(1.95 - y), vec3(0.02), 0.7, 0.2);
     float band = within(y, 4.0, 8.35) * within(x, uSide.x, uSide.y);
     put(s, band, BLACK, 0.2, 1.0);
     float door = float(vCar.z > 0.0) * max(within(x, uDoors.y, uDoors.x), within(x, uDoors.z - 1.9, uDoors.z + 1.9));

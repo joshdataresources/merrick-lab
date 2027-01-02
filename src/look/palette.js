@@ -10,6 +10,20 @@ export const TOWN = {
   curtain: ['#d7e3e6', '#cfd9d2', '#e6ded0'],
   stucco: ['#f2dcb6', '#e6b08c', '#d3dabf', '#f3e9d8', '#ebcb94'],
   modern: ['#5f6268', '#7a5146', '#b9b3a8', '#75706a'],
+  siding: ['#f4f1ea', '#a9c0cc', '#c3ccb0', '#ecdcae', '#c9ccce'],
+  // the bars of the glass fronts
+  glassgrid: ['#454b52', '#57503f'],
+  glassfins: ['#f4efe4', '#e2e6e6'],
+  glassdiagonal: ['#f2f4f3'],
+  glassmosaic: ['#9aa6ab'],
+  mosaic: ['#2f86a6', '#8fc7c9', '#e7b24d'], // and the closed panes between them
+  stuccowhite: ['#fbf7ee'],
+  stuccosand: ['#f0d9b0'],
+  stuccoyellow: ['#f3c65f'],
+  stuccoterracotta: ['#d97b57'],
+  stuccosage: ['#b7c79b'],
+  stuccoblue: ['#96bcd6'],
+  stuccogray: ['#b9bdc0'],
   roofs: ['#cfc8bd', '#c2c3c0', '#d8cfc2'],
   trim: '#fbf8f2',
   darkTrim: '#3d4045', // around the windows of modern brick
@@ -68,6 +82,27 @@ export const PALETTE = {
     { kind: 'longbrick', color: '#523a31', joint: '#7d6b61' }, // dark brown
     { kind: 'longbrick', color: '#a9a297', joint: '#8f897f' }, // pale gray
   ],
+  siding: [
+    { kind: 'siding', color: '#dedbd3', joint: '#eeece6' }, // white
+    { kind: 'siding', color: '#8fa0a8', joint: '#e4e2dc' }, // gray blue
+    { kind: 'siding', color: '#a3a88f', joint: '#e4e2dc' }, // sage
+    { kind: 'siding', color: '#cfc19a', joint: '#eeece6' }, // cream
+    { kind: 'siding', color: '#a5a6a6', joint: '#e4e2dc' }, // gray
+  ],
+  // the bars of the glass fronts, as the strips above
+  glassgrid: '#3c3e40',
+  glassfins: '#cdc8bc',
+  glassdiagonal: '#d5d6d3',
+  glassmosaic: '#8b9194',
+  mosaic: ['#3d6d80', '#8fb0b3', '#b98f4a'],
+  // stucco in one color. joint: the band at every floor, and the sills
+  stuccowhite: [{ kind: 'stucco', color: '#e3dfd6', joint: '#c9c3b7' }],
+  stuccosand: [{ kind: 'stucco', color: '#d5bd95', joint: '#ebe2d2' }],
+  stuccoyellow: [{ kind: 'stucco', color: '#cda356', joint: '#efe3c8' }],
+  stuccoterracotta: [{ kind: 'stucco', color: '#b4694b', joint: '#ead9c6' }],
+  stuccosage: [{ kind: 'stucco', color: '#98a27d', joint: '#e2dfd0' }],
+  stuccoblue: [{ kind: 'stucco', color: '#7d97a8', joint: '#e3e4e1' }],
+  stuccogray: [{ kind: 'stucco', color: '#9b9b99', joint: '#7f7f7e' }],
   flatRoof: '#b9b7b2', // the flat roofs of all of them
   stone: '#a9a499', // the ledges under shop windows, and the beams over them
   door: '#6a4a35', // the doors of shops, wood

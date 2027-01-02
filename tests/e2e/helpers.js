@@ -87,7 +87,7 @@ export const more = async (page) => {
 };
 /** Shows downtown again: the button for the whole model goes back to it when it is pressed once more. */
 export const center = async (page) => {
-  if ((await page.locator('#all').innerText()).trim() !== 'Center') await page.locator('#all').click();
+  if (!(await page.locator('#all').innerText()).startsWith('Center')) await page.locator('#all').click();
   await page.locator('#all').click();
 };
 /** The zones on the board, or the materials again. */
@@ -99,13 +99,20 @@ export const button = (page, name) => page.getByRole('button', { name, exact: tr
 export const masses = (page) => page.evaluate(() => window.__merrick.P.filter((b) => b.into === undefined && !b.cell).length);
 /** Where every block stands, as text. */
 export const places = (page) => page.evaluate(() => window.__merrick.P.filter((b) => !b.cell).map((b) => JSON.stringify([b.layers.map((l) => l.polys), b.foot, b.up, b.into ?? null])));
-const TYPE = { Building: 'building', Parking: 'deck', Park: 'park', Plaza: 'plaza', Arboretum: 'arboretum', Trails: 'trails' };
+const TYPE = { Building: 'building', Parking: 'deck', Park: 'park' },
+  KIND = { Park: 'park', Plaza: 'plaza', Arboretum: 'arboretum', Trails: 'trails' };
 /** The type on the card, and its number of floors or levels. */
 export const is = async (page, type, n) => {
   await expect(page.locator('#type')).toHaveValue(TYPE[type]);
   await expect(page.locator('#count')).toHaveValue(`${n}`);
 };
-export const turnInto = (page, type) => page.locator('#type').selectOption(TYPE[type]);
+/** Picks a type, and for a park its kind on the second menu. */
+export const turnInto = async (page, type) => {
+  const at = page.locator('#type');
+  if (!KIND[type]) return at.selectOption(TYPE[type]);
+  if ((await at.inputValue()) !== 'park') await at.selectOption('park');
+  await page.locator('#parkType').selectOption(KIND[type]);
+};
 /** A checkbox of the design of a park. */
 export const has = (page, name) => page.locator('#info').getByRole('checkbox', { name, exact: true });
 /** The row that opens under the tools of a card, for the tool that is picked. */

@@ -24,7 +24,11 @@
       <div class="left">
         <div class="top">
           <div class="blocks" id="blocks" role="toolbar" aria-label="Build on the board"></div>
-          <nav class="around glass" id="around" aria-label="Compass"></nav>
+          <div class="corner">
+            <nav class="around glass" id="around" aria-label="Compass"></nav>
+            <!-- hides everything else, and stays where it is -->
+            <button class="ri around glass" id="hide" aria-keyshortcuts="H"></button>
+          </div>
         </div>
         <section class="mod glass" id="info" tabindex="-1" aria-live="polite" hidden></section>
         <nav class="rail glass" id="rail" aria-label="View"></nav>

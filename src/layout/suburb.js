@@ -56,6 +56,31 @@ function meets({ a, d, l }, m) {
 }
 
 /**
+ * The parts of a line beside a street that no other street covers, as [from, to] along it in ft. t: how far the line is from the
+ * middle. wide(m): how far a street m covers to each side.
+ */
+export function openParts(s, t, streets, wide) {
+  let open = [[0, s.l]];
+  for (const m of streets) {
+    if (m === s) continue;
+    // where the line is between the two ends of the other one, and between its two sides
+    const e = along(s, 0, t).map((v, k) => v - m.a[k]);
+    let [lo, hi] = [-Infinity, Infinity];
+    for (const [at, go, low, high] of [[dot(e, m.d), dot(s.d, m.d), 0, m.l], [m.d[0] * e[1] - m.d[1] * e[0], m.d[0] * s.d[1] - m.d[1] * s.d[0], -wide(m), wide(m)]]) {
+      if (Math.abs(go) < 1e-6) {
+        if (at <= low + 0.01 || at >= high - 0.01) hi = -Infinity;
+        continue;
+      }
+      const [p, q] = ends([(low - at) / go, (high - at) / go]);
+      lo = Math.max(lo, p);
+      hi = Math.min(hi, q);
+    }
+    if (hi > lo) open = open.flatMap(([p, q]) => [[p, Math.min(q, lo)], [Math.max(p, hi), q]]).filter(([p, q]) => q - p > 0.5);
+  }
+  return open;
+}
+
+/**
  * design: what is in design.json. Gives, in the design's axes and in ft:
  * streets, tracks: { a: where it starts, d: the way it goes, l: how long, w: how wide, side: how far from its middle it takes ground }
  * A track also has decks: [[from, to, low, high]], where each lies beside the line and how high its underside and its top are.

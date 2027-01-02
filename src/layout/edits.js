@@ -2,6 +2,7 @@
  * Pure: what can be done to one building or one parking: floors, its type, its zone's height, a side moved, a neighbor
  * taken in. There are two types of mass, a building and parking. Heights in ft. board.js puts these together.
  */
+import { HOME } from './homes.js';
 import { DECK_LEVELS, MOST_PARKING, planRules, RAMP, ruleIn } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, ringArea, sweep } from './clip.js';
 import { bounds, boxIn, turn } from './shape.js';
@@ -192,7 +193,7 @@ export function removeFloor(b, usual) {
 export const MOST_FLOORS = 99;
 
 /** The closest number of floors or levels it can have. Parking can be a surface lot, with none. */
-export const floorsFor = (b, n) => Math.min(MOST_FLOORS, Math.max(isParking(b) ? 0 : 1, n));
+export const floorsFor = (b, n) => Math.min(b.home ? HOME.most : MOST_FLOORS, Math.max(isParking(b) ? 0 : 1, n));
 
 /** A building or parking with n floors or levels. */
 export function setFloors(b, n, usual) {

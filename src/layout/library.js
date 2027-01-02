@@ -16,7 +16,8 @@ export function libraryParking({ p, at }, P) {
     /** Whether a place is on a lot, or nothing when the parking is gone there. */
     place = (q) => {
       const lot = lots.find((c) => on(c, q));
-      return lot?.build || lot?.park || blocks.some((b) => on(b, q)) ? undefined : !!lot;
+      // on a T2 lot it stays until something is there
+      return (lot?.build && lot.zone !== 'T2') || lot?.park || blocks.some((b) => on(b, q)) ? undefined : !!lot;
     },
     keep = (list) => list.filter((c) => c.lot !== undefined);
   return {

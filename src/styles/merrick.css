@@ -297,9 +297,9 @@ input:focus-visible {
 }
 /* checkboxes side by side */
 .boxes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 8px 22px;
   margin-top: 10px;
 }
 .boxes label {
@@ -468,9 +468,9 @@ input[aria-invalid='true'] {
   -webkit-appearance: none;
   appearance: none;
   flex: none;
-  width: 148px;
+  width: 156px;
   height: 36px;
-  padding: 0 24px 0 10px;
+  padding: 0 22px 0 10px;
   border: 1px solid var(--hair2);
   border-radius: 6px;
   background: var(--chevron) right 8px center / 10px no-repeat var(--input);
@@ -577,6 +577,62 @@ input[aria-invalid='true'] {
 }
 #info .btns .btn {
   padding: 0 12px;
+}
+/* a name and the button that saves the board under it, and the layouts that were saved */
+.save,
+.saved li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.save {
+  margin-top: 8px;
+}
+.save input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--hair2);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--ink);
+  font:
+    500 13px Inter,
+    sans-serif;
+}
+.save input::placeholder {
+  color: var(--tert);
+  opacity: 1;
+}
+.save .btn,
+.saved .btn {
+  flex: none;
+  margin-top: 0;
+}
+.saved {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saved li {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.saved li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved .btn {
+  height: 28px;
+  padding: 0 10px;
+}
+.saved .sure {
+  border-color: #dc2626;
+  color: light-dark(#b91c1c, #fca5a5);
 }
 /* Floors: less, the number, more */
 .step {

@@ -9,10 +9,14 @@ import { groundOf, inside } from '../layout/edits.js';
 import { bounds, inset } from '../layout/shape.js';
 import { balconiesOf, frontKind, shopStyle, styleOf, wallsWith } from '../look/facade.js';
 import { TOWN } from '../look/palette.js';
-import { skin } from '../look/skins.js';
+import { flatRoofs, panelsIn, planted, SOLAR } from '../look/roofs.js';
+import { DEALT, roomOf, signOf, SIGNS } from '../look/stores.js';
+import { mirrors, skin } from '../look/skins.js';
 import { lamplit } from '../look/lamplit.js';
 import { glow, night, NIGHT } from '../look/night.js';
+import { garagesNow } from './decks.js';
 import { acc, ground, mesh, pushFace, pushFlat, pushPrism } from './geometry.js';
+import { bushes } from './bushes.js';
 import { textured } from './grain.js';
 import { C, follow } from './materials.js';
 
@@ -20,14 +24,12 @@ const RAIL = 3.4, // ft, the railing of a balcony, and along a drop
   POST = 0.12, // half as wide as the posts of the one along a drop
   AWNING = { out: 3.8, drop: 1.7, edge: 0.7 },
   SHOPS = ['T5', 'mix', 'T4', 'commercial']; // the zones whose ground floors get signs and awnings. A floor that is set to shops has them in any zone
-/** What the shops sell. Made up and plain, no real names. */
-const SELLS = ['Bakery', 'Coffee', 'Books', 'Flowers', 'Pizza', 'Deli', 'Barber', 'Toys', 'Pharmacy', 'Shoes', 'Yoga', 'Records', 'Tacos', 'Ice cream', 'Hardware', 'Gallery', 'Noodles', 'Bikes', 'Dentist', 'Tailor', 'Plants', 'Cheese', 'Bagels', 'Market', 'Optician', 'Pets', 'Tea room', 'Laundry', 'Fish', 'Art supply', 'Diner', 'Candy']; // prettier-ignore
 
 // ---- One picture with every sign and awning
 
 const COLS = 4,
   CELL = [256, 64],
-  ROWS = Math.ceil(SELLS.length / COLS),
+  ROWS = Math.ceil(SIGNS.length / COLS),
   STRIPES = 8, // awnings, in a row under the signs
   SIZE = [COLS * CELL[0], ROWS * CELL[1] + 128];
 let sheet;
@@ -36,7 +38,7 @@ function atlas() {
   const c = document.createElement('canvas');
   [c.width, c.height] = SIZE;
   const g = c.getContext('2d');
-  SELLS.forEach((name, i) => {
+  SIGNS.forEach(([name], i) => {
     const [x, y] = [(i % COLS) * CELL[0], Math.floor(i / COLS) * CELL[1]];
     g.fillStyle = TOWN.signs[i % TOWN.signs.length];
     g.fillRect(x, y, ...CELL);
@@ -101,6 +103,11 @@ function dressed(name) {
       map.encoding = THREE.sRGBEncoding;
       map.needsUpdate = true;
       m = follow(Object.assign(new THREE.MeshStandardMaterial({ map, roughness: 0.75, emissiveMap: map }), { onBeforeCompile: lamplit }), (s) => s.emissive.setScalar(NIGHT.sign * glow.value));
+    } else if (name === 'solar') {
+      const map = solarCells().clone();
+      map.encoding = THREE.sRGBEncoding;
+      map.needsUpdate = true;
+      m = mirrors(new THREE.MeshStandardMaterial({ map, roughness: 0.22, metalness: 0.15 }));
     } else if (name === 'rail') m = Object.assign(skin('rail', { side: THREE.DoubleSide }), { alphaMap: railing(), alphaTest: 0.4 });
     else m = skin(name === 'rail-post' ? 'rail' : name);
   } else {
@@ -110,6 +117,8 @@ function dressed(name) {
     m =
       name === 'signs'
         ? follow(new THREE.MeshLambertMaterial({ map: atlas(), emissiveMap: atlas() }), (l, n) => (l.color.setScalar(1 - 0.5 * n), l.emissive.copy(lit).multiplyScalar(n)))
+        : name === 'solar'
+          ? follow(new THREE.MeshLambertMaterial({ map: solarCells() }), (l, n) => l.color.setScalar(1.15 - 0.6 * n))
         : name === 'rail'
           ? lambert('#4a4f55', { alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide })
           : name === 'grass'
@@ -135,9 +144,9 @@ const holds = (poly, [x, y]) => {
 /** Whether a point is on a street or a sidewalk, and not on a lot. */
 const onStreet = (p) => !app.board.blocks.some((b) => holds(b, p));
 
-/** Collects what one building has: { balconies: [[x, y, z, angle, wide, deep]], signs: quads, units: boxes, green: outlines }. */
+/** Collects what one building has: { balconies: [[x, y, z, angle, wide, deep]], quads: signs and awnings, units: machines, green: outlines, panels: [[x, y, height, the way it looks down]], bushes: as in bushes.js }. */
 function plan(b, near) {
-  const out = { balconies: [], quads: [], units: [], green: [] },
+  const out = { balconies: [], quads: [], units: [], green: [], panels: [], bushes: [] },
     up = b.up || 0,
     r = dice(b.id * 7 + 3),
     // out of the scene's axes again
@@ -166,7 +175,7 @@ function plan(b, near) {
           }
           if (shops && w.count > 1) {
             const { every: some, head } = style.shop,
-              count = Math.max(1, Math.round(w.count / some)),
+              count = b.single ? 1 : Math.max(1, Math.round(w.count / some)),
               top = l.y1 - head;
             for (let k = 0; k < count; k++) {
               const from = (k * w.l) / count,
@@ -174,8 +183,8 @@ function plan(b, near) {
                 mid = (from + to) / 2,
                 at = w.at(mid, 0);
               if (!onStreet([at[0] + n[0] * 7, -(at[1] + n[1] * 7)])) continue;
-              const sign = Math.floor(r() * SELLS.length),
-                high = Math.min(1.9, head - 0.5),
+              const sign = signOf(roomOf(b, h, w.sides[0], k), ((n) => (b.single ? b.id % DEALT : n))(Math.floor(r() * DEALT))),
+                high = Math.min(b.single ? 2.5 : 1.9, head - (b.single ? 0.3 : 0.5)),
                 wide = Math.min(high * 4, to - from - 2),
                 y = l.y1 - 0.25;
               const quad = (p, q, y0, y1, d0, d1, uv, both) => {
@@ -189,8 +198,8 @@ function plan(b, near) {
                   [i0, i1] = [w.at(p, -0.6), w.at(p, -3.8)];
                 out.quads.push({ at: [[i0[0], top - 1.6, i0[1]], [i1[0], top - 1.6, i1[1]], [i1[0], top - 0.7, i1[1]], [i0[0], top - 0.7, i0[1]]], uv: signUv(sign), both: true });
               }
-              if (r() < 0.6 && style.shop.seat) {
-                const uv = awningUv(Math.floor(r() * STRIPES)),
+              if (b.single ? b.id % 2 && style.shop.seat : r() < 0.6 && style.shop.seat) {
+                const uv = awningUv(b.single ? b.id % STRIPES : Math.floor(r() * STRIPES)),
                   parts = Math.max(1, Math.round((to - from - 3) / 8));
                 for (let j = 0; j < parts; j++) {
                   const [p, q] = [from + 1.5 + ((to - from - 3) * j) / parts, from + 1.5 + ((to - from - 3) * (j + 1)) / parts];
@@ -202,14 +211,15 @@ function plan(b, near) {
           }
         }
       });
-    // the roof: machines and a stair house, and now and then a garden
-    if (l.roof && l.y1 > b.H - 0.5)
+    // the roof: machines and a stair house, and now and then a garden where nobody picked what is there
+    if (l.roof && !b.home && l.y1 > b.H - 0.5)
       for (const poly of l.polys) {
         const [x0, y0, x1, y1] = boxOf(poly);
         if ((x1 - x0) * (y1 - y0) < 1500) continue;
-        const garden = r() < 0.16 ? inset(poly, 7) : [];
+        const garden = r() < 0.16 && !b.roofing ? inset(poly, 7) : [];
         out.green.push(...garden.filter((g) => g !== poly).map((g) => [g, up + l.y1]));
-        const n = Math.min(9, 2 + Math.floor(((x1 - x0) * (y1 - y0)) / 5000));
+        const all = Math.min(9, 2 + Math.floor(((x1 - x0) * (y1 - y0)) / 5000)),
+          n = b.roofing === 'solar' ? Math.ceil(all / 2) : all; // they leave room for the panels
         for (let i = 0, had = 0; i < 40 && had < n; i++) {
           const big = had === 0,
             [w, d, t] = big ? [11, 15, 8.5] : [4 + 4 * r(), 4 + 3 * r(), 3 + 1.5 * r()],
@@ -221,10 +231,52 @@ function plan(b, near) {
         }
       }
   }
+  if (b.roofing === 'green' || b.roofing === 'solar')
+    for (const { poly, y } of flatRoofs(b)) {
+      const units = out.units.filter((u) => holds(poly, [u.x, u.y])).map((u) => u.box);
+      if (b.roofing === 'solar') out.panels.push(...panelsIn(poly, units).map(([px, py, ...way]) => [px, py, up + y, ...way]));
+      else
+        for (const g of planted(poly)) {
+          out.green.push([g, up + y]);
+          const free = (q, size) => holds(g, q) && !units.some((u) => Math.abs(q[0] - (u[0][0] + u[2][0]) / 2) < (u[2][0] - u[0][0]) / 2 + size && Math.abs(q[1] - (u[0][1] + u[2][1]) / 2) < (u[2][1] - u[0][1]) / 2 + size),
+            put = (q, size) => free(q, size) && out.bushes.push([...q, up + y + 0.3, size, size * (1.2 + 0.5 * r())]),
+            [x0, y0, x1, y1] = bounds([g]);
+          // beds of plants here and there, and a loose row of them along the edge
+          for (let i = Math.min(26, Math.ceil(((x1 - x0) * (y1 - y0)) / 800)); i > 0; i--) {
+            const [x, z, n] = [x0 + r() * (x1 - x0), y0 + r() * (y1 - y0), 4 + Math.floor(5 * r())];
+            for (let k = 0; k < n; k++) put([x + (r() - 0.5) * 15, z + (r() - 0.5) * 9], 1.4 + 1.6 * r());
+          }
+          g[0].forEach(([px, py], i) => {
+            const [qx, qy] = g[0][(i + 1) % g[0].length],
+              l = Math.hypot(qx - px, qy - py);
+            for (let s = 3 * r(); s < l && out.bushes.length < 400; s += 3.4 + 5 * r() ** 2) {
+              const at = (way) => [px + ((qx - px) * s - (qy - py) * way) / l, py + ((qy - py) * s + (qx - px) * way) / l];
+              put(holds(g, at(1.9)) ? at(1.9) : at(-1.9), 1.2 + 1.1 * r());
+            }
+          });
+        }
+    }
   return out;
 }
 
 const known = new WeakMap(); // by the floors of a building. A change to one leaves the others as they are
+/** Every mass that something on a building can be in the way of. */
+export const everything = () => [...app.P.filter((b) => b.into === undefined && !b.cell), ...garagesNow().filter((g) => !g.drawn)];
+/** What one building has, worked out once. near: every mass on the board, with how far it reaches. */
+function planOf(b, near) {
+  const box = bounds(b.layers.flatMap((l) => l.polys)),
+    by = near.filter(([m, c]) => m.id !== b.id && c[0] < box[2] + 8 && c[2] > box[0] - 8 && c[1] < box[3] + 8 && c[3] > box[1] - 8).map(([m]) => m),
+    key = `${b.style} ${b.single} ${b.zone} ${b.up || 0} ${b.at || ''} ${b.roofing} ${by.map((m) => `${m.id}:${m.H}:${m.at || ''}`)}`,
+    k = known.get(b.layers);
+  if (k && k.key === key && !k.by.some((x, i) => x !== by[i].layers)) return k.plan;
+  const made = plan(b, by);
+  known.set(b.layers, { key, by: by.map((m) => m.layers), plan: made });
+  return made;
+}
+const reaches = (all) => all.map((m) => [m, bounds(groundOf(m))]);
+/** What is on the roof of a building now, as one of ROOFS. One that nobody picked anything for can have a garden. */
+export const roofNow = (b) => b.roofing ?? (planOf(b, reaches(everything())).green.length ? 'green' : 'plain');
+
 let shapes;
 /** A balcony 1 ft wide and 1 ft deep: the slab, and the railing around three sides. */
 function balcony() {
@@ -253,6 +305,46 @@ function balcony() {
   return shapes;
 }
 
+/** One solar panel, as in SOLAR: its low edge is at z above 0, and it stands on two legs at the back. Cells only show on its top. */
+function panel() {
+  const { wide, long, tilt, low, gap } = SOLAR,
+    a = (tilt * Math.PI) / 180,
+    rise = Math.sin(a) * long,
+    flat = new THREE.BoxGeometry(wide - gap, 0.14, long).toNonIndexed(),
+    uv = flat.attributes.uv,
+    parts = [flat];
+  // the third side of a box is its top
+  for (let i = 0; i < uv.count; i++) if (i < 12 || i > 17) uv.setXY(i, 0.004, 0.002);
+  flat.rotateX(a).translate(0, low + rise / 2, 0);
+  for (const s of [-1, 1]) {
+    const leg = new THREE.BoxGeometry(0.12, low + rise, 0.12).toNonIndexed(),
+      at = leg.attributes.uv;
+    for (let i = 0; i < at.count; i++) at.setXY(i, 0.004, 0.002);
+    parts.push(leg.translate(s * (wide / 2 - 0.4), (low + rise) / 2, -Math.cos(a) * (long / 2) + 0.3));
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(parts.flatMap((p) => [...p.attributes[k].array]), n));
+  return g;
+}
+let cells;
+/** The dark cells of a solar panel with thin lines between them, in a light frame. */
+function solarCells() {
+  if (cells) return cells;
+  const c = document.createElement('canvas'),
+    [w, h] = [(c.width = 128), (c.height = 256)],
+    g = c.getContext('2d');
+  g.fillStyle = '#aeb6bd';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#17243d';
+  g.fillRect(5, 5, w - 10, h - 10);
+  g.fillStyle = '#3c5578';
+  for (let i = 1; i < 6; i++) g.fillRect(5 + ((w - 10) * i) / 6 - 0.7, 5, 1.4, h - 10);
+  for (let i = 1; i < 12; i++) g.fillRect(5, 5 + ((h - 10) * i) / 12 - 0.7, w - 10, 1.4);
+  cells = new THREE.CanvasTexture(c);
+  cells.anisotropy = 8;
+  return cells;
+}
+
 /** Railings along some lines on the ground, as [[x, y, z], …], with a post at each point. */
 export function fence(lines) {
   const bars = acc(),
@@ -278,17 +370,8 @@ export function fence(lines) {
 /** Everything on some buildings, as one group in the design's axes. all: every mass on the board, so a balcony keeps clear of a neighbor. */
 export function props(list, all) {
   const G = new THREE.Group(),
-    near = all.map((m) => [m, bounds(groundOf(m))]),
-    plans = [];
-  for (const b of list) {
-    if (b.deck || b.lot) continue;
-    const box = bounds(b.layers.flatMap((l) => l.polys)),
-      by = near.filter(([m, c]) => m.id !== b.id && c[0] < box[2] + 8 && c[2] > box[0] - 8 && c[1] < box[3] + 8 && c[3] > box[1] - 8).map(([m]) => m),
-      key = `${b.style} ${b.zone} ${b.up || 0} ${b.at || ''} ${by.map((m) => `${m.id}:${m.H}:${m.at || ''}`)}`;
-    let k = known.get(b.layers);
-    if (!k || k.key !== key || k.by.some((x, i) => x !== by[i].layers)) known.set(b.layers, (k = { key, by: by.map((m) => m.layers), plan: plan(b, by) }));
-    plans.push(k.plan);
-  }
+    near = reaches(all),
+    plans = list.filter((b) => !b.deck && !b.lot).map((b) => planOf(b, near));
   const balconies = plans.flatMap((p) => p.balconies);
   if (balconies.length) {
     const { slab, rail, shade } = balcony(),
@@ -345,6 +428,21 @@ export function props(list, all) {
   }
   if (units.ix.length) G.add(mesh(units, dressed('unit'), { cast: true }));
   if (green.ix.length) G.add(mesh(green, dressed('grass')));
+  const grown = plans.flatMap((p) => p.bushes),
+    solar = plans.flatMap((p) => p.panels);
+  if (grown.length) G.add(bushes(grown));
+  if (solar.length) {
+    const m = new THREE.InstancedMesh(panel(), dressed('solar'), solar.length),
+      o = new THREE.Object3D();
+    solar.forEach(([x, y, h, dx, dy], i) => {
+      o.position.set(x, h, -y);
+      o.rotation.set(0, Math.atan2(dx, -dy), 0);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
+    m.castShadow = m.receiveShadow = true;
+    G.add(m);
+  }
   G.traverse((o) => (o.userData.rim = true));
   return G;
 }

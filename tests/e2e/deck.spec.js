@@ -16,7 +16,7 @@ test('each deck has a menu with its facades on its card, and starts with brick',
     was = await block(page, id),
     facts = await page.locator('#info dl').innerText();
   await expect(menu).toHaveValue('brick');
-  await expect(menu.locator('option')).toHaveText(['Brick', 'Wood fins', 'Plants', 'Metal panels', 'Match neighbors']);
+  await expect(menu.locator('option')).toHaveText(['Brick', 'Slats', 'Wood fins', 'Plants', 'Metal panels', 'Match neighbors']);
   expect(await trim(page, id)).toEqual(HAS.brick);
   const others = await page.evaluate((i) => window.__merrick.P.filter((b) => b.deck && b.into === undefined && b.id !== i).map((b) => b.id), id);
   for (const to of ['fins', 'plants', 'panels']) {
@@ -88,8 +88,9 @@ async function parkIn(page, shops) {
 const gate = (page, id) => page.evaluate((i) => window.__merrick.gate(i), id);
 const mid = ({ line: [p, q] }) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
 const FANS = /^Only about \d+% of each parking level is open to the air\. A real one would need fans\.$/;
-const FRONTS = ['Match building', 'Metal panels', 'Plants', 'Brick', 'Wood fins'];
-const plain = (has) => [...new Set(has.map((s) => s.replace(/ \d$/, '')))];
+const FRONTS = ['Match building', 'Slats', 'Metal panels', 'Plants', 'Brick', 'Wood fins'];
+/** What is around the parking of a building, without the numbers of its colors and without the rim of its roof, which has the walls of its floors. */
+const plain = (has) => [...new Set(has.map((s) => s.replace(/ \d$/, '')))].filter((s) => !s.startsWith('front '));
 
 test('parking in a building goes on with its walls until another style is picked, with slats to choose from', async ({ page }) => {
   const id = await parkIn(page, true),
@@ -109,7 +110,7 @@ test('parking in a building goes on with its walls until another style is picked
   await expect(info.locator('dl')).not.toContainText('Cars drive in');
   for (const style of ['townhouses', 'office', 'apartments', 'common']) {
     await page.locator('#style').selectOption(style);
-    expect(plain(await trim(page, id)), style).toEqual(['deckslat', ...(style === 'office' ? [] : ['deckstone']), `park ${style}`]);
+    expect(plain(await trim(page, id)), style).toEqual(['deckslat', 'deckstone', `park ${style}`]);
   }
   for (const to of ['vertical', 'angled']) {
     await slats.focus();
@@ -185,7 +186,7 @@ test('a board from before there were slats looks the same until a style is picke
   await expect(menu).toHaveValue('windows');
   await expect(page.locator('#slats')).toHaveCount(0);
   await expect(page.locator('#info .note', { hasText: 'fans' })).toHaveText(FANS);
-  expect(plain(await trim(page, id))).toEqual(['park common']);
+  expect(plain(await trim(page, id))).toEqual(['deckstone', 'park common']); // the stone is on the rim of the roof
   await menu.selectOption('match');
   await expect(menu.locator('option')).toHaveText(FRONTS);
   await expect(page.locator('#slats')).toHaveValue('horizontal');

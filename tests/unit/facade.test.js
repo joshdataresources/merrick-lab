@@ -4,7 +4,8 @@ import { minus, polyArea } from '../../src/layout/clip.js';
 import { readBoard } from '../../src/layout/design.js';
 import { opening, show } from '../../src/layout/board.js';
 import { inside } from '../../src/layout/edits.js';
-import { balconiesOf, baysOf, frontKind, FULL, rimOf, shopsOf, shopStyle, styleOf, STYLES } from '../../src/look/facade.js';
+import { balconiesOf, baysOf, frontKind, FULL, rimOf, shopsOf, shopStyle, STYLE_GROUPS, styleOf, STYLES } from '../../src/look/facade.js';
+import { PATTERNS } from '../../src/look/panes.js';
 import { PALETTE, TOWN } from '../../src/look/palette.js';
 
 const box = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]]; // prettier-ignore
@@ -143,10 +144,26 @@ it('every block has the common style until one is picked for it', () => {
 });
 
 describe('the styles', () => {
-  it('are six, each with a name for the menu and its colors in both looks', () => {
-    expect(Object.keys(STYLES)).toEqual(['common', 'townhouses', 'office', 'apartments', 'stucco', 'modern']);
-    expect(Object.values(STYLES).map((s) => s.name)).toEqual(['Common', 'Townhouses', 'Glass', 'Balconies', 'Stucco', 'Modern brick']);
+  it('are in the menu once each, in groups, with a name of their own and colors in both looks', () => {
+    const listed = STYLE_GROUPS.flatMap(([, l]) => l);
+    expect([...listed].sort()).toEqual(Object.keys(STYLES).sort());
+    expect(STYLE_GROUPS.map(([name]) => name)).toEqual(['Brick, plaster and wood', 'Glass', 'Stucco']);
+    expect(['common', 'townhouses', 'office', 'apartments', 'stucco', 'modern'].map((k) => STYLES[k].name)).toEqual(['Common', 'Townhouses', 'Glass', 'Balconies', 'Stucco', 'Modern brick']);
+    expect(new Set(listed.map((k) => STYLES[k].name)).size).toBe(listed.length);
     for (const s of Object.values(STYLES)) for (const colors of [PALETTE, TOWN]) expect(colors[s.colors], s.name).toBeTruthy();
+    // the name of a material is made of it
+    for (const k of listed) expect(k).toMatch(/^[a-z]+$/);
+  });
+
+  it('have glass in five patterns with the same bays and shops, and stucco in seven colors with the same windows', () => {
+    const glass = STYLE_GROUPS[1][1].map((k) => STYLES[k]),
+      stucco = STYLE_GROUPS[2][1].map((k) => STYLES[k]);
+    expect(glass.map((s) => s.pattern)).toEqual(PATTERNS);
+    for (const s of glass) expect([s.bay, s.window.w, s.shop, s.use]).toEqual([STYLES.office.bay, FULL, STYLES.office.shop, 'offices']);
+    expect(stucco).toHaveLength(8);
+    for (const s of stucco) expect([s.bay, s.window, s.shop, s.use]).toEqual([STYLES.stucco.bay, STYLES.stucco.window, STYLES.stucco.shop, 'homes']);
+    // one color each, where the plain one takes turns
+    for (const s of stucco.slice(1)) expect([PALETTE[s.colors].length, TOWN[s.colors].length]).toEqual([1, 1]);
   });
 
   it('are the own one of a building, and common for parking or a name it does not know', () => {

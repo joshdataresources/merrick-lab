@@ -24,14 +24,14 @@ export const called = (c) => kindOf(c).name.toLowerCase();
 export const marks = (c) => mark('envelope', app.street ? null : around(c.foot, C.lots3d, { px: 2, y: lawnOf(c) + 0.6 }));
 
 /** Each thing a park can have: its box, its name, and what it is called in a change. */
-const FEATURES = [['parkTrees', 'Trees', 'trees'], ['parkPaths', 'Paths', 'paths'], ['parkBenches', 'Benches', 'benches'], ['parkFountain', 'Fountain', 'fountain'], ['parkGazebo', 'Gazebo', 'gazebo']];
+const FEATURES = [['parkTrees', 'Trees', 'trees'], ['parkBushes', 'Bushes', 'bushes'], ['parkPaths', 'Paths', 'paths'], ['parkBenches', 'Benches', 'benches'], ['parkFountain', 'Fountain', 'fountain'], ['parkGazebo', 'Gazebo', 'gazebo']];
 
 /** What is on its card, part by part. */
 export function panel(c) {
-  const { fountain, gazebo, benches } = planOf(c),
+  const { fountain, gazebo, benches, bushes } = planOf(c),
     own = hasOwnPaths(c),
     paved = c.kind === 'plaza',
-    on = { trees: c.trees !== false, paths: own || !!c.paths, benches: !!c.benches, fountain: !!fountain, gazebo: !!gazebo },
+    on = { trees: c.trees !== false, bushes: !!c.bushes, paths: own || !!c.paths, benches: !!c.benches, fountain: !!fountain, gazebo: !!gazebo },
     // what there is no room for is off, and a drawn park keeps the paths it has
     no = { paths: own, fountain: !fountain && !roomFor(c, 'fountain'), gazebo: !gazebo && !roomFor(c, 'gazebo') },
     tight = [no.fountain && 'a fountain', no.gazebo && 'a gazebo'].filter(Boolean),
@@ -45,12 +45,13 @@ export function panel(c) {
   return [
     `<div><h3>Park features${help('What is in this park. All of it finds its own place, on open ground and off the buildings. The type on the card says which kind of park it is.', 'park features')}</h3>
       <div class="boxes many">${FEATURES.map(box).join('')}</div></div>
-      <button class="btn" data-do="shuffle" data-key="shuffle" data-tip="${own ? 'This park has the layout from your Blender design, so it stays.' : 'Puts the paths, trees, benches, fountain and gazebo in other places.'}" ${own ? 'disabled' : ''}>Shuffle the layout</button>
+      <button class="btn" data-do="shuffle" data-key="shuffle" data-tip="${own ? 'This park has the layout from your Blender design, so it stays.' : 'Puts the paths, trees, bushes, benches, fountain and gazebo in other places.'}" ${own ? 'disabled' : ''}>Shuffle the layout</button>
       ${notes.map((t) => `<p class="note">${t}</p>`).join('')}`,
     `<h3>Specifications</h3><dl>${[
       ['Type', kindOf(c).name],
       ['Size', `${fmt(c.foot.reduce((a, p) => a + polyArea(p), 0))} sq ft`],
       ['Trees', c.trees === false ? 'None' : fmt(treesIn(c))],
+      ...(bushes.length ? [['Bushes', fmt(bushes.length)]] : []),
       ...(benches.length ? [['Benches', benches.length]] : []),
       ...(fountain ? [['Fountain', `${fmt(2 * app.board.fountain.r * fountain.s)} ft across`]] : []),
       ...(gazebo ? [['Gazebo', `${fmt(2 * GAZEBO.r * gazebo.s)} ft across`]] : []),
@@ -76,7 +77,7 @@ export function changed(e) {
   const c = now(),
     what = FEATURES.find(([id]) => id === e.target.id)?.[2],
     on = e.target.checked;
-  if (what) change({ do: 'garden', id: c.id, [what]: on, ...(on && what !== 'trees' && !c.kind && !hasOwnPaths(c) && { seed: c.id + 1 }) });
+  if (what) change({ do: 'garden', id: c.id, [what]: on, ...(on && !['trees', 'bushes'].includes(what) && !c.kind && !hasOwnPaths(c) && { seed: c.id + 1 }) });
 }
 /** Puts everything in other places, the fountain too when it was put somewhere by hand. */
 export function shuffle() {

@@ -5,8 +5,9 @@
  * A zone without floors has no height in the plan. The user can give it one, and can change all of them.
  * build: lots in this zone are open to build on. The others are once they are given a height or another zone.
  * The order is the one in the plan's legend. mix is the block striped in both colors in the plan of 2026-12-19.
- * fixed: the user's call of 2026-12-21. Lots in this zone stay in it, and no other lot is put in it. Its houses stay until
- * something is built over them, once the zone has a height.
+ * fixed: from 2026-12-21 until 2027-01-02, lots in this zone stayed in it and no other lot was put in it. Changes from then still
+ * do that, so a board that was saved looks the same. Since then the user wants its lots to work like all others. A house on one
+ * stays until something is built over it. The plan has no number of floors here, so nothing fills these lots by itself.
  */
 export const ZONES = {
   T5: { name: 'T5, station core', short: 'T5', floors: [6, 8], drawn: 6, build: true },
@@ -87,5 +88,7 @@ export function limitsIn(rules, zone) {
   if (!r || (!u && !ruleIn(rules, zone))) return undefined;
   return { least: r.least ?? u?.least ?? 1, most: r.most ?? u?.most ?? 99 };
 }
+/** The number of floors that a new building in a zone gets, or of levels for 'deck', from its rule or else the usual one. Nothing where there is none. */
+export const newIn = (rules, zone) => (zone === 'deck' ? rules.deck.start : (ruleIn(rules, zone)?.start ?? USUAL[zone]?.start));
 /** The floors that a new building in a zone starts with, when the zone has no rule of its own that says so. */
 export const startIn = (rules, zone) => (ruleIn(rules, zone) ? undefined : USUAL[zone]?.start);

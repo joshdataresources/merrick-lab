@@ -1,8 +1,8 @@
 // Getting around without changing anything: Select with the tools, Move and Orbit with the view, and their keys.
 import { BIG, block, blockAt, button, covers, DECK, drag, expect, HOUSE, layer, masses, places, reload, roof, spot, tab, tap, tapId, test, tool } from './helpers.js';
 
-/** The tools that are on, on all their cards. */
-const on = (page) => page.locator('#blocks [data-tool][aria-pressed="true"], #rail [aria-pressed="true"]').allInnerTexts();
+/** The tools that are on, on all their cards, without their keys. */
+const on = async (page) => (await page.locator('#blocks [data-tool][aria-pressed="true"], #rail [aria-pressed="true"]').allInnerTexts()).map((t) => t.replace(/ \(.\)$/, ''));
 const cam = (page) => page.evaluate(() => window.__merrick.cam());
 const sel = (page) => page.evaluate(() => window.__merrick.sel);
 const heading = (page) => page.evaluate(() => window.__merrick.heading());
@@ -28,18 +28,17 @@ const slid = ({ x, y, turned }, dx, dy) => {
 };
 
 test('Select is with the tools, Move and Orbit are with the view, and one of all of them is on', async ({ page }) => {
-  await expect(page.locator('#blocks').getByRole('button')).toHaveText(['Select', 'Cut', 'Merge', 'Erase', 'Building', 'Parking', 'Park', 'Label']);
-  await expect(page.locator('#rail').getByRole('button')).toHaveText(['Move', 'Orbit', 'In', 'Out', 'Street', 'Persp', 'Top', 'All']);
+  await expect(page.locator('#blocks').getByRole('button')).toHaveText(['Select (V)', 'Cut (C)', 'Merge (G)', 'Erase (E)', 'Building (B)', 'Parking (P)', 'Park (K)', 'Label (L)']);
+  await expect(page.locator('#rail').getByRole('button')).toHaveText(['Move (M)', 'Orbit (O)', 'In (+)', 'Out (−)', 'Street (S)', 'Persp (I)', 'Top (T)', 'All (A)']);
   await expect(page.locator('#around').getByRole('button')).toHaveText(['N']);
   expect(await on(page)).toEqual(['Select']);
-  for (const [name, key, says] of [['Move', 'H', 'slides the view'], ['Orbit', 'O', 'turns the view'], ['Select', 'V', 'Tap a building to pick it']]) {
+  for (const [name, key, says] of [['Move', 'M', 'slides the view'], ['Orbit', 'O', 'turns the view'], ['Select', 'V', 'Tap a building to pick it']]) {
     const b = button(page, name);
     await b.click();
     expect(await on(page)).toEqual([name]);
     await page.mouse.move(700, 300);
     await b.hover();
     await expect(page.locator('#tip')).toContainText(says);
-    await expect(page.locator('#tip kbd')).toHaveText(key);
     await expect(b).toHaveAttribute('aria-keyshortcuts', key);
     // a second tap goes back to Select, like with the other tools
     await b.click();
@@ -60,7 +59,7 @@ test('Select is with the tools, Move and Orbit are with the view, and one of all
   const p = await spot(page, 0, 250);
   await page.mouse.click(p.x, p.y);
   await expect(button(page, 'Go up')).toBeVisible();
-  await expect(page.locator('#rail').getByRole('button')).toHaveText(['Go up']);
+  await expect(page.locator('#rail').getByRole('button')).toHaveText(['Go up (S)']);
   await expect(page.locator('#blocks')).toBeHidden();
   await expect(page.locator('#around').getByRole('button')).toHaveText(['N']);
   await button(page, 'Go up').click();
@@ -102,7 +101,7 @@ test('with Move and with Orbit a drag only moves the view, whatever it starts on
 test('with Move the place that was taken hold of stays under the pointer, in perspective and on Today too', async ({ page }) => {
   await page.locator('#cam').click();
   expect((await cam(page)).iso).toBe(false);
-  await page.keyboard.press('h');
+  await page.keyboard.press('m');
   const at = [0, 250], // the middle of the street, so at the height of the ground
     p = await spot(page, ...at);
   await pull(page, p, off(p, -160, 90));
@@ -175,10 +174,10 @@ test('a finger slides the view with Select and turns it with Orbit', async ({ pa
   expect(await places(page)).toEqual(was);
 });
 
-test('V, H and O pick them, Escape goes back and then deselects, and Space moves the view for a moment', async ({ page }) => {
+test('V, M and O pick them, Escape goes back and then deselects, and Space moves the view for a moment', async ({ page }) => {
   const id = await tap(page, BIG),
     was = await places(page);
-  for (const [k, name] of [['h', 'Move'], ['o', 'Orbit'], ['v', 'Select'], ['H', 'Move']]) {
+  for (const [k, name] of [['m', 'Move'], ['o', 'Orbit'], ['v', 'Select'], ['M', 'Move']]) {
     await page.keyboard.press(k);
     expect(await on(page)).toEqual([name]);
   }
@@ -324,7 +323,7 @@ test('up close to a building, Move and Orbit leave its floors alone', async ({ p
   await page.keyboard.press('o');
   await expect(walls).toHaveCount(0);
   expect((await went(page, () => pull(page, c, off(c, 60, 0)))).turned).toBeGreaterThan(5);
-  await page.keyboard.press('h');
+  await page.keyboard.press('m');
   await pull(page, c, off(c, 30, 10));
   await page.mouse.click(c.x, c.y);
   expect(await now()).toBe(was);
@@ -332,7 +331,7 @@ test('up close to a building, Move and Orbit leave its floors alone', async ({ p
   await expect(walls.first()).toBeVisible();
   expect(await places(page)).toEqual(all);
   // Escape first goes back to Select, and then it is done
-  await page.keyboard.press('h');
+  await page.keyboard.press('m');
   await page.keyboard.press('Escape');
   expect(await on(page)).toEqual(['Select']);
   expect(await now()).toBe(was);
@@ -349,6 +348,6 @@ test('lots are picked with a tap and not dragged, and their lines hold still wit
   await page.mouse.click(q.x, q.y);
   expect((await block(page, await sel(page))).name).toBeTruthy();
   for (let i = 0; i < 4; i++) await page.locator('#zin').click();
-  await page.keyboard.press('h');
+  await page.keyboard.press('m');
   await expect(page.locator('#walls button:visible')).toHaveCount(0);
 });

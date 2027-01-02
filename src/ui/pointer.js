@@ -48,7 +48,7 @@ const isGreen = (id) => id != null && onBoard() && isPark(app.P[id], app.parkGon
 /** Whether the tools work on the lots. The blocks that nobody changed go along with them. */
 const onLots = () => app.S.layer === 'lot';
 /** What something is called on the label beside the pointer. */
-const kindOf = (b) => (b.cell ? (placeOf(b) ? `${placeOf(b)}, a lot` : `Lot, ${ZONES[b.zone].short}`) : b.deck || b.lot ? 'Parking' : 'Building');
+const kindOf = (b) => (b.cell ? (placeOf(b) ? `${placeOf(b)}, a lot` : `Lot, ${ZONES[b.zone].short}`) : b.deck || b.lot ? 'Parking' : b.home ? 'Single family home' : 'Building');
 /** Why nothing can be done to a lot that is protected. */
 const safe = (b) => (b.held ? stands(b.held[0]) : b.main ? 'The main park is protected. It can be cleared on its card.' : 'The ball fields and the playground of the school are protected.');
 /** What stands on the ground there, or the open ground of a lot. */
@@ -128,7 +128,7 @@ function greened(ids) {
   tag(b ? (tryOut(block(ids, 'park')) ? `${set.length > 1 ? `${set.length} parks` : 'A park'}\n${Math.round(area(set.flatMap((c) => c.foot))).toLocaleString('en-US')} sq ft` : NO_PARK(b)) : null, b && middle(b.foot), 0);
 }
 /** Why a lot can't become a park. */
-const NO_PARK = (b) => (b.zone === 'park' ? 'This is a park already' : b.held ? stands(b.held[0]).slice(0, -1) : b.kept ? 'This lot is protected' : 'House lots keep their houses');
+const NO_PARK = (b) => (b.zone === 'park' ? 'This is a park already' : b.held ? stands(b.held[0]).slice(0, -1) : b.kept ? 'This lot is protected' : 'This lot can not become a park');
 
 /** Puts a block on the board and picks it, so it can be moved and stretched right away. */
 export function drop(ids, as, at) {
@@ -364,7 +364,8 @@ const WHY = {
   level: 'One of them stands on a deck.',
   between: 'Something else stands between them.',
   kept: 'That lot is protected.',
-  zone: 'House lots only merge with house lots.',
+  zone: 'Nothing is built in that zone.',
+  home: 'A single family home stays by itself. Change its type on the card first.',
 };
 const why = (i, j) => (app.P[i].held || app.P[j].held ? safe(app.P[i].held ? app.P[i] : app.P[j]) : app.P[i].cell !== app.P[j].cell ? (onLots() ? 'Pick a lot.' : 'There is no building there.') : WHY[whyNot(app.state, i, j)]);
 /** Merges, says what became of it, and waits for one more to add. */

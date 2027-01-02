@@ -1,13 +1,13 @@
 // The panel: what it is for changes with its tab, and the board never does.
 import { app, onBoard } from '../app.js';
-import { canRedo, change, onChange, onRefuse, redo, undo, would } from '../changes.js';
-import { openLots } from '../layout/board.js';
+import { canRedo, canUndo, change, onChange, onRefuse, openLayout, redo, undo, would } from '../changes.js';
+import { offRule, openLots } from '../layout/board.js';
 import { polyArea } from '../layout/clip.js';
 import { MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { isPark } from '../layout/garden.js';
 import { usesIn } from '../layout/uses.js';
-import { BUILT, ruleIn, T1, TODAY_SPACES, USUAL, ZONES } from '../rules/zones.js';
-import { asText, earlier, OPENING } from '../saved.js';
+import { BUILT, T1, TODAY_SPACES, USUAL, ZONES } from '../rules/zones.js';
+import { asText, dropLayout, earlier, freeName, layouts, OPENING, saveLayout } from '../saved.js';
 import { setLook } from '../look/render.js';
 import { garagesNow } from '../scene/decks.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
@@ -24,7 +24,7 @@ import * as keys from './keys.js';
 import { draw as drawLabels } from './labels.js';
 import { clear } from './pointer.js';
 import { againstToday, spacesText } from './spaces.js';
-import { help, row } from './tip.js';
+import { esc, help, row } from './tip.js';
 import { setTheme, theme, THEMES } from './theme.js';
 import { USE_KEYS, useAreas, useCounts } from './uses.js';
 import { setSound } from '../life/sound.js';
@@ -83,6 +83,7 @@ const older = () => (earlier() && location.protocol === 'https:' ? `<p class="no
 
 const build = () =>
   section(`<h3>Build target</h3>${tabs('What the tools work on', 'layer', LAYERS, app.S.layer)}<div class="rows" id="tools"></div>`) +
+  section(`<h3>Layouts${help('Saves the whole board under a name, in this browser. Opening a layout puts it in place of the board, and Undo brings the board back.', 'saved layouts')}</h3><div class="save"><input type="text" id="layoutName" maxlength="40" autocomplete="off" aria-label="Name of the layout" />${btn('saveLayout', 'Save layout')}</div><ul class="saved" id="layouts"></ul>`) +
   section(`${fact('sum', 'Buildings')}${fact('park', 'Parking')}${fact('green', 'Parks')}`) +
   section(`<h3>Floor uses${help('What the floors of all buildings are for. A building starts with shops on the ground floor and homes above. Change it on the card of a building. Whole parking decks are not in it.', 'floor uses')}</h3><dl id="uses"></dl>
     ${row('homeSize', 'Average home in sq ft', 'Your number. The floor area for homes is divided by it to count them, and that area has the halls and stairs in it too. While it is blank, homes are not counted.', '<input type="number" inputmode="numeric" id="homeSize" min="1" step="1" />')}`) +
@@ -124,18 +125,17 @@ function divide(turned) {
 // ---- Zones
 
 const LOW = { deck: 0 };
-const cell = (z, k, label, off) => `<td><input type="number" inputmode="numeric" data-rule="${z}" data-n="${k}" min="${k === 'least' ? (LOW[z] ?? 1) : 1}" max="${MOST_FLOORS}" step="1" value="${app.rules[z][k] ?? ''}" placeholder="${USUAL[z]?.[k] ?? '–'}" aria-label="${label}"${off ? ' disabled' : ''} /></td>`;
+const cell = (z, k, label) => `<td><input type="number" inputmode="numeric" data-rule="${z}" data-n="${k}" min="${k === 'least' ? (LOW[z] ?? 1) : 1}" max="${MOST_FLOORS}" step="1" value="${app.rules[z][k] ?? ''}" placeholder="${USUAL[z]?.[k] ?? '–'}" aria-label="${label}" /></td>`;
 const swatch = (z) => `<i style="background:var(--z${z})"></i>`;
-/** Lots that stay in their zone have no numbers to change, unless they were given some in an earlier version. */
-const shut = (z) => !!ZONES[z].fixed && !ruleIn(app.rules, z);
 /** Painting, and the massing rules of each zone. A number in gray is not in the plan. */
 const zones = () =>
   section(`<h3>Select and define a zone${help('Pick a zone, then tap lots or press and drag over them.', 'painting')}</h3>
-    <div class="paints">${Object.entries(ZONES).filter(([, z]) => !z.fixed).map(([k, z]) => `<button class="sw" data-zone="${k}" aria-pressed="false" title="${z.name}">${swatch(k)}<span>${z.short}</span></button>`).join('')}</div>`) +
+    <div class="paints">${Object.entries(ZONES).map(([k, z]) => `<button class="sw" data-zone="${k}" aria-pressed="false" title="${z.name}">${swatch(k)}<span>${z.short}</span></button>`).join('')}</div>`) +
   section(`<h3>Rules${help('New is what a block starts with. Gray numbers are yours, not from the plan: they hold for what you put there, and do not fill the lots by themselves. Plain blocks follow a change right away.', 'the rules')}</h3>
     <table class="rules"><thead><tr><th>Floors</th><th>Least</th><th>Most</th><th>New</th></tr></thead><tbody>
-    ${BUILT.map((z) => `<tr><th><span>${swatch(z)}<span>${ZONES[z].short}${shut(z) ? help('House lots keep their houses, so there is nothing to set.', ZONES[z].short) : ''}</span></span></th>${cell(z, 'least', `Least floors in ${ZONES[z].name}`, shut(z))}${cell(z, 'most', `Most floors in ${ZONES[z].name}`, shut(z))}${cell(z, 'start', `Floors of a new building in ${ZONES[z].name}`, shut(z))}</tr>`).join('')}
-    <tr><th><span>${swatch('deck')}Parking levels</span></th>${cell('deck', 'least', 'Least levels of parking')}${cell('deck', 'most', 'Most levels of parking')}${cell('deck', 'start', 'Levels of a new parking deck')}</tr></tbody></table>`) +
+    ${BUILT.map((z) => `<tr><th><span>${swatch(z)}<span>${ZONES[z].short}</span></span></th>${cell(z, 'least', `Least floors in ${ZONES[z].name}`)}${cell(z, 'most', `Most floors in ${ZONES[z].name}`)}${cell(z, 'start', `Floors of a new building in ${ZONES[z].name}`)}</tr>`).join('')}
+    <tr><th><span>${swatch('deck')}Parking levels</span></th>${cell('deck', 'least', 'Least levels of parking')}${cell('deck', 'most', 'Most levels of parking')}${cell('deck', 'start', 'Levels of a new parking deck')}</tr></tbody></table>
+    <p class="note" id="ruleText"></p><div class="btns">${btn('ruleUpdate', 'Update buildings')}</div>`) +
   section(row('hold', 'Hold buildings to the rules', 'Keeps floors within the numbers of the zone. Off, any number can be set.', `<input type="checkbox" id="hold" ${app.hold ? 'checked' : ''} />`));
 
 // ---- Display, and today
@@ -192,13 +192,49 @@ function legend() {
   return (S.white ? key('white', 'Buildings and parking decks') : (app.look ? key('g0', 'Buildings') : mixed) + key('deck', 'Parking decks')) + key('open', 'Open lots') + (S.white ? key('now', 'Stays as it is') : '') + key('roof', 'Houses');
 }
 
+let asked = null; // the name of the layout that the next tap deletes
+/** The saved layouts, and what the button does with the name that is typed. */
+function saved() {
+  const list = layouts(app.design),
+    now = JSON.stringify(app.changes),
+    typed = $('layoutName').value.trim();
+  $('layoutName').placeholder = freeName(app.design);
+  $('saveLayout').textContent = list.some((s) => s.name === typed) ? 'Replace layout' : 'Save layout';
+  const html = list.map((s, i) => `<li><span>${esc(s.name)}</span><button class="btn" data-open="${i}" aria-label="Open ${esc(s.name)}"${s.opening === app.opening && JSON.stringify(s.changes) === now ? ' disabled' : ''}>Open</button><button class="btn${asked === s.name ? ' sure' : ''}" data-drop="${i}" aria-label="${asked === s.name ? 'Yes, delete' : 'Delete'} ${esc(s.name)}">${asked === s.name ? 'Delete' : '×'}</button></li>`).join('');
+  if ($('layouts').dataset.of === html) return;
+  $('layouts').dataset.of = html;
+  $('layouts').innerHTML = html;
+}
+/** Saves the board under the name that is typed, or the first one that is free. */
+function keepLayout() {
+  const name = $('layoutName').value.trim() || freeName(app.design);
+  if (!saveLayout(app.design, name, app.changes, app.opening)) return blocks.say('Your browser did not let the layout be saved.');
+  $('layoutName').value = '';
+  asked = null;
+  saved();
+  blocks.say(`Saved as ${name}.`);
+}
+
+let ruled = null; // the zone whose numbers were changed last
+/** What the button under the rules does: it gives the buildings that are there the number that new ones get. */
+function update() {
+  const { n, list } = ruled ? offRule(app.state, ruled) : { list: [] },
+    can = list.length > 0 && would({ do: 'applyRule', zone: ruled }),
+    deck = ruled === 'deck',
+    many = total(list.length, deck ? 'deck' : 'building'),
+    so = n && (deck ? total(n, 'level') : total(n, 'floor'));
+  $('ruleUpdate').disabled = !can;
+  $('ruleUpdate').textContent = can ? `Update ${many}` : 'Update buildings';
+  $('ruleText').textContent = !ruled ? 'Pick a row to give its number for New to the buildings that are there.' : !n ? `${ZONES[ruled].short} has no number for New.` : can ? `${many} ${deck ? '' : `in ${ZONES[ruled].short} `}${list.length > 1 ? 'do' : 'does'} not have ${so}, the number for New.` : `${deck ? 'All parking decks' : `All buildings in ${ZONES[ruled].short}`} have ${so}.`;
+}
+
 /** Text that follows the board without redrawing the fields being typed in. */
 function readouts() {
   const S = app.S,
     all = app.P.filter((b) => !b.cell && b.into === undefined),
     decks = all.filter((b) => b.deck).length,
     lots = all.filter((b) => b.lot).length;
-  $('undo').disabled = !app.changes.length || S.today;
+  $('undo').disabled = !canUndo() || S.today;
   $('redo').disabled = !canRedo() || S.today;
   if (S.tab === 'build') {
     const tall = all.reduce((a, b) => (b.H > a.H ? b : a), { H: 0, floors: 0 }),
@@ -228,9 +264,11 @@ function readouts() {
     $('replan').disabled = !would({ do: 'plan' });
     $('blender').disabled = !would({ do: 'blender' });
     $('copy').disabled = !app.changes.length;
+    saved();
   }
   if (S.tab === 'zones') {
     $('hold').checked = app.hold;
+    update();
     // a rule can move the numbers beside it. The one being typed in is left alone
     for (const i of document.querySelectorAll('#panel [data-rule]')) if (i !== document.activeElement) i.value = app.rules[i.dataset.rule][i.dataset.n] ?? '';
     blocks.press();
@@ -340,7 +378,10 @@ export function init() {
     if (z) {
       const v = e.target.value.trim() === '' ? null : parseFloat(e.target.value);
       // a deck always has a number, or there would be no deck to draw
-      if ((v !== null || z !== 'deck' || n !== 'start') && (v === null || Number.isFinite(v))) change({ do: 'rule', zone: z, set: { [n]: v } });
+      if ((v !== null || z !== 'deck' || n !== 'start') && (v === null || Number.isFinite(v)) && change({ do: 'rule', zone: z, set: { [n]: v } })) {
+        ruled = z;
+        readouts();
+      }
       e.target.value = app.rules[z][n] ?? '';
     }
     if (e.target.id === 'homeSize') {
@@ -393,10 +434,33 @@ export function init() {
       change(b.id === 'reset' ? { do: 'reset', to: OPENING } : { do: DO[b.id] });
       if (b.id === 'blender' && !app.parkGone) blocks.say('Parts of the Blender design that stood on the main park are cut back. Clear the main park first to load them whole.');
     }
+    const { open, drop } = b.dataset,
+      pickedLayout = layouts(app.design)[open ?? drop];
+    if (open) {
+      blocks.setTool('select');
+      openLayout(pickedLayout);
+    }
+    // the first tap asks
+    if (drop) {
+      if (asked === pickedLayout.name) dropLayout(asked);
+      asked = asked === pickedLayout.name ? null : pickedLayout.name;
+      saved();
+      el.querySelector(`[data-drop="${drop}"]`)?.focus();
+    } else if (asked !== null && $('layouts')) ((asked = null), saved());
+    if (b.id === 'saveLayout') keepLayout();
+    if (b.id === 'ruleUpdate') change({ do: 'applyRule', zone: ruled });
     if (b.id === 'undo') undo();
     if (b.id === 'redo') redo();
     if (b.id === 'copy') copyBoard();
     if (b.id === 'export') exportView();
+  });
+  el.addEventListener('input', (e) => e.target.id === 'layoutName' && saved());
+  el.addEventListener('keydown', (e) => e.target.id === 'layoutName' && e.key === 'Enter' && keepLayout());
+  // the button is for the row that is being looked at
+  el.addEventListener('click', (e) => {
+    if (!e.target.dataset.rule || e.target.dataset.rule === ruled) return;
+    ruled = e.target.dataset.rule;
+    update();
   });
   el.addEventListener('toggle', (e) => e.target.id === 'extra' && (app.extra = e.target.open), true);
   addEventListener('keydown', (e) => {

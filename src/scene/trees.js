@@ -1,32 +1,34 @@
-// Trees for the view from above: a crown of many lumps under one smooth skin, with bunches of leaves on it, dark in the dips and
-// under the tree, on a trunk that gets wider at the ground. Lighter to draw than the trees of the Render look, which are made of
-// leaves, and the same size.
+// Trees for the view from above. A round crown is made of many lumps under one smooth skin, with bunches of leaves on it, dark in
+// the dips and under the tree. The other kinds are in species.js. Lighter to draw than the trees of the Render look, which are made
+// of leaves, and the same size.
 import THREE from '../three-global.js';
+import { dice } from './dice.js';
 import { textured } from './grain.js';
 import { C, DAY, follow } from './materials.js';
 import { shared } from './shared.js';
+import { kindOf, MADE, own, round, SHARE } from './species.js';
 
-const dice = (seed) => () => {
-  seed = (seed * 16807) % 2147483647;
-  return (seed - 1) / 2147483646;
-};
 /**
  * The shapes a crown can have: how many lumps in the low row and in the one above it, how far out they sit, how big they are and
  * how high the top is, where 1 is half as wide as the crown.
  */
 const KINDS = [
-  { low: 7, high: 5, out: 0.62, lump: 0.36, top: 0.62, seed: 11 }, // round, like a maple
-  { low: 6, high: 5, out: 0.56, lump: 0.36, top: 0.78, seed: 29 }, // taller, like a linden
-  { low: 8, high: 6, out: 0.68, lump: 0.33, top: 0.5, seed: 47 }, // wide, like an oak
+  // one big round crown, with low lumps in it
+  { balls: [[0, 0.02, 0, 0.7], [0.3, 0.2, 0.16, 0.52], [-0.3, 0.16, 0.2, 0.52], [0.02, 0.22, -0.34, 0.5], [0.26, -0.22, -0.22, 0.5], [-0.28, -0.2, -0.12, 0.5], [0.04, -0.22, 0.34, 0.48], [0, 0.46, 0, 0.42]] }, // prettier-ignore
+  // a few crowns grown into each other
+  { balls: [[0.02, 0.34, 0.04, 0.54], [0.46, -0.08, 0.14, 0.47], [-0.44, -0.02, 0.2, 0.49], [-0.06, -0.04, -0.48, 0.46], [0.1, -0.16, 0.5, 0.4], [0, -0.12, 0, 0.5]] }, // prettier-ignore
+  { low: 8, high: 6, out: 0.68, lump: 0.33, top: 0.5, seed: 47 }, // wide and low, for a bush
 ];
+const GREENS = { maple: '#8bab41', oak: '#519c4a' }; // the round ones
 const BLEND = 24, // how sharp the dips between two lumps are. Less is softer
-  FINE = 6, // the corners along each side of the 20 faces that the skin starts from
+  FINE = 5, // the corners along each side of the 20 faces that the skin starts from
   ROUGH = 3, // and for a view with thousands of trees, or one from so far up that they are small
-  FAR = 1, // and for the suburb past the board
-  SMALL = 0.5; // px for a foot. With fewer, a crown is less than about 18 px wide and gets by with the rougher skin
+  FAR = 1, // and for the suburb far past the board
+  SMALL = 0.8; // px for a foot. With fewer, as when the map opens, a crown is less than about 29 px wide and gets by with the rougher skin
 
 /** The lumps of a crown, as [x, y, z, how big]. */
-function lumps({ low, high, out, lump, top, seed }, few) {
+function lumps({ balls, low, high, out, lump, top, seed }, few) {
+  if (balls) return balls;
   const r = dice(seed),
     ring = (n, far, up, size, turn) => Array.from({ length: n }, (_, i) => { const a = ((i + (r() - 0.5) * 0.45) / n) * 6.283 + turn; return [Math.cos(a) * far, up + (r() - 0.5) * 0.24, Math.sin(a) * far, size * (0.86 + 0.28 * r())]; }), // prettier-ignore
     turn = r() * 6.283;
@@ -94,14 +96,15 @@ function crown(kind, fine, few = false) {
   return g;
 }
 
-/** The same kind of crown for the trees past the edge of the board, which nobody sees up close. */
-export const farCrown = () => crown(KINDS[0], FAR, true);
-
-/** A trunk 1 high and 1 wide in the middle, wider where it goes into the ground, in one curve. */
-const trunk = () => new THREE.LatheGeometry([[1.9, -0.5], [1.3, -0.44], [1, -0.28], [0.75, 0.5]].map((p) => new THREE.Vector2(...p)), 8); // prettier-ignore
 const shapes = {};
-/** Each tree has its own green for the day. At night all of them get darker alike. */
-const darker = (m) => m.color.setRGB(...['r', 'g', 'b'].map((k) => C.crown[k] / DAY.crown[k]));
+/** One kind of tree with its trunk. detail: 2 for close by, 1 for further up, 0 for far past the board. */
+function shape(kind, detail) {
+  const key = `${kind} ${detail}`,
+    i = Object.keys(GREENS).indexOf(kind);
+  return (shapes[key] = shapes[key] || (i < 0 ? MADE[kind](detail > 1) : round(kind, crown(KINDS[i], [FAR, ROUGH, FINE][detail]), GREENS[kind], detail > 1)));
+}
+/** Each tree has its own colors for the day. At night all of them get darker alike. */
+export const darker = (m) => m.color.setRGB(...['r', 'g', 'b'].map((k) => C.crown[k] / DAY.crown[k]));
 /**
  * The crowns in the skin for how big they are now. scale: px for a foot. The rough one has the same lumps, so nothing jumps.
  * Says whether they changed, as their shadows are only drawn again when asked.
@@ -116,45 +119,55 @@ export function finer(trees, scale) {
   }
   return changed;
 }
-/** Trees as [x, y, ground height, crown radius, height] in ft, in map axes. */
-export function mapTrees(list) {
-  const few = list.length > 2500,
-    crowns = (shapes[few] = shapes[few] || KINDS.map((k) => (few ? [crown(k, ROUGH, true)] : [crown(k, FINE), crown(k, ROUGH)]))),
-    G = new THREE.Group(),
+/**
+ * Trees as [x, y, ground height, crown radius, height] in ft, in map axes. calm: says whether one stands where only round ones do.
+ * material: another one than on the board. detail: of the shapes, where none of them is ever seen close by.
+ */
+export function mapTrees(list, { calm = () => false, material, detail = list.length > 2500 ? 1 : 2 } = {}) {
+  const G = new THREE.Group(),
     o = new THREE.Object3D(),
     tint = new THREE.Color(),
-    greens = [DAY.crown, DAY['crown-b'], DAY['crown-c']],
-    sets = crowns.map(() => []);
-  list.forEach((t, i) => sets[(i * 7) % sets.length].push([...t, i]));
-  sets.forEach((set, k) => {
-    if (!set.length) return;
-    const skins = crowns[k],
-      m = new THREE.InstancedMesh(skins[0], textured(follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), 'crown'), set.length);
-    set.forEach(([x, y, z, r, t, i], j) => {
-      const a = (i * 0.618034) % 1,
-        b = (i * 0.754877) % 1;
-      // in the Rhino model a crown fills 0.38 to 1.02 of the height and 0.975 of the width
-      o.position.set(x, z + t * 0.7, -y);
-      o.rotation.set(0, i * 2.4, 0);
-      o.scale.set(r * 0.975, t * 0.32, r * 0.975);
+    sets = Object.fromEntries(Object.keys(SHARE).map((k) => [k, []]));
+  for (const t of list) sets[kindOf(t, calm(t))].push(t);
+  for (const kind in sets) {
+    const set = sets[kind];
+    if (!set.length) continue;
+    const skins = detail < 2 ? [shape(kind, detail)] : [shape(kind, 2), shape(kind, 1)],
+      m = new THREE.InstancedMesh(skins[0], material || textured(follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), 'crown'), set.length);
+    set.forEach((t, j) => {
+      const [x, y, z, r, h] = t,
+        [a, b] = own(t),
+        k = 0.9 + 0.2 * b;
+      o.position.set(x, z, -y);
+      o.rotation.set(0, a * 40, 0);
+      o.scale.set(r, h, r);
       o.updateMatrix();
       m.setMatrixAt(j, o.matrix);
-      m.setColorAt(j, tint.copy(greens[Math.floor(a * 3)]).lerp(greens[Math.floor(b * 3)], 0.5).multiplyScalar(0.94 + 0.14 * b));
+      // some are a little more yellow, and some a little more blue
+      m.setColorAt(j, tint.setRGB(k * (0.9 + 0.2 * a), k, k * (1.1 - 0.2 * a)));
     });
     m.castShadow = m.receiveShadow = true;
     if (skins[1]) m.userData.skins = skins;
     G.add(m);
-  });
-  const trunks = new THREE.InstancedMesh(trunk(), textured(follow(new THREE.MeshLambertMaterial(), (m) => m.color.copy(C.trunk)), 'trunk'), list.length);
-  o.rotation.set(0, 0, 0);
-  list.forEach(([x, y, z, r, t], i) => {
-    const w = r * 0.075;
-    o.position.set(x, z + t * 0.26, -y);
-    o.scale.set(w, t * 0.52, w);
-    o.updateMatrix();
-    trunks.setMatrixAt(i, o.matrix);
-  });
-  trunks.castShadow = trunks.receiveShadow = true;
-  G.add(trunks);
+  }
   return G;
+}
+
+/** Bushes as [x, y, ground height, radius, height] in ft, in map axes: a low crown each that comes down to the ground. */
+export function mapBushes(list) {
+  const low = (shapes.low = shapes.low || crown(KINDS[2], 2, true)),
+    m = new THREE.InstancedMesh(low, textured(follow(new THREE.MeshLambertMaterial({ vertexColors: true }), darker), 'crown'), list.length),
+    o = new THREE.Object3D(),
+    tint = new THREE.Color();
+  list.forEach(([x, y, z, r, h], i) => {
+    const a = (i * 0.618034) % 1;
+    o.position.set(x, z + h * 0.42, -y);
+    o.rotation.set(0, i * 2.4, 0);
+    o.scale.set(r, h * 0.58, r);
+    o.updateMatrix();
+    m.setMatrixAt(i, o.matrix);
+    m.setColorAt(i, tint.copy(DAY.crown).lerp(DAY['crown-b'], a).multiplyScalar(0.8 + 0.2 * ((i * 0.754877) % 1)));
+  });
+  m.castShadow = m.receiveShadow = true;
+  return m;
 }

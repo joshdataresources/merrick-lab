@@ -7,6 +7,47 @@
   height: 68px;
   pointer-events: auto;
 }
+/* the compass and the button beside it, or under it where the panel is too close */
+.corner {
+  flex: none;
+  display: flex;
+  gap: var(--edge);
+}
+@media (max-width: 1180px) and (min-width: 896px) {
+  .corner {
+    flex-direction: column;
+    margin-bottom: calc(-68px - var(--edge)); /* it hangs over the map, so what is picked stays where it is */
+  }
+}
+@media (max-width: 895px) {
+  .corner {
+    flex-direction: column;
+  }
+}
+@media (max-width: 760px) {
+  .corner {
+    display: contents;
+  }
+}
+#hide {
+  display: flex;
+  border-radius: 16px;
+  color: var(--ink);
+}
+/* only the town, and the way back */
+.alone :is(.blocks, #around, .left > .mod, .rail, .right, .legend) {
+  visibility: hidden;
+}
+/* the key after the name of a button. There are none on a touch screen, or where the buttons are narrow */
+.k {
+  font-style: normal;
+  opacity: 0.62;
+}
+@media (hover: none), (max-width: 1000px) {
+  .k {
+    display: none;
+  }
+}
 /* while Space is held a press is for the view, also one on a handle or a name */
 .hand #handles,
 .hand #handles *,
@@ -61,6 +102,18 @@
     width: 52px;
     height: 52px;
     border-radius: 12px;
+  }
+  #hide {
+    top: 110px;
+    border-radius: 12px;
+  }
+  /* the town gets the whole screen */
+  .app.alone {
+    --high: 100svh;
+    padding-bottom: 0;
+  }
+  .alone :is(.mod, .time) {
+    display: none;
   }
   #compass {
     width: 48px;

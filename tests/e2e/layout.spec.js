@@ -226,7 +226,7 @@ test('the card has a menu for the type, and the address or the street of a build
   expect((await head.boundingBox()).y).toBeLessThan((await box(page, '#type')).y);
   const type = page.getByLabel('Type', { exact: true });
   await expect(type).toHaveValue('building');
-  await expect(type.locator('option')).toHaveText(['Building', 'Parking', 'Park', 'Plaza', 'Arboretum', 'Trails']);
+  await expect(type.locator('option')).toHaveText(['Building', 'Single family home', 'Parking', 'Park']);
   // the address its lot has today
   await expect(title(page)).toHaveText('51 Smith St, 11566');
   await page.keyboard.press('Escape');
@@ -244,7 +244,8 @@ test('a park is one of four types, each with things of its own, and Undo goes ba
   await tap(page, WIDE);
   for (const [type, has] of [['Park', [true, true, true, true, true]], ['Plaza', [true, true, true, true, false]], ['Arboretum', [true, true, true, false, true]], ['Trails', [true, true, true, false, false]]]) {
     await turnInto(page, type);
-    await expect(page.locator('#type')).toHaveValue(type.toLowerCase());
+    await expect(page.locator('#type')).toHaveValue('park');
+    await expect(page.locator('#parkType')).toHaveValue(type.toLowerCase());
     await expect(title(page)).toHaveText(`${type}, 69 Merrick Ave, 11566`);
     const [kind, ...is] = await now();
     expect(kind).toBe(type.toLowerCase());
@@ -380,14 +381,17 @@ test('a lot is cut into equal parts from the Build tab, and only with one picked
   expect(await cells()).toBe(n);
 });
 
-test('commercial lots and parking have the numbers of the user, in gray, and T2 has none to set', async ({ page }) => {
+test('commercial lots and parking have the numbers of the user, in gray, and T2 has none until they are typed', async ({ page }) => {
   const rule = (n) => page.getByLabel(n, { exact: true });
   await tab(page, 'Zones');
   for (const [n, v] of [['Least floors in Commercial', '1'], ['Most floors in Commercial', '8'], ['Floors of a new building in Commercial', '2'], ['Least levels of parking', '0'], ['Most levels of parking', '6']]) {
     await expect(rule(n)).toHaveValue('');
     await expect(rule(n)).toHaveAttribute('placeholder', v);
   }
-  await expect(rule('Most floors in T2, single family')).toBeDisabled();
+  for (const n of ['Least floors in T2, single family', 'Most floors in T2, single family', 'Floors of a new building in T2, single family']) {
+    await expect(rule(n)).toBeEnabled();
+    await expect(rule(n)).toHaveValue('');
+  }
   // a building that is put on a commercial lot starts with two, and stops at eight
   await tap(page, HOUSE);
   await page.locator('#zone').selectOption('commercial');

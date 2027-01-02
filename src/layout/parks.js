@@ -16,7 +16,7 @@ export const PARKS = {
   arboretum: { name: 'Arboretum', has: ['trees', 'paths', 'benches', 'gazebo'], ground: 'open', wide: 6 },
   trails: { name: 'Trails', has: ['trees', 'paths', 'benches'], ground: 'open', wide: 5 },
 };
-/** What a park can have, other than its trees and its paths. */
+/** What a park can come with, other than its trees. Bushes are never there until someone asks for them, so older parks stay as they were. */
 export const FEATURES = ['paths', 'benches', 'fountain', 'gazebo'];
 export const GAZEBO = { r: 9, sizes: [1, 0.75], round: 3 }; // ft from the middle to a corner, how big it can be, and ft of free ground around it
 export const BENCH = { long: 6, deep: 2 }; // ft
@@ -388,6 +388,77 @@ export function treesIn(foot, { kind, seed }, { usual, taken = [], paved = [], o
       if (out.some((o) => inside(o, p)) || fromSides(p, [own, ...out]) < Math.max(5, wide * 0.6)) continue;
       if (near.some(({ p: path, box: b }) => p[0] > b[0] - 4 && p[0] < b[2] + 4 && p[1] > b[1] - 4 && p[1] < b[3] + 4 && (inside(path, p) || fromSides(p, [path]) < 3.5))) continue;
       made.push([...p, 0, wide, tall]);
+    }
+  }
+  return made;
+}
+
+/** How the bushes of each kind stand. per: sq ft of park for each group of them. rows: whether some stand in rows along the paths. */
+const GROWN = { park: { per: 5200, rows: true }, arboretum: { per: 2400, rows: true }, trails: { per: 3000, rows: false } };
+const MOST_BUSHES = 420; // in one park
+/**
+ * The bushes, as [x, y, ground height, radius, height]: in rows beside the paths, in groups on the lawn, around the gazebo, and on
+ * the islands of a plaza. paved, out, rings, beds, benches: what they keep off, as in layOut. lawn(p): the height of the grass at a
+ * point, or null where there is none. edges: whether the rows go by that and not by the paths.
+ */
+export function bushesIn(foot, { kind = 'park', seed }, { paved = [], out = [], rings = [], beds = [], benches = [], lawn, edges = false }) {
+  const r = part(seed, 8),
+    made = [],
+    near = paved.map((p) => ({ p, box: bounds([p]) })),
+    off = ([x, y], k) => near.every(({ p, box: b }) => x < b[0] - k || x > b[2] + k || y < b[1] - k || y > b[3] + k || (!inside(p, [x, y]) && fromSides([x, y], [p]) > k)),
+    size = () => between(r, 1.7, 3.3),
+    put = ([x, y], wide, free) => {
+      const p = [tenth(x), tenth(y)],
+        h = free || (foot.some((g) => inside(g, p)) && fromSides(p, foot) > wide + 0.8 && off(p, wide * 0.8 + 0.3) && !out.some((g) => inside(g, p) || fromSides(p, [g]) < wide + 0.5)) ? lawn(p, wide) : null;
+      if (h === null || made.length >= MOST_BUSHES || made.some((m) => Math.hypot(m[0] - p[0], m[1] - p[1]) < (m[3] + wide) * 0.62)) return;
+      if (rings.some(([at, k]) => Math.hypot(at[0] - p[0], at[1] - p[1]) < k + wide) || benches.some((b) => Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) < BENCH.long / 2 + wide + 0.6)) return;
+      made.push([...p, h, tenth(wide), tenth(wide * between(r, 1.15, 1.6))]);
+    };
+  if (kind === 'plaza') {
+    for (const [x, y, wide] of beds) {
+      const n = Math.round(wide * 0.9),
+        first = r() * 6.283;
+      for (let i = 0; i < n; i++) {
+        const a = first + (i * 6.283) / n,
+          k = between(r, 1, 1.5);
+        put([x + Math.cos(a) * (wide - k - 0.5), y + Math.sin(a) * (wide - k - 0.5)], k, true);
+      }
+    }
+    return made;
+  }
+  const { per, rows } = GROWN[kind];
+  // a low row around the gazebo, open where a path comes in
+  for (const [at, k] of rings) for (let i = 0, n = Math.floor((k + 3) * 1.9); i < n; i++) if (i % 5) put([at[0] + Math.cos((i * 6.283) / n) * (k + 2.6), at[1] + Math.sin((i * 6.283) / n) * (k + 2.6)], between(r, 1.5, 2));
+  if (edges) {
+    // a park that is drawn has no paths of its own here, so its rows go along the edges of the grass
+    const [x0, y0, x1, y1] = bounds(foot),
+      wave = [0, 1, 2, 3].map(() => between(r, 0.05, 0.13)),
+      turn = [0, 1].map(() => r() * 6.283);
+    for (let x = x0 + 2; x < x1; x += 3.4)
+      for (let y = y0 + 2; y < y1; y += 3.4) {
+        if (Math.sin(x * wave[0] + y * wave[1] + turn[0]) + Math.sin(y * wave[2] - x * wave[3] + turn[1]) < 0.55) continue;
+        const p = [x + (r() - 0.5) * 0.8, y + (r() - 0.5) * 0.8];
+        if (lawn(p, 2) !== null && lawn(p, 4.6) === null) put(p, between(r, 1.7, 2.2));
+      }
+  } else if (rows) {
+    let left = 0,
+      on = false;
+    for (const [x, y] of beside(paved, { every: 3, off: 2.7, first: r(), free: () => true })) {
+      if (left-- <= 0) [on, left] = [!on, Math.round(on ? between(r, 9, 26) : between(r, 5, 12))];
+      if (on) put([x, y], between(r, 1.7, 2.3));
+    }
+  }
+  // groups of a few sizes, more of them by the edges of the lawn than in the middle of it
+  for (const own of foot) {
+    const [x0, y0, x1, y1] = bounds([own]);
+    for (let n = Math.ceil(polyArea(own) / per), tries = n * 14; n > 0 && tries > 0; tries--) {
+      const at = [between(r, x0, x1), between(r, y0, y1)];
+      if (!inside(own, at)) continue;
+      const edge = fromSides(at, [own, ...paved]);
+      if (edge < 3 || (edge > 22 && r() < 0.8)) continue;
+      const before = made.length;
+      for (let k = 3 + Math.floor(r() * 5); k > 0; k--) put([at[0] + (r() - 0.5) * 11, at[1] + (r() - 0.5) * 8], size());
+      if (made.length > before) n--;
     }
   }
   return made;

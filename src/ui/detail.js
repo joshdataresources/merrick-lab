@@ -23,7 +23,7 @@ import { footing, look, returnTo, stand, underfoot } from '../view/street.js';
 import { say, setLayer, setTool } from './blocks.js';
 import { fill, toTop } from './card.js';
 import { ICONS } from './icons.js';
-import { coverage, select } from './info.js';
+import { coverage, select, styleOptions } from './info.js';
 import { allowed, limitsOf } from './limits.js';
 import { goUp, show, walked } from './panel.js';
 import * as park from './park.js';
@@ -278,7 +278,7 @@ function panel(el) {
     mixed = (v) => (v === 'mixed' ? option('mixed', 'Mixed', true, true) : ''),
     menu = (id, options, off = '') => `<select id="${id}" data-key="${id}" ${off}>${options}</select>`;
   const uses = menu('use', mixed(use) + option('', `As the building${use === '' && typed ? `, ${typed}` : ''}`, use === '') + Object.entries(USES).map(([k, l]) => option(k, l, k === use, k === 'parking' && full)).join('')),
-    windows = menu('face', option('', `As the building, ${STYLES[styleOf(b)].name}`, face === '') + mixed(face) + Object.entries(STYLES).map(([k, s]) => option(k, s.name, k === face)).join(''), open),
+    windows = menu('face', option('', `As the building, ${STYLES[styleOf(b)].name}`, face === '') + mixed(face) + styleOptions(face), open),
     balconies = menu('balconies', option('', `As the style${bal === 'style' ? `, ${has ? 'some' : 'none'}` : ''}`, bal === 'style') + mixed(bal) + [['0', 'None'], ['1', 'Some windows'], ['2', 'Every window']].map(([k, l]) => option(k, l, String(bal) === k)).join(''), open);
   fill(
     el,

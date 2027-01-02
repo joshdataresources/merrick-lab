@@ -74,9 +74,10 @@ test('one card for the lot, its zone and the block on it, also from a tap on its
   await page.keyboard.press('Escape');
   await expect(info).toBeHidden();
   await tap(page, SINGLE);
-  await expect(info.locator('.ihead h2')).toHaveText('Lot, T2');
-  await expect(info).toContainText('This lot stays T2, with its houses.');
-  await expect(info.locator('#type')).toHaveCount(0);
+  await expect(info.locator('.ihead h2')).toHaveText('Open lot, T2');
+  await expect(info.locator('#type')).toHaveValue('');
+  await expect(info.locator('#type option:checked')).toHaveText('Open lot');
+  await expect(info.locator('#zone')).toHaveValue('T2');
   expect((await block(page, id)).into).toBe(undefined);
 });
 
@@ -222,7 +223,7 @@ test('a building keeps the style picked on its card, undo takes it back, and par
     style = page.locator('#style');
   await tapId(page, id);
   await expect(style).toHaveValue('common');
-  await expect(style.locator('option')).toHaveText(['Common', 'Townhouses', 'Glass', 'Balconies', 'Stucco', 'Modern brick']);
+  await expect(style.locator('option')).toHaveCount(18);
   await style.selectOption('townhouses');
   await expect(style).toHaveValue('townhouses');
   await reload(page);
@@ -246,7 +247,7 @@ test('Copy board puts the changes on the clipboard, as the text the browser keep
   await expect(page.locator('#hint')).toContainText('Your board is copied');
   // the same text a reload opens the board from, so pasted under that key in another browser it opens the same board
   const text = await page.evaluate(() => window.copied);
-  expect(JSON.parse(text).changes).toEqual([{ do: 'style', id, to: 'townhouses', keep: true }]);
+  expect(JSON.parse(text).changes).toEqual([{ do: 'style', id, to: 'townhouses', keep: true, t2: true }]);
   expect(text).toBe(await page.evaluate(() => localStorage.getItem('merrick-lab-one-board-3')));
 });
 
@@ -344,7 +345,7 @@ test('a dragged block keeps the view still, stays inside the street edge and mov
   expect(now.filter((b, k) => b !== was[k]).length).toBeLessThanOrEqual(1);
   // along the row it goes where there is room
   const q = await roof(page, id);
-  await drag(page, q, await over(q, 145, -12), 8);
+  await drag(page, q, await over(q, -75, -12), 8);
   await expect(page.locator('#tag')).toContainText(/\d+ by \d+ ft\nMoved \d+ ft/);
   await page.mouse.up();
   expect(await overEdge(page, id)).toBeLessThan(5);
@@ -615,18 +616,16 @@ test('paints a zone onto lots through the blocks on them, and changes it on the 
   await tab(page, 'Build');
   await button(page, 'Undo').click();
   expect(await page.evaluate((i) => window.__merrick.P[i].zone, lot)).toBe('T3');
-  // a house lot stays T2: its card names the zone, there is no T2 to paint with, and paint leaves it
+  // a house lot takes another zone too, and other lots take T2
   for (let i = 0; i < 2; i++) await page.locator('#zout').click(); // clear of the cards
   await tap(page, SINGLE);
-  await expect(page.locator('#zone')).toHaveCount(0);
-  await expect(page.locator('#info')).toContainText('T2, single family');
+  await expect(page.locator('#zone')).toHaveValue('T2');
   await tab(page, 'Zones');
-  expect(await page.locator('#panel .sw').allTextContents()).toEqual(['T5', 'T5 and commercial', 'T4', 'T3', 'Commercial', 'Parking decks', 'Public', 'Parks', 'Churches']);
+  expect(await page.locator('#panel .sw').allTextContents()).toEqual(['T5', 'T5 and commercial', 'T4', 'T3', 'T2', 'Commercial', 'Parking decks', 'Public', 'Parks', 'Churches']);
   await page.keyboard.press('Escape');
   await page.locator('#panel .sw', { hasText: 'T4' }).click();
   await page.mouse.click(...Object.values(await page.evaluate((q) => window.__merrick.at(q), SINGLE)));
-  await page.waitForTimeout(200);
-  expect(await zone(SINGLE)).toBe('T2');
+  await expect.poll(() => zone(SINGLE)).toBe('T4');
 });
 
 test('T2 is green with yellow stripes, and T1 is named in plain green though no lot is in it', async ({ page }) => {

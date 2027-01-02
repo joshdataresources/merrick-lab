@@ -10,6 +10,7 @@ import { placeOf, standing, zoneBefore } from '../layout/board.js';
 import { groundOf, LEAST, MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { polyArea } from '../layout/clip.js';
 import { isPark } from '../layout/garden.js';
+import { HOME } from '../layout/homes.js';
 import { PARKS } from '../layout/parks.js';
 import { sizeText } from '../layout/shape.js';
 import { hasGate } from '../layout/gate.js';
@@ -17,8 +18,10 @@ import { addressOn, facing } from '../layout/streets.js';
 import { floorsOf } from '../layout/form.js';
 import known from '../data/streets.json';
 import { mainNow, MAINS, USES } from '../layout/uses.js';
-import { airOf, DECK_FACADES, FACADES, facadeOf, frontsOf, PARKING_FRONTS, SLAT, SLATS, styleOf, STYLES, useOf } from '../look/facade.js';
+import { airOf, DECK_FACADES, FACADES, facadeOf, frontsOf, PARKING_FRONTS, SLAT, SLAT_GAPS, SLAT_WIDTHS, SLATS, slatSize, STYLE_GROUPS, styleOf, STYLES, useOf } from '../look/facade.js';
 import { garageNow, gateNow, parkingLook, roomForSteps, townNow } from '../scene/decks.js';
+import { roofNow } from '../scene/props.js';
+import { ROOFS } from '../look/roofs.js';
 import { ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
 import { setCount } from './handles.js';
@@ -47,16 +50,11 @@ export function ruleText(r) {
   return r.least === r.most ? floors(r.least) : `${r.least} to ${floors(r.most)}`;
 }
 
-/** The zone, which can be changed here too, other than one that stays. */
-const zone = (z, n = 1) => {
-  const label = n > 1 ? `Zone of its ${n} lots` : 'Zone';
-  return ZONES[z].fixed
-    ? `<div class="row"><span>${label}</span><span>${ZONES[z].name}</span></div>`
-    : `<label class="row"><span>${label}</span><select id="zone">${Object.entries(ZONES)
-        .filter(([, v]) => !v.fixed)
-        .map(([k, v]) => `<option value="${k}" ${k === z ? 'selected' : ''}>${v.name}</option>`)
-        .join('')}</select></label>`;
-};
+/** The zone, which can be changed here too. */
+const zone = (z, n = 1) =>
+  `<label class="row"><span>${n > 1 ? `Zone of its ${n} lots` : 'Zone'}</span><select id="zone">${Object.entries(ZONES)
+    .map(([k, v]) => `<option value="${k}" ${k === z ? 'selected' : ''}>${v.name}</option>`)
+    .join('')}</select></label>`;
 const asks = (z, r, parking) => (z === 'deck' ? row('The plan asks for', `parking, ${levels(app.rules.deck.start)}`) : parking ? '' : row('The plan asks for', ruleText(r)));
 
 /** What is on a lot now, in real life. */
@@ -69,11 +67,13 @@ const walk = (b) => (b.min === undefined ? '' : row('Walk to the station', `${fm
 
 // ---- What is on the lot: a building, parking or a park
 
-const TYPES = { building: 'Building', deck: 'Parking', ...Object.fromEntries(Object.entries(PARKS).map(([k, { name }]) => [k, name])) };
+const TYPES = { building: 'Building', home: 'Single family home', deck: 'Parking', park: 'Park' };
+/** How many of the houses of today are still on a lot. */
+const housesOn = (b) => b.houses.filter((i) => !app.housesGone.has(i)).length;
 /** The type of what is picked, or nothing for a lot with none of them on it. */
 function kindOf(b) {
   const on = b.cell ? app.P[standing(app.P, b.id)] : b;
-  return on.cell ? (isPark(b, app.parkGone) ? (b.kind ?? 'park') : '') : on.deck || on.lot ? 'deck' : 'building';
+  return on.cell ? (isPark(b, app.parkGone) ? (b.kind ?? 'park') : '') : on.deck || on.lot ? 'deck' : on.home ? 'home' : 'building';
 }
 /** The change that picking another type makes. */
 function turnInto(b, as) {
@@ -81,12 +81,20 @@ function turnInto(b, as) {
   const id = b.cell ? standing(app.P, b.id) : b.id;
   return { do: 'put', id, as, fit: app.S.fit, ...floorsAt(id, as) };
 }
-const NOT = { building: 'Nothing can be built here in this zone. Give the lot another zone first.', deck: 'No parking can go here in this zone. Give the lot another zone first.', park: 'This can not become a park.', drawn: 'This park keeps the layout from your Blender design.' };
+const NOT = { building: 'Nothing can be built here in this zone. Give the lot another zone first.', home: 'There is no room for a home here, or the zone has no buildings.', deck: 'No parking can go here in this zone. Give the lot another zone first.', park: 'This can not become a park.', drawn: 'This park keeps the layout from your Blender design.' };
 /** The menu for the type. One that this can't become is off, and the explanation says why. */
 function type(b) {
+  const on = PARKS[kindOf(b)] ? 'park' : kindOf(b),
+    off = Object.keys(TYPES).filter((k) => k !== on && !would(turnInto(b, k))),
+    houses = b.cell && b.zone === 'T2' ? housesOn(b) : 0;
+  return `<h3>Modify object</h3>${labeled('type', 'Type', ['What stands here goes when you pick another one.', ...off.map((k) => NOT[k])].join(' '), `<select id="type">${on ? '' : `<option value="" selected>${houses ? `House${houses > 1 ? 's' : ''} of today` : b.build ? 'Open lot' : 'None'}</option>`}${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${k === on ? 'selected' : ''} ${off.includes(k) ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}`;
+}
+
+/** The menu for the kind of a park. A park that is drawn in the design keeps its own. */
+function parkType(b) {
   const on = kindOf(b),
-    off = Object.keys(TYPES).filter((k) => k !== on && !would(turnInto(b, k)));
-  return `<h3>Modify object</h3>${labeled('type', 'Type', ['What stands here goes when you pick another one.', ...new Set(off.map((k) => NOT[PARKS[k] ? (PARKS[on] ? 'drawn' : 'park') : k]))].join(' '), `<select id="type">${on ? '' : `<option value="" selected>${b.build ? 'Open lot' : 'None'}</option>`}${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${k === on ? 'selected' : ''} ${off.includes(k) ? 'disabled' : ''}>${l}</option>`).join('')}</select>`)}`;
+    off = Object.keys(PARKS).filter((k) => k !== on && !would(turnInto(b, k)));
+  return labeled('parkType', 'Park type', ['Each one has its own paths and planting.', off.length && NOT.drawn].filter(Boolean).join(' '), `<select id="parkType">${Object.entries(PARKS).map(([k, { name }]) => `<option value="${k}" ${k === on ? 'selected' : ''} ${off.includes(k) ? 'disabled' : ''}>${name}</option>`).join('')}</select>`);
 }
 
 /** What a block fills. The one that is there now can say neither, when it was stretched or moved. off: a choice that would change nothing. */
@@ -101,11 +109,16 @@ export const coverage = (b) => {
 };
 
 const menu = (id, list, on) => `<select id="${id}">${Object.entries(list).map(([k, v]) => `<option value="${k}" ${k === on ? 'selected' : ''}>${v.name}</option>`).join('')}</select>`;
+/** The styles of buildings in their groups, for a menu. */
+export const styleOptions = (on) => STYLE_GROUPS.map(([label, list]) => `<optgroup label="${label}">${list.map((k) => `<option value="${k}" ${k === on ? 'selected' : ''}>${STYLES[k].name}</option>`).join('')}</optgroup>`).join('');
+const styleMenu = (id, on) => `<select id="${id}">${styleOptions(on)}</select>`;
 /** Whether the board shows plain massing, with no facades. */
 const plainLook = () => app.S.colors || app.S.white || app.S.uses;
 /** The look of a building. The plain looks do not show it. */
 const style = (b) =>
-  `${labeled('style', 'Style', 'The walls, windows, shop fronts and balconies. It never changes what the floors are for, a height or a footprint.', menu('style', STYLES, styleOf(b)))}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no style.</p>' : ''}`;
+  `${labeled('style', 'Style', 'The walls, windows, shop fronts and balconies. It never changes what the floors are for, a height or a footprint.', styleMenu('style', styleOf(b)))}${app.S.colors || app.S.white ? '<p class="note">White mass and zone color show no style.</p>' : ''}`;
+/** What is on its flat roof. */
+const roof = (b) => labeled('roof', 'Roof', 'What is on the flat parts of its roof. It never changes a height or a footprint.', menu('roof', ROOFS, roofNow(b)));
 /** What a building is for, other than its shops and its parking. */
 const main = (b) => {
   const on = mainNow(b);
@@ -115,13 +128,19 @@ const parked = (b) => floorsOf(b).filter((l) => useOf(b, l) === 'parking');
 const NOTE = '<p class="note">White mass and the colors of zones and floor uses show no facade.</p>';
 /** A menu of facades. on: the one there is now. It has the earlier look of matching parking only while that is what is there. */
 const facades = (id, list, on) => menu(id, { ...(on === 'mixed' && { mixed: { name: 'Mixed' } }), ...(on === 'windows' && { windows: FACADES.windows }), ...Object.fromEntries(list.map((k) => [k, FACADES[k]])) }, on);
-/** The slats in the openings of parking that matches a building. */
-const slats = (b) => labeled('slats', 'Slats', 'What fills the openings. All of them hide the cars and let air through.', menu('slats', SLATS, b.slats ?? SLAT));
+/** The slats of some parking: which way they run, how wide they are and how far apart. always: they have a size from the start, and no usual one. */
+function slats(b, always) {
+  const size = slatSize(b, always),
+    inches = (id, list, on) => menu(id, { ...(!always && { usual: { name: 'Usual' } }), ...Object.fromEntries(list.map((n) => [`w${n}`, { name: `${n} in` }])) }, on === undefined ? 'usual' : `w${on}`);
+  return `${labeled('slats', 'Slats', always ? 'Which way the slats run.' : 'What fills the openings. All of them hide the cars and let air through.', menu('slats', SLATS, b.slats ?? SLAT))}
+    ${labeled('slatWide', 'Slat width', always ? 'How wide each slat is.' : 'How wide each slat is. The usual ones are folded, so nobody sees through.', inches('slatWide', SLAT_WIDTHS, size?.wide))}
+    ${labeled('slatGap', 'Spacing', 'The gap between two slats. Wide gaps let in more air and show more of the cars.', inches('slatGap', SLAT_GAPS, size?.gap))}`;
+}
 /** What a real one would need. The earlier look of matching parking has openings the size of windows, which can be too little for air. */
 function air(b, all) {
   const open = all.map((l) => {
-      const { kind, style } = parkingLook(b, l);
-      return airOf(kind, l.y1 - l.y0, STYLES[style]);
+      const { kind, style, size } = parkingLook(b, l);
+      return airOf(kind, l.y1 - l.y0, STYLES[style], size);
     }),
     low = Math.min(...open);
   if (low >= 0.2) return '';
@@ -133,7 +152,7 @@ function facade(b) {
   const own = facadeOf(b),
     { kind } = parkingLook(b, b.layers[0]);
   return `${labeled('facade', 'Facade', 'What goes around the levels. It hides the cars and lets air through. Match neighbors takes the walls of the closest building on the block. It never changes a height or a footprint.', facades('facade', DECK_FACADES, own === 'neighbors' && !b.slats ? 'windows' : own))}
-    ${kind === 'match' ? slats(b) : ''}
+    ${kind === 'match' || kind === 'slats' ? slats(b, kind === 'slats') : ''}
     ${own === 'neighbors' && kind === 'brick' ? '<p class="note">No building stands on this block, so this is brick.</p>' : ''}${air(b, b.layers)}${plainLook() ? NOTE : ''}`;
 }
 const TIP_PARK = 'What goes around the parking in this building. Match building goes on with its walls as columns and beams, with slats in the openings. It never changes a height or a footprint.';
@@ -145,14 +164,15 @@ function front(b) {
   const every = on.every((f) => f === on[0]) ? on[0] : 'mixed',
     one = all.length < 2;
   return `${one ? labeled('front', 'Parking style', TIP_PARK, facades('front', PARKING_FRONTS, every)) : `<h3 class="next">Parking style${help(TIP_PARK, 'parking style')}</h3>${labeled('front', 'All floors', 'Gives every parking floor the same one.', facades('front', PARKING_FRONTS, every))}${on.map((f, i) => labeled(`front${i}`, `Parking F${i + 1}`, '', facades(`front${i}`, PARKING_FRONTS, f))).join('')}`}
-    ${on.includes('match') ? slats(b) : ''}
+    ${on.includes('match') || on.includes('slats') ? slats(b, !on.includes('match')) : ''}
     ${air(b, all)}${plainLook() ? NOTE : ''}`;
 }
 /** The change that a menu of parking makes. Matching parking gets slats when it has none yet. */
 function parkingPick(b, id, to) {
   if (id === 'slats') return { do: 'slats', id: b.id, to };
+  if (id === 'slatWide' || id === 'slatGap') return { do: 'slatSize', id: b.id, ...(to === 'usual' ? { wide: null, gap: null } : { [id === 'slatWide' ? 'wide' : 'gap']: +to.slice(1) }) };
   const at = /^front(\d)$/.exec(id)?.[1];
-  return { do: id === 'facade' ? 'facade' : 'front', id: b.id, to, ...(at !== undefined && { at: +at }), ...((to === 'match' || to === 'neighbors') && { slats: SLAT }) };
+  return { do: id === 'facade' ? 'facade' : 'front', id: b.id, to, ...(at !== undefined && { at: +at }), ...(['match', 'neighbors', 'slats'].includes(to) && { slats: SLAT }) };
 }
 /** The street that cars come from. */
 function way(b) {
@@ -213,9 +233,9 @@ function parkInfo(b) {
     clear = b.main ? button('parkOff', 'Clear') : b.kept ? '' : button('clearPark', 'Clear', `Takes the park off the board. The lot stays, ${before && before !== 'public' ? `${ZONES[before].short} again` : 'as public ground'}.`);
   const under = garageNow(b);
   return `<div class="inner">${b.kept ? '' : type(b)}<h3>Park details</h3>
-    ${b.kept ? '' : zone(b.zone)}
+    ${b.kept ? '' : parkType(b) + zone(b.zone)}
     ${raisedBy(b)}
-    ${buttons(button('shapePark', 'Modify park design details', 'Trees, paths, benches, a fountain and a gazebo, and another arrangement of them.', true), clear)}</div>
+    ${buttons(button('shapePark', 'Modify park design details', 'Trees, bushes, paths, benches, a fountain and a gazebo, and another arrangement of them.', true), clear)}</div>
     ${specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Width and depth', sizeText(b.foot)), under && below(under), b.kept ? row('Zone', ZONES[b.zone].name) : today([b]), walk(b)], b.main ? '<p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>' : '')}`;
 }
 const restore = (b) => (b.main || (app.parkGone && b.cells?.some((i) => app.P[i].main)) ? buttons(button('parkOn', 'Restore main park')) : '');
@@ -230,16 +250,16 @@ function lotInfo(b) {
     on = standing(app.P, b.id),
     built = on !== b.id ? app.P[on] : null,
     open = b.build && free > LEAST && !built,
-    { fixed } = ZONES[b.zone];
-  return `<div class="inner">${fixed && !b.build ? '' : type(b)}<h3>Lot details</h3>
+    houses = housesOn(b);
+  return `<div class="inner">${type(b)}<h3>Lot details</h3>
     ${zone(b.zone)}
     ${open ? cover(['fitLot', 'fitBox'], app.S.fit === 'box' ? 'fitBox' : 'fitLot') : ''}
     ${
       open
-        ? '<p class="note">Nothing is on this lot. Pick a type above to put it here.</p>'
+        ? `<p class="note">${b.zone === 'T2' && houses ? `${count(houses, 'house')} of today ${houses > 1 ? 'stand' : 'stands'} here. Pick a type above to put it in ${houses > 1 ? 'their' : 'its'} place.` : 'Nothing is on this lot. Pick a type above to put it here.'}</p>`
         : b.build
           ? ''
-          : `<p class="note">${fixed ? `This lot stays ${ZONES[b.zone].short}, with its houses.` : `Nothing new is built in this zone.${help('Pick another zone to build on this lot. What stands on it goes when something is built over it.', 'building here')}`}</p>`
+          : `<p class="note">Nothing new is built in this zone.${help('Pick another zone to build on this lot. What stands on it goes when something is built over it.', 'building here')}</p>`
     }
     ${built ? buttons(button('erase', 'Clear', 'Takes what stands on the lot off the board. The lot stays.')) : ''}</div>
     ${specs(
@@ -247,7 +267,7 @@ function lotInfo(b) {
         row('Width and depth', sizeText(b.foot)),
         row('Size', `${fmt(all)} sq ft`),
         b.build && free > 100 && free < 0.98 * all && row('Open ground', `${fmt(free)} sq ft`),
-        built && row('On it', built.lot ? 'Surface parking' : built.deck ? `Parking, ${levels(built.floors)}` : `Building, ${floors(built.floors)}`),
+        built && row('On it', built.lot ? 'Surface parking' : built.deck ? `Parking, ${levels(built.floors)}` : `${built.home ? 'Single family home' : 'Building'}, ${floors(built.floors)}`),
         asks(b.zone, b.rule),
         today([b]),
         walk(b),
@@ -261,8 +281,30 @@ const CLEAR = button('erase', 'Clear', 'Takes it off the board. The lot stays.')
 const DESIGN = buttons(button('shapeFloors', 'Modify building design details', 'Step floors back, push them out, and give them a use, windows and balconies of their own, inside the envelope of the zone.', true), CLEAR);
 /** The same for a parking deck. */
 const DESIGN_DECK = buttons(button('shapeFloors', 'Modify parking design details', 'Add levels or take them out, and pull the sides of each one in or out. The number of spaces follows.', true), CLEAR);
+/** A single family home: up to three floors under a pitched roof, and nothing to pick for each floor. */
+function homeInfo(b) {
+  const under = b.cells.map((i) => app.P[i]),
+    lots = area(under.flatMap((c) => c.foot));
+  return `<div class="inner">${type(b)}<h3>Home details</h3>
+    ${under.length ? zone(b.zone, under.length) : ''}
+    ${style(b)}
+    ${counter(b, false, b.floors >= HOME.most ? `A single family home has 1 to ${floors(HOME.most)}.` : '')}</div>
+    ${specs(
+      [
+        row('Height', `${fmt(b.H)} ft, ${floors(b.floors)}${help('Up to the roof. The pitched roof comes on top of that.', 'the height')}`),
+        row('Width and depth', sizeText(groundOf(b))),
+        row('Size', `${fmt(area(groundOf(b)))} sq ft`),
+        lots && row(under.length > 1 ? `Its ${under.length} lots` : 'Its lot', `${fmt(lots)} sq ft`),
+        [...useAreas([b]), ...useCounts([b])].map(([t, d]) => row(t, d)).join(''),
+        b.at && Math.hypot(...b.at) >= 1 && row('Moved', `${fmt(Math.hypot(...b.at))} ft`),
+        under.length && today(under),
+        walk(b),
+      ],
+    )}`;
+}
 /** A block and the lots under it. */
 function builtInfo(b) {
+  if (b.home) return homeInfo(b);
   const was = app.plan[b.id],
     parking = !!(b.deck || b.lot),
     many = parking ? levels : floors,
@@ -278,7 +320,7 @@ function builtInfo(b) {
     facts = (list) => list.map(([t, d]) => row(t, d)).join('');
   return `<div class="inner">${type(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
-    ${b.deck ? facade(b) : parking ? '' : `${main(b)}${style(b)}`}
+    ${b.deck ? facade(b) : parking ? '' : `${main(b)}${style(b)}${roof(b)}`}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
     ${off ? `<p class="note">${says}${help(free, 'the rule')}</p>` : ''}
     ${b.lot ? `${coverage(b)}${buttons(CLEAR)}` : b.deck ? '' : `${useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}${front(b)}`}</div>
@@ -321,12 +363,12 @@ function title(b) {
   const on = address(b);
   if (b.cell) {
     if (b.main) return app.parkGone ? 'Main park, cleared' : 'Main park';
-    const what = b.zone === 'park' ? (PARKS[b.kind] ?? PARKS.park).name : b.build && !b.stays.length && standing(app.P, b.id) === b.id ? 'Open lot' : 'Lot';
+    const what = b.zone === 'park' ? (PARKS[b.kind] ?? PARKS.park).name : b.build && !b.stays.length && !(b.zone === 'T2' && housesOn(b)) && standing(app.P, b.id) === b.id ? 'Open lot' : 'Lot';
     const [held] = b.held || [];
     return placeOf(b) ?? (held !== undefined ? HELD[app.board.stays[held].is] : on ? `${what}, ${on}` : b.zone === 'park' ? what : `${what}, ${ZONES[b.zone].short}`);
   }
   if (!b.made) return b.name;
-  const what = b.deck ? 'Parking deck' : b.lot ? 'Surface parking' : 'Building',
+  const what = b.deck ? 'Parking deck' : b.lot ? 'Surface parking' : b.home ? 'Single family home' : 'Building',
     many = b.cells.length > 1 && `${b.cells.length} lots`;
   if (on) return b.up || many ? `${on} (${b.up ? 'on a parking deck' : many})` : on;
   return b.up ? `${what} on a parking deck` : many ? `${what} on ${many}` : b.zone && !(b.zone === 'deck' && b.deck) ? `${what}, ${ZONES[b.zone].short}` : what;
@@ -348,7 +390,7 @@ export function info() {
   el.dataset.id = b ? b.id : '';
   if (!b) return;
   const held = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
-  fill(el, `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>`, b.cell ? lotInfo(b) : builtInfo(b), was !== `${b.id}`, b.cell || b.lot ? '' : b.deck ? DESIGN_DECK : DESIGN);
+  fill(el, `<div class="ihead"><h2>${title(b)}</h2><button id="infoX" aria-label="Close">×</button></div>`, b.cell ? lotInfo(b) : builtInfo(b), was !== `${b.id}`, b.cell || b.lot ? '' : b.home ? buttons(CLEAR) : b.deck ? DESIGN_DECK : DESIGN);
   const $ = (id) => document.getElementById(id),
     on = (id, fn) => $(id) && ($(id).onclick = fn);
   on('infoX', () => select(null));
@@ -361,13 +403,15 @@ export function info() {
     $('count').onchange = () => (park ? raiseTo(b, $('count').value) : setCount(b.id, $('count').value)) || ($('count').value = park ? (b.raised ?? 0) : b.floors);
     $('count').onfocus = () => $('count').select();
   }
-  for (const box of ['useShops', 'usePark1', 'usePark2']) if ($(box)) $(box).onchange = (e) => change(boxed(box, e.target.checked, b)) || info();
+  for (const box of ['useShops', 'useSingle', 'usePark1', 'usePark2']) if ($(box)) $(box).onchange = (e) => change(boxed(box, e.target.checked, b)) || info();
   if ($('zone')) $('zone').onchange = () => change({ do: 'zone', ids: b.cell ? [b.id] : b.cells, to: $('zone').value });
   if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value, keep: true });
+  if ($('roof')) $('roof').onchange = () => change({ do: 'roof', id: b.id, to: $('roof').value });
   if ($('main')) $('main').onchange = () => change({ do: 'main', id: b.id, to: $('main').value });
-  for (const what of ['facade', 'front', 'front0', 'front1', 'slats']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
+  for (const what of ['facade', 'front', 'front0', 'front1', 'slats', 'slatWide', 'slatGap']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
   // what is new gets picked, and that is a building again
   if ($('type')) $('type').onchange = () => (change(turnInto(b, $('type').value), { pick: true }) ? !PARKS[$('type').value] && setLayer('mass') : info());
+  if ($('parkType')) $('parkType').onchange = () => change(turnInto(b, $('parkType').value)) || info();
   for (const [id, fit] of [['fitLot', 'lot'], ['fitBox', 'box']]) on(id, () => ((app.S.fit = fit), hint()));
   // when there is no other shape for it, the mark goes back
   for (const [id, fit] of [['shapeLot', 'lot'], ['shapeBox', 'box']]) on(id, () => change({ do: 'shape', id: b.id, fit }) || info());

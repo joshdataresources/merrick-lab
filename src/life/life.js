@@ -24,7 +24,7 @@ import { dressed, fleet, FLEET } from './fleet.js';
 import { folk } from './folk.js';
 import { ARM, bollardMesh, lampMesh, playground, signMesh, smallLamps } from './furniture.js';
 import { JOINTS, pose, stand, STEP, stride } from './gait.js';
-import { CARS, many, moving } from './models.js';
+import { BUS, CARS, many, moving } from './models.js';
 import { libraryParking } from '../layout/library.js';
 import { parkedCars } from './parked.js';
 import { amid, atEdge, besideLines, lamps, onPlatform, signs } from './posts.js';
@@ -469,7 +469,7 @@ function place(dt) {
       key = `${c.kind} ${k}`;
     if (colors.get(key) !== paint) {
       colors.set(key, paint);
-      kinds[c.kind].paint(k, paint, '#2b6cb0');
+      kinds[c.kind].paint(k, ...(CARS[c.kind].name === 'bus' ? BUS.paint : [paint]));
     }
     under.set(i, at, ROAD_Y + 0.12, CARS[c.kind].long + 3, 8.6);
   });
@@ -511,7 +511,7 @@ function place(dt) {
 export function board() {
   if (!G) return;
   const spots = present() || app.S.life ? park() : [],
-    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify([app.fountains, app.gazebos, app.benches])} ${app.look || app.P.some((c) => c.kind) ? JSON.stringify(app.paths) : ''} ${garagesNow().map((g) => [g.id, g.top, g.steps?.poly])}`;
+    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify([app.fountains, app.gazebos, app.benches, app.bushes])} ${app.look || app.P.some((c) => c.kind) ? JSON.stringify(app.paths) : ''} ${garagesNow().map((g) => [g.id, g.top, g.steps?.poly])}`;
   if (key === parts.key) return;
   if (parts.key === undefined) return void (parts.key = key);
   rebuild();

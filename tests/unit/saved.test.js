@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { earlier, forget, load, OPENING, openingOf, save } from '../../src/saved.js';
+import { dropLayout, earlier, forget, freeName, layouts, load, OPENING, openingOf, save, saveLayout } from '../../src/saved.js';
+
+beforeEach(() => {
+  const box = new Map();
+  vi.stubGlobal('localStorage', { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k) });
+});
+const data = { buildings: [{ n: 'A', h: 100 }, { n: 'B', h: 200 }], lots: [{ z: 'T5', p: [0, 0, 9, 0, 9, 9] }] };
 
 describe('changes kept between visits', () => {
-  beforeEach(() => {
-    const box = new Map();
-    vi.stubGlobal('localStorage', { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k) });
-  });
-  const data = { buildings: [{ n: 'A', h: 100 }, { n: 'B', h: 200 }], lots: [{ z: 'T5', p: [0, 0, 9, 0, 9, 9] }] };
-
   it('come back for the same design', () => {
     save(data, [{ do: 'more', id: 1 }, 'junk']);
     expect(load(data)).toEqual([{ do: 'more', id: 1 }]);
@@ -72,5 +72,31 @@ describe('changes kept between visits', () => {
     vi.stubGlobal('localStorage', undefined);
     expect([load(data), earlier()]).toEqual([[], undefined]);
     expect(() => save(data, [])).not.toThrow();
+  });
+});
+
+describe('layouts that are saved under a name', () => {
+  const one = [{ do: 'floors', id: 3, n: 4 }];
+  it('are kept with the layout they were made on, the last one first', () => {
+    expect(layouts(data)).toEqual([]);
+    expect(freeName(data)).toBe('Layout 1');
+    saveLayout(data, 'Layout 1', one, 3);
+    saveLayout(data, 'Empty', [], 1);
+    expect(layouts(data)).toEqual([{ name: 'Empty', opening: 1, changes: [] }, { name: 'Layout 1', opening: 3, changes: one }]);
+    expect(freeName(data)).toBe('Layout 2');
+  });
+  it('take the place of one with the same name, and can be deleted', () => {
+    saveLayout(data, 'A', one, 3);
+    saveLayout(data, 'A', [], 3);
+    expect(layouts(data)).toEqual([{ name: 'A', opening: 3, changes: [] }]);
+    dropLayout('A');
+    expect(layouts(data)).toEqual([]);
+  });
+  it('do not show when they were made on another design, and are not lost by saving one', () => {
+    saveLayout(data, 'Here', one, 3);
+    const other = { ...data, lots: data.lots.slice(1) };
+    expect(layouts(other)).toEqual([]);
+    saveLayout(other, 'There', one, 3);
+    expect(layouts(data).map((s) => s.name)).toEqual(['Here']);
   });
 });

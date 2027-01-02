@@ -3,8 +3,10 @@
 import THREE from '../three-global.js';
 import { DAY } from '../scene/materials.js';
 import { STYLES, styleOf } from './facade.js';
+import { PANES, PATTERNS } from './panes.js';
 import { HOLES } from './holes.js';
 import { addLamps, HAZE, LAMPS, lit, NOISE, SHOP_LIGHT } from './lamplit.js';
+import { TOLD } from './stores.js';
 import { glow, NIGHT } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
@@ -192,7 +194,8 @@ const SKIN = {
   // A shop window or a door. vFloor: ft from its left side and above the sidewalk. vBay: its width, less than 0 for a door,
   // and its top. uShop: the ledge, the height of a door and the frame, in ft, and 1 for doors of glass
   glass: `
-    float wide = abs(vBay.x), top = vBay.y, out_ = abs(vFloor.x - wide * 0.5);
+    vec3 store = toldStore(vBay.y);
+    float wide = abs(vBay.x), top = store.x, out_ = abs(vFloor.x - wide * 0.5);
     bool door = vBay.x < 0.0;
     vec2 soft = max(fwidth(vFloor), vec2(1e-4));
     float fr = uShop.z, low = door ? 0.0 : uShop.x;
@@ -222,7 +225,7 @@ const SKIN = {
     // at night the shops are lit, and one sees into them
     if (uGlow > 0.0 && pane > 0.0) {
       vec3 ray = isOrthographic ? inverseTransformDirection(vec3(0.0, 0.0, -1.0), viewMatrix) : normalize(vAt - cameraPosition);
-      totalEmissiveRadiance += room(vec2(vFloor.x, vFloor.y), vec3(dot(ray.xz, along), ray.y, max(0.02, -dot(ray, face))), wide, top, vAt.xz - along * (vFloor.x - wide * 0.5), px) * uGlow * pane;
+      totalEmissiveRadiance += room(vec2(vFloor.x, vFloor.y), vec3(dot(ray.xz, along), ray.y, max(0.02, -dot(ray, face))), wide, top, storeAt(store, vAt.xz - along * (vFloor.x - wide * 0.5)), store.y, px) * uGlow * pane;
     }`,
 };
 
@@ -250,6 +253,8 @@ uniform vec4 uWin; // width, sill, height, and how far in the glass is
 uniform vec4 uBar; // frame, panes, blinds, and how far the stone sill reaches past the window
 uniform vec3 uGlass;
 uniform vec3 uBlind;
+uniform vec3 uClosed[3]; // the closed panes of a mosaic
+${PANES}
 varying float vHome; // a number of its own for each building, and 1 more for offices
 /**
  * What comes out of a window at night. Homes are two windows wide and offices go on for four, so the lit ones come together.
@@ -294,17 +299,27 @@ vec3 lights(vec2 which, vec2 q, vec2 eye, vec3 size, float blind, float blur) {
       float pw = 2.0 * half_ / uBar.y, bar = abs(fract((q.x + half_) / pw + 0.5) - 0.5) * pw;
       float open = within(bar, uBar.x * 0.5, 1e3, soft.x) * within(q.x, -half_ + uBar.x, half_ - uBar.x, soft.x) * within(q.y, low + uBar.x, high - uBar.x, soft.y);
       open = mix(open, 0.8, blur);
+      // the bars of a glass front are at the front of the wall, with the glass behind them
+      vec4 pattern_ = panes(at, vBay, floor(vFloor.x), vAt.y - at.y, soft);
+      if (uPanes > 0.5) {
+        open = 1.0;
+        glass = within(q.y, low, high, soft.y);
+        hole = within(at.y, low, high, soft.y) * (1.0 - pattern_.x);
+        if (uPanes > 1.5 && uPanes < 2.5) c *= mix(0.45, 1.0, pattern_.x);
+      }
       // no two windows are the same: some darker, some with a blind partly down
       vec2 which = vec2(floor(vFloor.x) + floor(dot(along, vec2(7.0, 13.0)) + 0.5) * 31.0, floor(vAt.y - vFloor.y * vBay.y + 0.5));
       float a = hash(which + 0.5), b = hash(which + 17.3);
       vec3 pan = uGlass * mix(0.1 + 0.2 * a, 0.2, blur);
       float blind = step(a, uBar.z) * (1.0 - blur) * within(q.y, high - (high - low) * (0.25 + 0.55 * b), high, soft.y);
       pan = mix(pan, uBlind * 0.5, blind);
+      pan *= 1.0 + 0.5 * pattern_.w * step(0.5, uPanes);
+      pan = mix(pan, (pattern_.z < 0.5 ? uClosed[0] : pattern_.z < 1.5 ? uClosed[1] : uClosed[2]) * 0.8, pattern_.y);
       c = mix(c, mix(side, mix(uFrame, pan, open), glass), hole);
       pane = hole * glass * open;
       rough = mix(rough, 0.08, pane);
-      metal = 0.55 * pane * (1.0 - 0.6 * blind);
-      if (uGlow > 0.0) totalEmissiveRadiance += lights(which, q, vec2(dot(eye.xz, along), eye.y) / max(dot(eye, face), 0.25), vec3(half_, low, high), blind, blur) * uGlow * pane;
+      metal = 0.55 * pane * (1.0 - 0.6 * blind) * (1.0 - pattern_.y);
+      if (uGlow > 0.0) totalEmissiveRadiance += (1.0 - pattern_.y) * lights(which, q, vec2(dot(eye.xz, along), eye.y) / max(dot(eye, face), 0.25), vec3(half_, low, high), blind, blur) * uGlow * pane;
     }`,
 };
 
@@ -376,12 +391,77 @@ uniform vec4 uShop; // the ledge, the height of a door, the frame, and 1 for doo
 uniform vec3 uDoor;
 uniform vec3 uHandle;
 ${SHOP_LIGHT}
+${TOLD}
+// Small things inside, each on a sheet that stands so many ft behind the glass. q: where one looks through that sheet.
+float round_(vec2 q, vec2 c, vec2 r) { return smoothstep(1.08, 0.92, length((q - c) / r)); }
+float slab_(vec2 q, vec2 a, vec2 b) { return step(a.x, q.x) * step(q.x, b.x) * step(a.y, q.y) * step(q.y, b.y); }
+float every(float x, float n) { return (fract(x / n) - 0.5) * n; }
+/** One of six bright colors. */
+vec3 bright(float n) { return 0.5 + 0.5 * cos(6.283 * (floor(fract(n) * 6.0) / 6.0 + vec3(0.0, 0.33, 0.67))); }
+
+/** Shelves with goods on them, up a wall that is s ft along. tone: which colors and things. */
+vec3 shelves(vec3 wall, float s, float y, float tone) {
+  float row = floor(y / 1.55), in_ = fract(y / 1.55) * 1.55, n = floor(s / 0.62 + row * 0.37), kind = hash(vec2(n, row + floor(tone * 40.0)));
+  // goods of different heights on shelves up to 6 ft, some of them empty. Each shelf keeps the light off the back of the one under it
+  vec3 goods = mix(vec3(0.46, 0.2, 0.1), mix(vec3(0.62, 0.48, 0.28), mix(vec3(0.16, 0.27, 0.28), vec3(0.7, 0.64, 0.54), step(0.7, fract(kind * 6.3))), step(0.55, fract(kind * 5.1))), step(0.3, fract(kind * 3.7)));
+  float full = step(in_, 0.4 + 0.8 * fract(kind * 9.1)) * step(0.16, kind) * step(0.1, in_) * step(1.0, row);
+  vec3 shelf = mix(wall * 0.4 * (0.5 + 0.6 * (1.0 - in_ / 1.55)), goods * (0.5 + 0.45 * smoothstep(0.0, 1.2, in_)), full);
+  return mix(shelf, vec3(0.5, 0.33, 0.19), step(in_, 0.1) * step(1.0, row));
+}
+/** A restaurant: panels of wood, framed pictures over them, and a bright opening to the kitchen in the back. */
+vec3 diningWall(vec3 wall, float s, float y, float tone, bool back, float near) {
+  vec3 c = mix(wall * 1.15, vec3(0.3, 0.16, 0.09) * (0.8 + 0.3 * step(0.06, abs(every(s, 1.4)))), step(y, 3.4));
+  c = mix(c, vec3(0.44, 0.27, 0.15), step(abs(y - 3.4), 0.1));
+  float n = floor(s / 4.5), f = hash(vec2(n, floor(tone * 50.0)));
+  vec2 q = vec2(every(s, 4.5), y - 5.7), h = vec2(0.7 + 0.7 * f, 0.7 + 0.5 * fract(f * 7.0));
+  float frame = slab_(q, -h, h), art = slab_(q, -h + 0.14, h - 0.14);
+  c = mix(c, mix(vec3(0.12, 0.08, 0.05), mix(vec3(0.72, 0.62, 0.46), bright(f * 3.0) * 0.55 + 0.1, step(0.0, sin(q.x * 3.0 + f * 9.0) + q.y * 2.0)), art), frame * near);
+  if (back) {
+    float k = abs(every(s + tone * 13.0, 26.0));
+    c = mix(c, vec3(0.16, 0.15, 0.14), step(k, 4.6) * step(3.4, y) * step(y, 7.2));
+    c = mix(c, vec3(1.5, 1.4, 1.2) * (0.75 + 0.25 * step(0.1, abs(every(y, 1.1)))), step(k, 4.3) * step(3.6, y) * step(y, 7.0));
+    c = mix(c, vec3(0.3, 0.3, 0.3), step(k, 4.3) * step(3.6, y) * step(y, 4.1 + 0.7 * hash(vec2(floor(s / 0.9), 5.0))) * near);
+  }
+  return c;
+}
+/** A bar: dark walls, and in the back three lit shelves with bottles. */
+vec3 barWall(vec3 wall, float s, float y, float tone, bool back, float near) {
+  vec3 c = wall * vec3(0.2, 0.15, 0.17), shine = mix(vec3(1.5, 0.72, 0.24), vec3(0.35, 1.05, 1.15), step(0.62, fract(tone * 9.0)));
+  if (!back) return mix(c, shine * 0.5, smoothstep(0.5, 0.0, abs(y - 8.2)) * 0.5);
+  float row = floor((y - 3.9) / 1.35), in_ = fract((y - 3.9) / 1.35) * 1.35, n = floor(s / 0.42), kind = hash(vec2(n, row + 7.0)), x = abs(every(s, 0.42)), tall = 0.62 + 0.45 * fract(kind * 7.0);
+  float on = step(3.9, y) * step(y, 7.95) * step(0.3, abs(every(s, 9.0)));
+  vec3 glassy = mix(vec3(0.5, 0.2, 0.05), mix(vec3(0.08, 0.34, 0.16), mix(vec3(0.75, 0.72, 0.6), vec3(0.55, 0.06, 0.08), step(0.75, kind)), step(0.5, fract(kind * 5.0))), step(0.45, kind));
+  // a bottle has a neck
+  float bottle = step(in_, tall) * step(x, in_ > tall * 0.66 ? 0.055 : 0.15) * step(0.08, in_) * step(0.1, kind);
+  vec3 shelf = mix(shine * (0.5 + 0.8 * exp(-in_ * 1.6)), glassy * 1.1, mix(0.4, bottle, near));
+  return mix(c, mix(shelf, vec3(0.1, 0.06, 0.04), step(in_, 0.08)), on);
+}
+/** A place for games: dark walls with strips of colored light, machines with lit screens in the back, and boxes of games on the sides. */
+vec3 gamesWall(float s, float y, float tone, bool back, float near) {
+  vec3 a = vec3(0.1, 0.75, 1.3), b = vec3(1.25, 0.18, 0.9), c = vec3(0.04, 0.035, 0.09);
+  c += mix(a, b, 0.5 + 0.5 * sin(s * 0.16 + tone * 20.0)) * (0.85 * exp(-abs(y - 8.4) * 2.8) + 0.05);
+  if (!back) {
+    float row = floor(y / 1.3), in_ = fract(y / 1.3) * 1.3, kind = hash(vec2(floor(s / 0.5), row + 3.0));
+    vec3 box = mix(vec3(0.3), bright(kind * 5.0 + 0.1), 0.7) * (0.22 + 0.24 * step(0.35, in_));
+    return mix(c, mix(vec3(0.03), mix(vec3(0.2), box, near), step(in_, 0.95) * step(0.12, kind)), step(y, 6.5) * step(1.0, row));
+  }
+  float n = floor(s / 2.9), kind = hash(vec2(n, floor(tone * 30.0))), x = every(s, 2.9);
+  vec2 dot_ = floor(vec2(x, y) * 5.0);
+  vec3 glow_ = bright(kind * 4.0), body = mix(vec3(0.05), glow_ * 0.28, step(0.5, fract(kind * 11.0)));
+  float screen = slab_(vec2(x, y), vec2(-0.85, 3.5), vec2(0.85, 5.0));
+  vec3 play = mix(vec3(0.02, 0.03, 0.12), bright(hash(dot_ + n)), step(0.66, hash(dot_ * 1.7 + n))) * 1.7;
+  vec3 m = mix(body, mix(glow_ * 0.6, play, near), screen);
+  m = mix(m, glow_ * 1.7 + 0.25, slab_(vec2(x, y), vec2(-1.05, 5.5), vec2(1.05, 6.3)));
+  m = mix(m, vec3(0.5), slab_(vec2(x, y), vec2(-1.05, 2.9), vec2(1.05, 3.1)));
+  return mix(c, m, step(abs(x), 1.2) * step(y, 6.5));
+}
 /**
- * The room behind the glass of a shop at night: shelves on its walls, a wooden floor, lamps on the ceiling and what is laid
- * out in the window. at: where one looks through the glass. ray: along it, up and in. mid: the middle of the window, so each
- * shop has colors of its own.
+ * The room behind the glass of a shop at night, with lamps on the ceiling and what is laid out in the window. at: where one
+ * looks through the glass. ray: along it, up and in. mid: the middle of the window, so each shop has colors of its own. kind:
+ * one of ROOMS in stores.js.
  */
-vec3 room(vec2 at, vec3 ray, float wide, float top, vec2 mid, float px) {
+vec3 room(vec2 at, vec3 ray, float wide, float top, vec2 mid, float kind, float px) {
+  bool food = kind > 0.5 && kind < 1.5, bar = kind > 1.5 && kind < 2.5, games = kind > 2.5;
   float high = top + 1.4, deep = ${num(NIGHT.shop.room)};
   vec2 side = vec2(-3.5, wide + 3.5);
   vec3 r = vec3(abs(ray.x) < 1e-3 ? 1e-3 : ray.x, abs(ray.y) < 1e-3 ? 1e-3 : ray.y, ray.z);
@@ -397,29 +477,90 @@ vec3 room(vec2 at, vec3 ray, float wide, float top, vec2 mid, float px) {
     float pool = exp(-dot(l, l) * 0.3);
     // lamps in rows on the ceiling, and planks on the floor with the light of the lamps on them
     c = r.y > 0.0 ? vec3(0.2) + 0.24 * pool + 3.0 * exp(-dot(l, l) * 6.0) : vec3(0.3, 0.19, 0.11) * (0.7 + 0.75 * pool) * (0.85 + 0.3 * hash(vec2(floor(p.x * 1.6), 3.0)) * near);
+    if (food && r.y < 0.0) c = mix(c, mix(vec3(0.11, 0.1, 0.1), vec3(0.62, 0.56, 0.46), mix(0.5, mod(floor(p.x / 1.5) + floor(p.z / 1.5), 2.0), near)) * (0.55 + 0.6 * pool), step(0.5, fract(tone * 23.0)));
+    if (bar) c *= r.y > 0.0 ? 0.3 : 0.55;
+    if (games) c = r.y > 0.0 ? vec3(0.02, 0.02, 0.05) : mix(vec3(0.035, 0.03, 0.09), bright(hash(floor(p.xz * 2.2)) * 3.0) * 0.22, step(0.86, hash(floor(p.xz * 2.2) + 9.0)) * near) + vec3(0.1, 0.02, 0.12) * pool;
   } else {
-    float s = t == to.z ? p.x : p.z + 40.0, l = (fract(s / 4.5 + 0.5) - 0.5) * 4.5, down = high - p.y;
+    bool back = t == to.z;
+    float s = back ? p.x : p.z + 40.0, l = (fract(s / 4.5 + 0.5) - 0.5) * 4.5, down = high - p.y;
     // each lamp throws a soft arch of light down the wall
     float arch = exp(-l * l / (0.7 + down * 0.55)) * exp(-down * 0.16);
-    c = wall * (0.34 + 1.05 * arch);
-    float row = floor(p.y / 1.55), in_ = fract(p.y / 1.55) * 1.55, n = floor(s / 0.62 + row * 0.37), kind = hash(vec2(n, row + floor(tone * 40.0)));
-    // goods of different heights on shelves up to 6 ft, some of them empty. Each shelf keeps the light off the back of the one under it
-    vec3 goods = mix(vec3(0.46, 0.2, 0.1), mix(vec3(0.62, 0.48, 0.28), mix(vec3(0.16, 0.27, 0.28), vec3(0.7, 0.64, 0.54), step(0.7, fract(kind * 6.3))), step(0.55, fract(kind * 5.1))), step(0.3, fract(kind * 3.7)));
-    float full = step(in_, 0.4 + 0.8 * fract(kind * 9.1)) * step(0.16, kind) * step(0.1, in_) * step(1.0, row);
-    vec3 shelf = mix(wall * 0.4 * (0.5 + 0.6 * (1.0 - in_ / 1.55)), goods * (0.5 + 0.45 * smoothstep(0.0, 1.2, in_)), full);
-    shelf = mix(shelf, vec3(0.5, 0.33, 0.19), step(in_, 0.1) * step(1.0, row));
-    c = mix(c, mix(wall * 0.42, shelf, near) * (0.75 + 0.5 * arch), step(p.y, 6.3) * step(0.2, tone));
-    if (t < to.z) c *= 0.8;
+    if (food) c = diningWall(wall, s, p.y, tone, back, near) * (0.5 + 0.8 * arch);
+    else if (bar) c = barWall(wall, s, p.y, tone, back, near);
+    else if (games) c = gamesWall(s, p.y, tone, back, near);
+    else {
+      c = wall * (0.34 + 1.05 * arch);
+      c = mix(c, mix(wall * 0.42, shelves(wall, s, p.y, tone), near) * (0.75 + 0.5 * arch), step(p.y, 6.3) * step(0.2, tone));
+    }
+    if (!back) c *= 0.8;
   }
   c *= 1.0 - 0.28 * clamp(p.z / deep, 0.0, 1.0);
+  float in_ = t * r.z; // ft to what is seen so far, straight in
+  vec2 w;
+  if (bar) {
+    // the bar from wall to wall, its stools, and the small lamps over it
+    w = at + r.xy * (10.0 / r.z);
+    if (in_ > 10.0 && w.y < 3.7 && w.y > 0.0) c = w.y > 3.45 ? vec3(0.85, 0.5, 0.24) : vec3(0.2, 0.09, 0.05) * (0.8 + 0.5 * step(0.08, abs(every(w.x, 2.2)))) + vec3(0.5, 0.24, 0.07) * exp(-(3.45 - w.y) * 2.4);
+    w = at + r.xy * (8.4 / r.z);
+    float x = every(w.x, 2.5), stool = (in_ > 8.4 && w.x > side.x + 1.0 && w.x < side.y - 1.0 ? 1.0 : 0.0) * near;
+    c = mix(c, vec3(0.34, 0.08, 0.06), stool * slab_(vec2(x, w.y), vec2(-0.6, 2.4), vec2(0.6, 2.7)));
+    c = mix(c, vec3(0.05), stool * max(slab_(vec2(x, w.y), vec2(-0.06, 0.1), vec2(0.06, 2.4)), slab_(vec2(x, w.y), vec2(-0.45, 0.9), vec2(0.45, 1.0))));
+    w = at + r.xy * (9.6 / r.z);
+    vec2 l = vec2(every(w.x, 3.2), w.y - 6.9);
+    if (in_ > 9.6) c += vec3(1.0, 0.62, 0.26) * (2.6 * round_(l, vec2(0.0), vec2(0.3)) + 0.34 * exp(-dot(l, l) * 1.1));
+    // a ring and a glass of neon in the window
+    w = at + r.xy * (0.7 / r.z) - vec2(wide * (0.3 + 0.4 * fract(tone * 31.0)), top * 0.66);
+    vec3 neon = mix(vec3(1.5, 0.2, 0.55), vec3(0.2, 1.1, 1.5), step(0.5, fract(tone * 47.0)));
+    float ring = abs(length(w) - 1.15), cup = max(abs(abs(w.x) - max(0.0, w.y + 0.1)) - 0.0, step(0.62, w.y) * 9.0 + step(w.y, -0.1) * 9.0), stem = max(abs(w.x), max(w.y + 0.1, -w.y - 0.7) * 9.0);
+    c += neon * (2.0 * smoothstep(0.09, 0.03, ring) + 0.3 * exp(-ring * 3.0)) + vec3(1.5, 1.1, 0.5) * 1.6 * smoothstep(0.08, 0.02, min(cup, stem)) * near;
+    return c * shopLight(mid) * ${num(NIGHT.shop.bright)};
+  }
+  if (games) {
+    // a table with two screens that stand back to back, and boxes laid out in the window
+    w = at + r.xy * (6.0 / r.z);
+    float x = every(w.x + tone * 9.0, 7.5), n = floor((w.x + tone * 9.0) / 7.5);
+    if (in_ > 6.0) {
+      c = mix(c, vec3(0.13, 0.12, 0.2), max(slab_(vec2(x, w.y), vec2(-2.6, 2.3), vec2(2.6, 2.5)), max(slab_(vec2(x, w.y), vec2(-2.5, 0.0), vec2(-2.35, 2.3)), slab_(vec2(x, w.y), vec2(2.35, 0.0), vec2(2.5, 2.3)))));
+      vec2 q = vec2(abs(x) - 1.25, w.y - 3.5);
+      c = mix(c, vec3(0.02), slab_(q, vec2(-1.1, -0.72), vec2(1.1, 0.72)));
+      vec2 d = floor(q * 6.0);
+      c = mix(c, mix(bright(hash(vec2(n, 2.0))) * 0.9, mix(vec3(0.05, 0.1, 0.3), bright(hash(d + n * 3.0 + sign(x))), step(0.6, hash(d * 1.3 + n))) * 1.5, near), slab_(q, vec2(-1.0, -0.62), vec2(1.0, 0.62)));
+    }
+    w = at + r.xy * (1.4 / r.z);
+    float item = floor(w.x / 0.95), lot = hash(vec2(item, floor(tone * 60.0) + 4.0)), tall = 0.7 + 0.8 * fract(lot * 5.0);
+    c = mix(c, mix(vec3(0.3), bright(lot * 7.0), 0.6) * (0.2 + 0.25 * step(tall * 0.45, w.y - uShop.x)), step(0.3, lot) * slab_(vec2(every(w.x, 0.95), w.y - uShop.x), vec2(-0.38, 0.0), vec2(0.38, tall)) * step(0.2, w.x) * step(w.x, wide - 0.2) * near);
+    return c * mix(vec3(1.0), shopLight(mid), 0.5) * ${num(NIGHT.shop.bright)};
+  }
+  if (food) {
+    // two rows of tables with a cloth on some, chairs on both sides, a candle, and a shade that hangs over each
+    for (int k = 1; k >= 0; k--) {
+      float d = k == 1 ? 9.5 : 3.6, n = 6.4;
+      if (in_ < d) continue;
+      w = at + r.xy * (d / r.z);
+      float x = every(w.x + float(k) * 3.0 + tone * 11.0, n), cloth = step(0.5, fract(tone * 29.0));
+      vec2 q = vec2(abs(x), w.y);
+      vec3 seat = mix(vec3(0.3, 0.14, 0.07), vec3(0.16, 0.26, 0.25), step(0.5, fract(tone * 37.0)));
+      c = mix(c, seat, max(slab_(q, vec2(1.55, 1.45), vec2(2.35, 1.65)), max(slab_(q, vec2(2.2, 0.0), vec2(2.35, 3.1)), slab_(q, vec2(1.55, 0.0), vec2(1.65, 1.5))) * near));
+      c = mix(c, vec3(0.1, 0.07, 0.05), slab_(q, vec2(0.0), vec2(0.09, 2.4)));
+      c = mix(c, mix(vec3(0.5, 0.31, 0.17), vec3(0.5, 0.45, 0.37) * (0.75 + 0.25 * smoothstep(1.6, 2.5, w.y)), cloth), slab_(q, vec2(0.0, 2.42 - 0.75 * cloth), vec2(1.45, 2.56)));
+      c = mix(c, vec3(0.62), near * slab_(vec2(abs(q.x - 0.8), w.y), vec2(0.0, 2.56), vec2(0.36, 2.64)));
+      c += vec3(1.3, 0.8, 0.35) * (1.4 * round_(vec2(x, w.y), vec2(0.0, 2.86), vec2(0.09, 0.22)) * near + 0.16 * exp(-dot(vec2(x, w.y - 2.9), vec2(x, w.y - 2.9)) * 1.6));
+      // the shade, open at the bottom
+      vec2 l = vec2(x, w.y - (top - 2.6));
+      c = mix(c, vec3(0.05), step(abs(l.x), 0.05) * step(0.3, l.y) * near);
+      c = mix(c, mix(vec3(0.55, 0.12, 0.07), vec3(0.14, 0.2, 0.19), step(0.5, fract(tone * 41.0))), step(0.0, l.y) * step(l.y, 0.62) * step(abs(l.x), 0.85 - l.y * 1.05));
+      c += vec3(1.0, 0.86, 0.6) * (2.4 * step(abs(l.x), 0.7) * step(-0.14, l.y) * step(l.y, 0.0) + 0.3 * exp(-dot(l, l) * 0.6) * step(l.y, 0.0));
+    }
+    return c * shopLight(mid) * ${num(NIGHT.shop.bright)};
+  }
   // a counter 9 ft in
-  vec2 w = at + r.xy * (9.0 / r.z);
+  w = at + r.xy * (9.0 / r.z);
   float from = mix(-2.0, wide * 0.4, fract(tone * 17.0));
-  if (t * r.z > 9.0 && w.y < 3.4 && w.x > from && w.x < from + 7.0) c = w.y > 3.2 ? vec3(0.62, 0.45, 0.28) : vec3(0.24, 0.14, 0.08) * (0.7 + 0.15 * w.y);
+  if (in_ > 9.0 && w.y < 3.4 && w.x > from && w.x < from + 7.0) c = w.y > 3.2 ? vec3(0.62, 0.45, 0.28) : vec3(0.24, 0.14, 0.08) * (0.7 + 0.15 * w.y);
   // lamps that hang 5 ft in
   w = at + r.xy * (5.0 / r.z);
   float l = (fract(w.x / 4.5 + 0.5) - 0.5) * 4.5, up = w.y - (top - 1.9);
-  if (tone > 0.38 && t * r.z > 5.0 && w.x > -1.0 && w.x < wide + 1.0) {
+  if (tone > 0.38 && in_ > 5.0 && w.x > -1.0 && w.x < wide + 1.0) {
     c = mix(c, vec3(0.05), step(abs(l), 0.05) * step(0.3, up) * near);
     c += vec3(1.0, 0.9, 0.72) * (2.4 * smoothstep(0.42, 0.34, length(vec2(l, up * 1.25))) + 0.3 * exp(-(l * l + up * up) * 0.7));
   }
@@ -433,7 +574,7 @@ vec3 room(vec2 at, vec3 ray, float wide, float top, vec2 mid, float px) {
   return c * shopLight(mid) * ${num(NIGHT.shop.bright)};
 }`;
 
-function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, seed = 0 } = {}) {
+function build(kind, color, { joint, side, ghost, windows, pattern, shop, fronts, park, seed = 0 } = {}) {
   const m = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color).convertSRGBToLinear(),
     roughness: ROUGH[kind] ?? 0.96,
@@ -453,6 +594,8 @@ function build(kind, color, { joint, side, ghost, windows, shop, fronts, park, s
       : w && {
           uWin: { value: new THREE.Vector4(w.w, w.sill, w.h, w.set) },
           uBar: { value: new THREE.Vector4(w.frame, w.panes, w.blinds, w.sills) },
+          uPanes: { value: Math.max(0, PATTERNS.indexOf(pattern)) },
+          uClosed: { value: PALETTE.mosaic.map(lin) },
           ...(fronts && {
             uFront: { value: fronts.map((f) => lin(f.color)) },
             uJoints: { value: fronts.map((f) => lin(f.joint || f.color)) },
@@ -555,7 +698,7 @@ export function skin(name, { side, transparent, opacity = 0.8 } = {}) {
       shop = STYLES[/^glass (\w+)$/.exec(name)?.[1]]?.shop;
     let m;
     if (style?.colors === 'fronts') m = build('fronts', '#ffffff', { side, ghost: transparent && opacity, windows: style.window, fronts: walls, seed: +n, park });
-    else if (typeof walls === 'string') m = build('panel', walls, { side, ghost: transparent && opacity, windows: style.window, park });
+    else if (typeof walls === 'string') m = build('panel', walls, { side, ghost: transparent && opacity, windows: style.window, pattern: park ? undefined : style.pattern, park });
     else if (walls) m = build(walls[n].kind, walls[n].color, { joint: walls[n].joint, side, ghost: transparent && opacity, windows: style.window, park });
     else if (shop) m = build('glass', PALETTE.glass, { side, ghost: transparent && opacity, shop });
     else if (name.startsWith('leaf')) m = build('leaf', PALETTE.leaf[name[4] || 0], { side });

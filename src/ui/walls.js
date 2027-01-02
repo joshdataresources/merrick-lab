@@ -10,7 +10,6 @@ import { sizeText } from '../layout/shape.js';
 import { settle } from '../scene/cameras.js';
 import { around, mark, onMap } from '../scene/design.js';
 import { C } from '../scene/materials.js';
-import { ZONES } from '../rules/zones.js';
 import { onGround } from './pointer.js';
 import { tag } from './tag.js';
 
@@ -33,7 +32,7 @@ function lotLines() {
   const mid = (w, d) => [0, 1].map((k) => (w.wall[0][k] + w.wall[1][k]) / 2 + w.n[k] * d),
     beside = (w) => {
       const c = lotAt(app.P, mid(w, 4));
-      return c && c.id !== a.id && !c.kept && (c.zone === a.zone || !(ZONES[c.zone].fixed || ZONES[a.zone].fixed));
+      return c && c.id !== a.id && !c.kept;
     };
   known = {
     a,

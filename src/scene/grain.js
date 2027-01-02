@@ -43,9 +43,9 @@ const LOOKS = {
     #define FACED(v) (top ? v.xz : east ? v.zy : v.xy)
     // how fine it is read comes from the side too, or it would be blurred along those lines
     #if __VERSION__ >= 300
-      k += 0.44 * uGrain * (textureGrad(uPattern, FACED(q), FACED(qx), FACED(qy)).g * 2.0 - 1.0);
+      k += 0.7 * uGrain * (textureGrad(uPattern, FACED(q), FACED(qx), FACED(qy)).g * 2.0 - 1.0);
     #else
-      k += 0.44 * patternAt(FACED(q)).g;
+      k += 0.7 * patternAt(FACED(q)).g;
     #endif`,
   bark: 'k += 0.3 * specks(w * vec2(4.0, 0.8));',
 };

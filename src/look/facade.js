@@ -70,6 +70,9 @@ export const FACADES = {
   // set: how far in the slats start. out: how far the frame around the way in stands out from the wall
   match: { name: 'Match building', deep: 1.7, bays: 2, post: 2.6, head: 1.8, back: 0.35, sill: 0.35, set: 0.6, out: 0.35, slat: { every: 0.75, deep: 1.1, thick: 0.1 } },
   neighbors: { name: 'Match neighbors' },
+  // boards in front of every level, as wide and as far apart as they are picked. One can look in between them, over the solid wall.
+  // board: how thick they are. back: how far behind them that wall is. rail: what holds them, every so many ft
+  slats: { name: 'Slats', deep: 1.3, board: 0.22, back: 0.7, post: 0.5, bay: 12, frame: 'deckrail' },
   // how matching parking was drawn before it had slats: the windows of the building with a screen in each. Boards that were
   // saved with it keep it until a style is picked there
   windows: { name: 'Earlier match', deep: 0.7, out: 0.35 },
@@ -83,6 +86,12 @@ FACADES.plants.grown = FACADES.plants.climb.reduce((a, v) => a + v, 0) / FACADES
 export const SLATS = { horizontal: { name: 'Horizontal', turn: 0 }, vertical: { name: 'Vertical', turn: 90 }, angled: { name: 'Angled', turn: 45 } };
 /** The ones that new parking has. */
 export const SLAT = 'horizontal';
+/** How wide the slats are and how far apart, in inches, and what new ones have. Any parking can have them, a whole deck or what is in a building. */
+export const SLAT_WIDTHS = [2, 4, 6, 8, 12, 18, 24],
+  SLAT_GAPS = [2, 4, 6, 8, 12, 18, 24],
+  SLAT_SIZE = { wide: 6, gap: 6 };
+/** The size of the slats of some parking, or nothing for the usual ones of matching parking, which go in on a slant and hide what is behind them. always: a facade of slats has a size of its own from the start. */
+export const slatSize = ({ slatWide, slatGap }, always) => (slatWide === undefined && slatGap === undefined && !always ? undefined : { wide: slatWide ?? SLAT_SIZE.wide, gap: slatGap ?? SLAT_SIZE.gap });
 /** The columns of matching parking for a style, as something with windows as wide as its openings. */
 const columns = {};
 export const columnsOf = (style) => (columns[style] ??= (({ bays, post }, { bay }) => ({ bay: bays * bay, window: { w: bays * bay - post, frame: 0 } }))(FACADES.match, STYLES[style]));
@@ -103,8 +112,8 @@ function bladesOpen(high) {
  * over it, with the same top, and closed up to the solid base. high: of the floor.
  */
 export const parkWindow = ({ bay, window: { w, sill, h } }, high) => ({ w: Math.min(w, bay), low: Math.max(common.deck.base, sill), top: Math.min(sill + h, high - 1) });
-/** The share of the outside wall of a level that is open for air, from the slab it stands on to the next one. high: of the level. style: of the building, for one that matches it. */
-export function airOf(kind, high, style) {
+/** The share of the outside wall of a level that is open for air, from the slab it stands on to the next one. high: of the level. style: of the building, for one that matches it. size: of its slats, from slatSize(). */
+export function airOf(kind, high, style, size) {
   if (kind === 'windows') {
     const { w, low, top } = parkWindow(style, high);
     return ((w < style.bay ? w : w - 2 * style.window.frame) * (top - low) * style.park.free) / (style.bay * high);
@@ -119,15 +128,16 @@ export function airOf(kind, high, style) {
       brick: () => (1 - brick.pier / brick.bay) * bladesOpen(band),
       fins: () => (side * Math.cos(Math.atan2(side, fins.deep / 2))) / fins.bay,
       plants: () => (1 - plants.grown) * bladesOpen(band),
-      match: () => (((1 - match.post / (match.bays * style.bay)) * slit) / match.slat.every) * Math.cos(Math.atan2(slit, match.slat.deep / 2)),
+      slats: () => size.gap / (size.gap + size.wide),
+      match: () => (1 - match.post / (match.bays * style.bay)) * (size ? size.gap / (size.gap + size.wide) : (slit / match.slat.every) * Math.cos(Math.atan2(slit, match.slat.deep / 2))),
       // through one slot, then up or down to one in the other sheet
       panels: () => (Math.min(open, (2 * panels.back) / every) * (panels.bay - 2 * (panels.gap + rim)) * Math.hypot(1, panels.fold / panels.bay)) / panels.bay,
     };
   return (of[kind]() * band) / high;
 }
 /** What a whole deck can have, and what a building can have around its parking floors, in the order of their menus. The first one is the usual one. */
-export const DECK_FACADES = ['brick', 'fins', 'plants', 'panels', 'neighbors'],
-  PARKING_FRONTS = ['match', 'panels', 'plants', 'brick', 'fins'];
+export const DECK_FACADES = ['brick', 'slats', 'fins', 'plants', 'panels', 'neighbors'],
+  PARKING_FRONTS = ['match', 'slats', 'panels', 'plants', 'brick', 'fins'];
 /** The facade of a deck. It remembers its own while it is a building. */
 export const facadeOf = (b) => (DECK_FACADES.includes(b.facade) ? b.facade : DECK_FACADES[0]);
 /** What matching parking is: with slats since a style or a use was picked there, or as it was before. */
@@ -145,7 +155,7 @@ export function frontsOf(b) {
 export function withFront(b, to, at, slats) {
   const kind = to === 'match' && !b.slats && !slats ? 'windows' : to,
     list = frontsOf(b).map((f, i) => (at === undefined || at === i ? kind : f)),
-    now = b.slats ?? (kind === 'match' ? slats : undefined),
+    now = b.slats ?? (kind === 'match' || kind === 'slats' ? slats : undefined),
     all = list.every((f) => f === list[0]);
   return { front: !all ? list : list[0] === matching({ slats: now }) ? undefined : list[0], slats: now };
 }
@@ -210,7 +220,30 @@ export const STYLES = {
     shop: { ...common.shop, pier: 1.8, seat: 0, deep: 1.3, cap: 0, lip: 0, head: 2.2, lintel: 0, glassDoors: true },
     park: common.park,
   },
+  // boards, as on the houses of the town
+  siding: {
+    name: 'Wood siding',
+    use: 'homes',
+    colors: 'siding',
+    bay: 9,
+    window: { w: 3.6, sill: 2.4, h: 5.6, set: 0.4, frame: 0.3, panes: 1, blinds: 0.4, sills: 0.25 },
+    balcony: { every: 0, deep: 4, floor: 1 },
+    shop: { ...common.shop, lintel: 0.5 },
+    park: common.park,
+  },
 };
+// More glass fronts, each with its own pattern of bars. They are as the plain one otherwise. See look/panes.js
+STYLES.office.pattern = 'bands';
+for (const [pattern, name] of [['grid', 'Glass grid'], ['fins', 'Glass with fins'], ['diagonal', 'Glass diamonds'], ['mosaic', 'Glass mosaic']]) STYLES[`glass${pattern}`] = { ...STYLES.office, name, pattern, colors: `glass${pattern}`, window: { ...STYLES.office.window, sill: 0.3 } };
+// Stucco in one color, where the plain one takes turns with several. dark: with dark windows
+for (const [color, name, dark] of [['white', 'White stucco', true], ['sand', 'Sand stucco'], ['yellow', 'Yellow stucco'], ['terracotta', 'Terracotta stucco'], ['sage', 'Sage stucco'], ['blue', 'Blue stucco'], ['gray', 'Gray stucco', true]]) STYLES[`stucco${color}`] = { ...STYLES.stucco, name, colors: `stucco${color}`, ...(dark && { dark }) };
+STYLES.modern.dark = true;
+/** The styles in the order of their menus, in groups. */
+export const STYLE_GROUPS = Object.entries({
+  'Brick, plaster and wood': ['common', 'townhouses', 'apartments', 'modern', 'siding'],
+  Glass: ['office', 'glassgrid', 'glassfins', 'glassdiagonal', 'glassmosaic'],
+  Stucco: ['stucco', 'stuccowhite', 'stuccosand', 'stuccoyellow', 'stuccoterracotta', 'stuccosage', 'stuccoblue', 'stuccogray'],
+});
 // how much of each opening the air can pass: between bars that cross, between blades on a slant, or between panes
 for (const { park } of Object.values(STYLES)) {
   const gap = 1 - park.wide / park.every;
@@ -327,8 +360,10 @@ const blocked = (ring, [px, py], [qx, qy]) =>
  * The shops along each wall of an outline that has the building on the left of its sides. openings: from and to in ft along
  * the wall, and whether it is a door. at(s, d): the point s ft along the wall and d ft into the building. Where a building is
  * too thin for a ledge, its wall stays closed. leads: false for a floor above the ground, which has windows and no doors.
+ * single: one store on the whole floor, with one door in each wall. side: the side of the outline the wall starts with. shop:
+ * which one on that wall an opening belongs to.
  */
-export function shopsOf(ring, style, leads = true) {
+export function shopsOf(ring, style, leads = true, single = false) {
   const { every, pier, deep, door } = style.shop,
     walls = wallsOf(ring, style),
     // two openings at a corner would meet inside the building if they came closer to it than this
@@ -336,7 +371,8 @@ export function shopsOf(ring, style, leads = true) {
   return walls.map(({ sides, long, l, count, ft, turn }, k) => {
     const lo = keep(turn),
       hi = l - keep(walls[(k + 1) % walls.length].turn),
-      shops = count < 2 || !leads ? 0 : Math.max(1, Math.round(count / every)),
+      units = single || count < 2 ? 1 : Math.max(1, Math.round(count / every)),
+      shops = count < 2 || !leads ? 0 : units,
       from = (i) => Math.max(lo, i * ft + pier / 2),
       to = (i) => Math.min(hi, (i + 1) * ft - pier / 2),
       fits = (i) => (door >= FULL ? to(i) - from(i) > LEAST : (i + 0.5) * ft - door / 2 >= from(i) && (i + 0.5) * ft + door / 2 <= to(i)),
@@ -351,12 +387,13 @@ export function shopsOf(ring, style, leads = true) {
       ),
       openings = [];
     for (let i = 0; i < count; i++) {
-      const mid = (i + 0.5) * ft;
-      if (doors.has(i)) openings.push(door >= FULL ? { from: from(i), to: to(i), door: true } : { from: mid - door / 2, to: mid + door / 2, door: true });
-      else if (to(i) - from(i) > LEAST) openings.push({ from: from(i), to: to(i), door: false });
+      const mid = (i + 0.5) * ft,
+        shop = Math.min(units - 1, Math.floor(((i + 0.5) * units) / count));
+      if (doors.has(i)) openings.push(door >= FULL ? { from: from(i), to: to(i), door: true, shop } : { from: mid - door / 2, to: mid + door / 2, door: true, shop });
+      else if (to(i) - from(i) > LEAST) openings.push({ from: from(i), to: to(i), door: false, shop });
     }
     const at = along(ring, { sides, long });
-    return { l, ft, at, openings: openings.filter(({ from, to }) => ![from, (from + to) / 2, to].some((s) => blocked(ring, at(s, 0.01), at(s, deep + 0.3)))) };
+    return { l, ft, at, side: sides[0], openings: openings.filter(({ from, to }) => ![from, (from + to) / 2, to].some((s) => blocked(ring, at(s, 0.01), at(s, deep + 0.3)))) };
   });
 }
 

@@ -97,7 +97,8 @@ test('a new park has everything in a place of its own, and a click puts it in ot
   await turnInto(page, 'Park');
   await button(page, 'Modify park design details').click();
   await expect(info.locator('.ihead h2')).toHaveText('Design the park');
-  await expect(info.getByRole('checkbox')).toHaveCount(5);
+  await expect(info.getByRole('checkbox')).toHaveCount(6);
+  await expect(has(page, 'Bushes')).not.toBeChecked();
   for (const name of ['Trees', 'Paths', 'Benches']) await expect(has(page, name)).toBeChecked();
   const first = await plan();
   expect(first.paths.length).toBeGreaterThan(0);

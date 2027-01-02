@@ -19,7 +19,7 @@ const start = START.changes.reduce(step, opening(board)),
 
 describe('picking a facade for a deck', () => {
   it('starts with brick on every deck, and brings back brick by leaving nothing behind', () => {
-    expect(DECK_FACADES).toEqual(['brick', 'fins', 'plants', 'panels', 'neighbors']);
+    expect(DECK_FACADES).toEqual(['brick', 'slats', 'fins', 'plants', 'panels', 'neighbors']);
     for (const b of decks) expect(facadeOf(b)).toBe('brick');
     expect(step(start, pick('brick'))).toBe(start);
     const S = after(pick('fins'), pick('brick'));
@@ -27,7 +27,7 @@ describe('picking a facade for a deck', () => {
   });
 
   it('changes that deck and no other, and no height, footprint, level or space', () => {
-    for (const to of ['fins', 'plants', 'panels', 'neighbors']) {
+    for (const to of ['slats', 'fins', 'plants', 'panels', 'neighbors']) {
       const S = after(pick(to));
       expect(has(S)).toBe(to);
       for (const b of decks) if (b.id !== id) expect(has(S, b.id)).toBe('brick');
@@ -98,7 +98,7 @@ describe('picking a front for the parking in a building', () => {
     fronts = (S) => frontsOf(show(S).P[b.id]);
 
   it('matches the building until another one is picked, and brings that back by leaving nothing behind', () => {
-    expect(PARKING_FRONTS).toEqual(['match', 'panels', 'plants', 'brick', 'fins']);
+    expect(PARKING_FRONTS).toEqual(['match', 'slats', 'panels', 'plants', 'brick', 'fins']);
     const S = after(park(1));
     expect(has(S, b.id)).toBe('match');
     expect(step(S, front('match'))).toBe(S);

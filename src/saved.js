@@ -26,6 +26,9 @@ export const OPENING = 3;
 /** Changes point at buildings and lots by their place in the list, so they only fit the design they were made on. */
 const mark = (data) => hash([data.buildings.map((b) => [b.n, b.h]), data.lots.map((l) => [l.z, l.p])]);
 
+const good = (data, s) => !!s && (s.mark === mark(data) || FITS.includes(s.mark)) && Array.isArray(s.changes);
+const known = (s) => s.changes.filter((c) => c && typeof c.do === 'string');
+
 const read = (key) => {
   try {
     return JSON.parse(localStorage.getItem(key));
@@ -36,7 +39,7 @@ const read = (key) => {
 
 export function load(data) {
   const s = read(KEY);
-  return s && (s.mark === mark(data) || FITS.includes(s.mark)) && Array.isArray(s.changes) ? s.changes.filter((c) => c && typeof c.do === 'string') : [];
+  return good(data, s) ? known(s) : [];
 }
 
 /** Which layout the saved changes were made on. The newest one when there are none. */
@@ -62,4 +65,27 @@ export function forget() {
   } catch {
     // nothing to forget
   }
+}
+
+// ---- Layouts that were saved under a name
+
+const LAYOUTS = 'merrick-lab-layouts';
+const all = () => (Array.isArray(read(LAYOUTS)) ? read(LAYOUTS) : []);
+const keep = (list) => {
+  try {
+    localStorage.setItem(LAYOUTS, JSON.stringify(list));
+    return true;
+  } catch {
+    return false; // storage is off or full
+  }
+};
+/** The saved layouts that fit this board, the last one first: { name, opening, changes } for each. */
+export const layouts = (data) => all().filter((s) => good(data, s) && typeof s.name === 'string').map((s) => ({ name: s.name, opening: s.opening ?? 1, changes: known(s) })).reverse();
+/** Saves the board under a name, in place of the layout that had it. False when the browser keeps nothing. */
+export const saveLayout = (data, name, changes, opening) => keep([...all().filter((s) => s?.name !== name), { name, mark: mark(data), opening, changes }]);
+export const dropLayout = (name) => keep(all().filter((s) => s?.name !== name));
+/** A name that no layout has yet, for who types none. */
+export function freeName(data) {
+  const had = new Set(layouts(data).map((s) => s.name));
+  for (let n = 1; ; n++) if (!had.has(`Layout ${n}`)) return `Layout ${n}`;
 }
