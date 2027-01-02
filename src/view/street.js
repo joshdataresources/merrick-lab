@@ -7,7 +7,7 @@ import { inside } from '../layout/edits.js';
 import { carAt } from '../life/life.js';
 import { ground as area } from '../life/roads.js';
 import { size } from '../scene/cameras.js';
-import { LEVEL, onMap } from '../scene/design.js';
+import { LEVEL, onMap, rampAt } from '../scene/design.js';
 import { parkGround } from '../scene/garden.js';
 import { pcam, stage } from '../scene/renderer.js';
 import { crosswalks, offRoad } from './curb.js';
@@ -46,12 +46,15 @@ export function setEye(ft) {
 let ground, // [[polygon, box, height, what it is], …]
   safe; // whether a point is on a sidewalk or a crosswalk
 function under([x, y]) {
-  ground = ground || ['brick', 'walk', 'bike', 'road'].flatMap((k) =>
+  ground = ground || ['brick', 'walk', 'ramp', 'bike', 'road'].flatMap((k) =>
     app.design.land[k].map((p) => p.map(pairs)).map((p) => [p, [0, 1].flatMap((i) => [Math.min(...p[0].map((c) => c[i])), Math.max(...p[0].map((c) => c[i]))]), LEVEL[k], k]));
   return ground.find(([p, b]) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inside(p, [x, y]));
 }
 /** How high the sidewalk or the street is at a point of the board, or nothing where there is neither. */
-export const footing = (at) => under(at)?.[2] ?? null;
+export function footing(at) {
+  const on = under(at);
+  return on ? ((on[3] === 'ramp' ? rampAt(at) : null) ?? on[2]) : null;
+}
 /** The same, and the ground of a park: once on the street, one can walk into it. */
 export const underfoot = (at) => footing(at) ?? parkGround(at);
 
@@ -61,7 +64,7 @@ export const holds = (at, y) => Math.abs((underfoot(at) ?? Infinity) - y) <= CLI
 /** Where one starts from a point of the board: there, or on the nearest sidewalk or crosswalk when it is in the road. */
 export function start(at) {
   if (!safe) {
-    const walks = area(['brick', 'walk'].flatMap((k) => app.design.land[k].map((p) => p.map(pairs)))),
+    const walks = area(['brick', 'walk', 'ramp'].flatMap((k) => app.design.land[k].map((p) => p.map(pairs)))),
       crossing = crosswalks(app.design.paint.white);
     safe = (p) => walks(p) || crossing(p);
   }

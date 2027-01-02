@@ -30,6 +30,7 @@ export const PALETTE = {
   bike: '#5d7f74', // bike lanes, asphalt with a tint
   paving: '#b3afa8', // concrete sidewalks
   brick: '#9a6a58', // brick pavers
+  tactile: '#c4963c', // the strips with bumps where a sidewalk goes down to the street
   grass: '#64793f',
   open: '#b5ab98', // open lots, bare ground
   far: '#48602f', // trees far past the edge of the board

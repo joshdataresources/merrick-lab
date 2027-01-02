@@ -46,7 +46,7 @@ const cloudy = (list, r) => (v) => list.forEach(([n, big]) => spots(v, n, big, r
 export const KIND = {
   ...of('grass', 'grass land'),
   ...of('road', 'road bike lots'),
-  ...of('slabs', 'paving'),
+  ...of('slabs', 'paving tactile'),
   ...of('pavers', 'brick civic-paver'),
   ...of('earth', 'open infield'),
   ...of('shingle', 'roof roof-b civic-shingle civic-brownroof'),

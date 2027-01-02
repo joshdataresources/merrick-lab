@@ -4,12 +4,13 @@
 import THREE from '../three-global.js';
 import { app, onBoard } from '../app.js';
 import { pairs } from '../layout/clip.js';
+import { bollards, points } from '../layout/corners.js';
 import { inside } from '../layout/edits.js';
 import { bounds } from '../layout/shape.js';
 import { BENCH, beside } from '../layout/parks.js';
 import { NAMED } from '../layout/streets.js';
 import { FROM } from '../scene/cameras.js';
-import { fromMap, onMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
+import { fromMap, onMap, placed, rampAt, ROAD_Y, WALK_Y } from '../scene/design.js';
 import { allParks, hasOwnPaths, lawnOf, parkGround, planOf } from '../scene/garden.js';
 import { garagesNow, gateNow } from '../scene/decks.js';
 import { scene } from '../scene/renderer.js';
@@ -21,7 +22,7 @@ import { BODIES } from './carbodies.js';
 import { crowd, sidewalks } from './crowd.js';
 import { dressed, fleet, FLEET } from './fleet.js';
 import { folk } from './folk.js';
-import { ARM, lampMesh, playground, signMesh, smallLamps } from './furniture.js';
+import { ARM, bollardMesh, lampMesh, playground, signMesh, smallLamps } from './furniture.js';
 import { JOINTS, pose, stand, STEP, stride } from './gait.js';
 import { CARS, many, moving } from './models.js';
 import { libraryParking } from '../layout/library.js';
@@ -37,7 +38,7 @@ import { stallsOf } from '../layout/stalls.js';
 /** Things that move are drawn apart from the rest: on this layer. The Render look lays them over its still picture. */
 export const LAYER = 1;
 const COUNT = { cars: 110, people: 420, birds: 16 },
-  CLOSE = 0.85, // px for each ft. Closer than this the people show
+  CLOSE = 0.85, // px for each ft. Closer than this the people and the bollards show
   SHADOW = 26, // ft. The longest shadow someone has
   LONGEST = 5.5, // ft. The same for a car, for each ft of its height
   PAINT = ['#d8dadb', '#f4f4f2', '#3b3f45', '#8d9298', '#a92f2a', '#2c5a94', '#23262a', '#7d8f7a', '#c9a24b', '#5b7f9b', '#b5532c', '#e4e1d8'],
@@ -52,7 +53,8 @@ let G = null, // everything that is only there with the town life, in the design
   L = null, // the lamps. In the Render look they light the town, so they are always there and in its export
   parts = null,
   roads,
-  posts, // where the lamps, the lights and the signs stand
+  posts, // where the lamps, the lights, the signs and the bollards stand
+  onRoad,
   paths,
   cars,
   people,
@@ -143,7 +145,7 @@ function light() {
   L = new THREE.Group();
   L.name = 'lamps';
   const here = placed();
-  here.add(lampMesh(posts.lamps));
+  here.add(lampMesh(posts.lamps), (L.bars = bollardMesh(posts.bollards)));
   L.add(here);
   if (app.look) {
     const small = parkLamps(),
@@ -371,8 +373,8 @@ function gather(dt = 0) {
   }
   people.people.forEach((p, i) => {
     const at = people.at(p),
-      h = p.link?.over ? ROAD_Y : WALK_Y;
-    // up and down the curb in half a step
+      h = rampAt(at) ?? (p.link?.over && onRoad(at) ? ROAD_Y : WALK_Y);
+    // down a ramp, and up and down a curb in half a step
     p.h = p.h === undefined ? h : p.h + Math.max(-2 * dt, Math.min(2 * dt, h - p.h));
     crew.put(i, at, p.h + 0.05, p.tall, (list, o) => {
       const t = (p.gone / (STEP * p.tall)) * Math.PI;
@@ -523,6 +525,8 @@ export function show() {
   const above = app.detail && !app.street;
   G.visible = present() && !(above && !app.detail.park);
   L.visible = app.look ? !(above && !app.detail.park) : G.visible;
+  // on the map the bollards are as small as people, so they show from as close. In the Render look they have shadows, so they stay
+  L.bars.visible = !!(app.look || app.street || scaleNow() > CLOSE);
   // the blocks under them fade while the lots are worked on, and around a park that is designed
   const shown = app.S.layer !== 'lot' && !above;
   for (const m of [parts.below, ...parts.parked.map(([, m]) => m)]) m.mesh.visible = shown;
@@ -560,16 +564,19 @@ export function tick() {
 export function init() {
   still = matchMedia('(prefers-reduced-motion: reduce)');
   const land = (...keys) => ground(keys.flatMap((k) => app.design.land[k].map((p) => p.map(pairs)))),
-    at = { walk: land('walk', 'brick'), drive: land('road', 'bike') };
-  roads = roadsFrom(app.design.ways, app.design.base.map((v) => v / 10), land('road'));
-  paths = sidewalks(roads, at.walk);
+    at = { walk: land('walk', 'brick'), drive: land('road', 'bike'), ramp: land('ramp') },
+    path = [...app.design.land.bike.map((p) => p.map(pairs)), ...app.design.ramps.bike.map((f) => [points(f).map((p) => p.slice(0, 2))])];
+  onRoad = land('road');
+  roads = roadsFrom(app.design.ways, app.design.base.map((v) => v / 10), onRoad);
+  const bars = bollards(app.design.ramps.lines, ground(path));
+  paths = sidewalks(roads, land('walk', 'brick', 'ramp'));
   // no lamp stands where cars drive into the parking under the main park
   const door = app.board.stays.find((s) => s.under)?.under.door,
     off = ([x, y]) => {
       const [[a, b], [c]] = door.line;
       return x > a - 3 && x < c + 3 && (y - b) * door.n[1] > 0 && (y - b) * door.n[1] < 50;
     };
-  posts = { lamps: lamps(roads.streets, paths, { ...at, walk: (p) => at.walk(p) && !(door && off(p)) }, Array.from({ length: app.design.trees.length / 5 }, (_, i) => app.design.trees.slice(i * 5, i * 5 + 2))), signs: signs(roads, at, NAMED) };
+  posts = { lamps: lamps(roads.streets, paths, { ...at, walk: (p) => at.walk(p) && !(door && off(p)) }, Array.from({ length: app.design.trees.length / 5 }, (_, i) => app.design.trees.slice(i * 5, i * 5 + 2))), signs: signs(roads, at, NAMED), bollards: bars.map((p) => [...p, rampAt(p) ?? WALK_Y]) };
   cars = traffic(roads, COUNT.cars, rnd, CARS, at.drive);
   // more people on the wider streets and near the station
   const [sx, sy] = [518, -330];
@@ -577,7 +584,7 @@ export function init() {
     const [x, y] = along(p, p.len / 2),
       d = Math.hypot(x - sx, y - sy);
     return (p.street.w >= 90 ? 0.5 : p.street.w >= 45 ? 3 : p.street.w >= 30 ? 1.6 : 0.25) * (0.25 + 1.5 * Math.exp(-d / 700));
-  });
+  }, bars);
   // some time goes by, so nobody starts on a crossing
   for (let i = 0; i < 160; i++) (cars.step(0.1), people.step(0.1));
   rebuild();
@@ -590,4 +597,4 @@ export const carAt = (at) => (present() ? cars.inside(at, 1.5) : undefined);
 /** The cars that move: { id, at, v, big }, in ft and s. */
 export const driving = () => (alive() && G.visible ? cars.cars.map((c) => ({ id: c.id, at: cars.at(c), v: c.v, big: c.big, long: c.long })) : []);
 /** For the tests. */
-export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.spots.length, shown: !!G?.visible, drops: G?.visible && parts.close ? parts.water.mesh.count : 0, close: !!parts?.close, drawn: parts?.crew.drawn(), fleet: parts && { map: parts.kinds.reduce((a, k) => a + k.mesh.count, 0), moving: parts.motor?.drawn(), parked: parts.lot?.drawn() }, time, posts: posts && { lamps: posts.lamps.length, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });
+export const stats = () => ({ cars: cars?.cars.length, people: people?.people.length, parked: parts?.spots.length, shown: !!G?.visible, drops: G?.visible && parts.close ? parts.water.mesh.count : 0, close: !!parts?.close, drawn: parts?.crew.drawn(), fleet: parts && { map: parts.kinds.reduce((a, k) => a + k.mesh.count, 0), moving: parts.motor?.drawn(), parked: parts.lot?.drawn() }, time, posts: posts && { lamps: posts.lamps.length, bollards: posts.bollards, bars: !!L?.visible && L.bars.visible, lights: posts.signs.lights.length, stops: posts.signs.stops.map((s) => [...s.at, ...s.way]) }, first: cars && cars.at(cars.cars[0]) });

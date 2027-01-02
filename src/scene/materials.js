@@ -16,7 +16,7 @@ const BRIGHT = { ...TOWN.decks, ...TOWN.civic };
 /** The windows that are lit at night on the map, as those of the other buildings are. */
 const LIT = new THREE.Color(1, 0.78, 0.45).multiplyScalar(0.85);
 const NAMES =
-  'land side road paving lots grass house house-b house-c house-d roof roof-b crown crown-b crown-c trunk now rail3d water pool edge g0 com deck open white zT5 zT4 zT3 zT1 zcommercial zdeck zpublic zpark zchurch ushops uhomes uoffices uparking inside plan brick bike paint-white paint-yellow lot meas lots3d join wave-a wave-b'.split(' ');
+  'land side road paving lots grass house house-b house-c house-d roof roof-b crown crown-b crown-c trunk now rail3d water pool edge g0 com deck open white zT5 zT4 zT3 zT1 zcommercial zdeck zpublic zpark zchurch ushops uhomes uoffices uparking inside plan brick bike tactile paint-white paint-yellow lot meas lots3d join wave-a wave-b'.split(' ');
 
 /** Reads both sets from the styles, whatever the panels look like: light ones for the day and dark ones for the night. */
 function readColors() {

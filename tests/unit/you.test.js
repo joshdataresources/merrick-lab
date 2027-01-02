@@ -9,7 +9,7 @@ import { data } from './helpers.js';
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647,
   shapes = (k) => data.land[k].map((p) => p.map(pairs)),
   road = ground(shapes('road')),
-  walk = ground([...shapes('walk'), ...shapes('brick')]),
+  walk = ground([...shapes('walk'), ...shapes('brick'), ...shapes('ramp')]),
   drive = ground([...shapes('road'), ...shapes('bike')]),
   roads = roadsFrom(data.ways, data.base.map((v) => v / 10), road),
   KINDS = [{ long: 15.8, share: 90 }, { long: 38, share: 10, big: true }],

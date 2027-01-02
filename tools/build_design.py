@@ -17,6 +17,7 @@ from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, P
 from shapely.ops import linemerge, nearest_points, unary_union
 from shapely.strtree import STRtree
 
+from corners import round_off
 from fit_lots import fit, REACH, street_edge
 from walking import FT, ROOT, raw as rhino, walk
 
@@ -725,6 +726,12 @@ def beside(line, width):
 ways = [(l, w, beside(l, w)) for l, w in centerlines()]
 print("centerlines:", len(ways), "pieces,", round(sum(l.length for l, _, _ in ways)), "ft,", sum(1 for _, _, s in ways for q in s if q), "sidewalks")
 
+# the corners get round, with ramps (the user, 2027-01-01). All of it is in corners.py
+trees = [list(x) for x in trees]
+asphalt = land["road"]
+land, ramps = round_off(land, paint["white"], ways, [(-4, y0 - 21, 14, y1 + 25) for _, y0, _, y1 in SCHOOL_DRIVE], frame, unary_union([every, edges]), trees)
+paint = {k: g.difference(unary_union([asphalt.difference(land["road"]), land["ramp"]]).buffer(0.1)) for k, g in paint.items()}  # no line of the street goes on over a curb
+
 
 def trim(faces, lot):
     """Faces of a park, cut off where its lot ends."""
@@ -920,7 +927,9 @@ data = {
     "lots": lots,
     "edge": rings(edge, 3000, 3),
     "houses": [c for h in houses for c in h],
-    "land": {k: rings(g, 10 if k in ("walk", "bike") else 40, 0 if k == "walk" else 0.3) for k, g in land.items()},
+    "land": {k: rings(g, 10 if k in ("walk", "bike", "ramp") else 40, 0.3 if k in ("drive", "paving", "brick") else 0) for k, g in land.items()},
+    # faces as [x, y, how far up from the street to the sidewalk in hundredths, …], and the lines where the bollards stand
+    "ramps": {k: [[c for p in f for c in (t(p[0]), t(p[1]), *(round(100 * h) for h in p[2:]))] for f in v] for k, v in ramps.items()},
     "paint": {k: rings(g, 1, 0.25) for k, g in paint.items()},
     "inside": {k: rings(g, 1 if k in paint else 40, 0.25 if k in paint else 0.5) for k, g in inside.items()},
     "blocks": [[[c for q in list(r.coords)[:-1] for c in (t(q[0]), t(q[1]))] for r in (g.exterior, *g.interiors)] for g in grounds],

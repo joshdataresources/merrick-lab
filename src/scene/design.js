@@ -4,6 +4,7 @@ import THREE from '../three-global.js';
 import { app } from '../app.js';
 import { toMap } from '../view/north.js';
 import { common, minus, overlap, pairs, polyArea } from '../layout/clip.js';
+import { cheeks, points, slopes } from '../layout/corners.js';
 import { isInfield } from '../layout/design.js';
 import { landmark } from '../look/landmarks.js';
 import { groundOf, housesGone, inside, onGround, staysGone, treesLeft } from '../layout/edits.js';
@@ -34,8 +35,8 @@ import { pushShops } from './shops.js';
 // Heights of the ground, in ft. They keep the layers apart and make a curb. A look, not a measurement.
 export const ROAD_Y = 0.3,
   WALK_Y = 0.8,
-  /** How high one stands on each kind of ground outside the lots. The bike path is a part of the sidewalk. */
-  LEVEL = { road: ROAD_Y, bike: WALK_Y, walk: WALK_Y, brick: WALK_Y };
+  /** How high one stands on each kind of ground outside the lots. The bike path is a part of the sidewalk. A ramp goes down from there, see rampAt(). */
+  LEVEL = { road: ROAD_Y, bike: WALK_Y, walk: WALK_Y, brick: WALK_Y, ramp: WALK_Y };
 const TILE_Y = 0.8, // lots are level with the sidewalk
   COVER_Y = 1; // a zone's color over the paving on a lot that keeps it
 const FLAT_Y = 1, // surface parking
@@ -258,6 +259,35 @@ function wearOf(D, { road, walk, bike, brick }) {
   return worn(ways, road, { road: onRoad, walk: anyOf([...walk, ...bike, ...brick]), frame }, { road: ROAD_Y + 0.13, walk: WALK_Y + 0.02 });
 }
 
+let slope;
+/** How high a ramp at a street corner is at a point, in ft, or null where there is none. */
+export function rampAt(p) {
+  slope = slope || slopes(app.design.ramps);
+  const h = slope(p);
+  return h === null ? null : ROAD_Y + h * (WALK_Y - ROAD_Y);
+}
+/** Whether a ramp goes on from a side of the sidewalk, which is not a curb there. at: its middle, in the scene. */
+const atRamp = ([x, z]) => [[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([u, v]) => rampAt([x + u, v - z]) !== null);
+
+/** A face of a ramp as triangles, because some go around the bike path. */
+function pieces(f) {
+  const p = points(f);
+  return THREE.ShapeUtils.triangulateShape(p.map(([x, y]) => new THREE.Vector2(x, y)), []).map((t) => t.map((i) => p[i]));
+}
+/** The ramps, with the strips that one feels underfoot. */
+function pushRamps(walk, bike) {
+  const R = app.design.ramps,
+    strips = acc(),
+    put = (A, list, more = 0) => list.forEach((p) => pushFace(A, p.map(([x, y, h]) => [x, y, ROAD_Y + h * (WALK_Y - ROAD_Y) + more]), true));
+  // something lies under them, or the grass would show between two of their faces. Far enough down that it does not show through
+  for (const p of app.design.land.ramp) pushFlat(walk, inScene(p.map(pairs)), 0.05, -1);
+  for (const f of R.walk) put(walk, pieces(f));
+  for (const f of R.bike) put(bike, pieces(f));
+  for (const f of R.strip) put(strips, pieces(f), 0.06);
+  put(walk, cheeks(R));
+  return mesh(strips, surface('tactile'), { order: 2 });
+}
+
 /** What stays the same when buildings change. */
 export function buildDesignContext() {
   const D = app.design;
@@ -281,15 +311,19 @@ export function buildDesignContext() {
   G.add(mesh(land, surface('grass'), { order: 5 }));
   // streets, then the sidewalk up to the lots with the bike path in it, a curb higher. Then what is on the lots that keep theirs
   const shapes = {},
+    layers = {},
+    COLOR = { road: 'road', bike: 'bike', walk: 'paving', brick: 'brick', drive: 'road', paving: 'paving' },
     clay = acc();
-  for (const [key, color, y] of [['road', 'road', ROAD_Y], ['bike', 'bike', LEVEL.bike], ['walk', 'paving', WALK_Y], ['brick', 'brick', WALK_Y + 0.1], ['drive', 'road', 0.5], ['paving', 'paving', 0.6]]) {
+  for (const [key, y] of [['road', ROAD_Y], ['bike', LEVEL.bike], ['walk', WALK_Y], ['brick', WALK_Y + 0.1], ['drive', 0.5], ['paving', 0.6]]) {
     const A = acc();
     shapes[key] = D.land[key].map((p) => p.map(pairs));
-    for (const p of shapes[key]) key === 'walk' || key === 'bike' ? pushPrism(A, inScene(p), 0, y) : pushFlat(key === 'paving' && isInfield(p) ? clay : A, inScene(p), y, -1);
+    for (const p of shapes[key]) key === 'walk' || key === 'bike' ? pushPrism(A, inScene(p), 0, y, { skip: atRamp }) : pushFlat(key === 'paving' && isInfield(p) ? clay : A, inScene(p), y, -1);
     // the path goes on under the edge of the sidewalk, or the ground would show between the two
     if (key === 'bike') for (const p of seams(shapes.bike, D.land.walk.map((q) => q.map(pairs)))) pushPrism(A, inScene(p), 0, y - 0.02);
-    G.add(mesh(A, surface(color), { order: { road: 4, drive: 2, paving: 2 }[key] || 3 }));
+    layers[key] = A;
   }
+  G.add(pushRamps(layers.walk, layers.bike));
+  for (const key in layers) G.add(mesh(layers[key], surface(COLOR[key]), { order: { road: 4, drive: 2, paving: 2 }[key] || 3 }));
   G.add(mesh(clay, surface('infield'), { order: 2 }));
   const street = boxed(shapes.road);
   for (const k of ['white', 'yellow']) {

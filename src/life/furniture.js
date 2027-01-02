@@ -56,6 +56,21 @@ export function lampMesh(list) {
   return g;
 }
 
+/** Posts that keep cars off the corners, as [x, y, the ground they stand on]: steel, with a round top and a light band. */
+export function bollardMesh(list) {
+  const g = new THREE.Group(),
+    at = list.map(([x, y, h]) => [x, y, h - 0.1, [1, 0]]),
+    steel = paint('#3c444b'),
+    r = 0.28;
+  g.add(
+    put(new THREE.CylinderGeometry(r, r, 3.1, 12, 1, true).translate(0, 1.55, 0), steel, at),
+    put(new THREE.SphereGeometry(r, 12, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 3.1, 0), steel, at),
+    put(new THREE.CylinderGeometry(r + 0.02, r + 0.02, 0.22, 12, 1, true).translate(0, 2.7, 0), paint('#d9dcd8'), at, false),
+  );
+  g.name = 'bollards';
+  return g;
+}
+
 /**
  * The small ones, only in the Render look: lanterns on posts in the parks, as [x, y, the ground they stand on], and round lamps
  * that hang from a ceiling, as [x, y, the floor under them, the ceiling].

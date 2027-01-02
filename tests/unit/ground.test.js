@@ -26,7 +26,7 @@ describe('the streets', () => {
 });
 
 describe('the sidewalks', () => {
-  const walked = (p) => at(p).some((k) => k === 'walk' || k === 'bike');
+  const walked = (p) => at(p).some((k) => ['walk', 'bike', 'ramp'].includes(k));
 
   it('have no holes where the model has a driveway to nowhere', () => {
     for (const p of [[-61, -612], [-54, -612], [-49, -612], [402, -262], [430, -282], [464, -275], [8, -544], [9.5, -282.5]]) expect(walked(p), `${p}`).toBe(true);

@@ -7,7 +7,7 @@ import { data } from './helpers.js';
 
 const shapes = (k) => data.land[k].map((p) => p.map(pairs)),
   road = ground(shapes('road')),
-  walk = ground([...shapes('walk'), ...shapes('brick')]),
+  walk = ground([...shapes('walk'), ...shapes('brick'), ...shapes('ramp')]),
   roads = roadsFrom(data.ways, data.base.map((v) => v / 10), road);
 
 describe('the start on the street', () => {

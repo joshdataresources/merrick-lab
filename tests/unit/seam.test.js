@@ -27,6 +27,14 @@ describe('the slit beside the bike path', () => {
     expect(left).toBeLessThan(0.02 * slits);
   });
 
+  it('is not closed over a ramp, which lies lower', () => {
+    const ramp = boxed(data.land.ramp.map((p) => p.map(pairs))),
+      over = strips.filter(([[a, b, c, d]]) => [0.1, 0.5, 0.9].some((t) => has(ramp, [0, 1].map((k) => ((a[k] + d[k]) / 2) * (1 - t) + ((b[k] + c[k]) / 2) * t))));
+    expect(strips.length).toBeGreaterThan(50);
+    // one may be half a foot too long, where it ends
+    expect(over.length).toBeLessThan(0.03 * strips.length);
+  });
+
   it('is not closed over the street', () => {
     const wide = strips.filter((s) => has(R, [0, 1].map((k) => s[0].reduce((m, p) => m + p[k] / 4, 0))));
     expect(wide.length).toBeLessThan(0.01 * strips.length);

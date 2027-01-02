@@ -90,9 +90,9 @@ const named = (s, names) => nameOf(s.pts[0], s.pts[s.pts.length - 1], s.w, names
 /**
  * { lights, stops }. Each has at: where its post stands, way: where the cars it is for go, and name: the street they come to,
  * where it is known. A light also has arm: ft from the post to over the middle of the lane, and heads: how far along the arm
- * each of its lights hangs.
+ * each of its lights hangs. ramp(p): whether a point is where the sidewalk goes down to the street.
  */
-export function signs({ lanes }, { drive }, names) {
+export function signs({ lanes }, { drive, ramp = () => false }, names) {
   const lights = [],
     stops = [];
   for (const l of lanes) {
@@ -105,7 +105,12 @@ export function signs({ lanes }, { drive }, names) {
       post = (far) => {
         const p = [x + dx * far, y + dy * far],
           o = until(p, right, 40, (q) => !drive(q) && !drive([q[0] + right[0] * 2, q[1] + right[1] * 2]));
-        return o === null ? null : { at: [p[0] + right[0] * (o + CURB), p[1] + right[1] * (o + CURB)], off: o + CURB };
+        if (o === null) return null;
+        // not on a ramp, but behind it
+        let off = o + CURB;
+        const at = () => [p[0] + right[0] * off, p[1] + right[1] * off];
+        while (ramp(at()) || (off > o + CURB && drive(at()))) off += 0.5;
+        return { at: at(), off };
       };
     if (l.stop) {
       const p = post(-3);

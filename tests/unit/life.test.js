@@ -10,7 +10,7 @@ import { data } from './helpers.js';
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647,
   shapes = (k) => data.land[k].map((p) => p.map(pairs)),
   street = [...shapes('road'), ...shapes('bike')],
-  walks = [...shapes('walk'), ...shapes('brick')],
+  walks = [...shapes('walk'), ...shapes('brick'), ...shapes('ramp')],
   on = (polys, [x, y], slack = 0) => polys.some((p) => [[0, 0], [slack, 0], [-slack, 0], [0, slack], [0, -slack]].some(([a, b]) => inside(p, [x + a, y + b]))),
   boxed = (polys) => polys.map((p) => [p, ...[0, 1].flatMap((k) => [Math.min(...p[0].map((c) => c[k])), Math.max(...p[0].map((c) => c[k]))])]),
   within = (list, [x, y]) => list.some(([p, a, b, c, d]) => x >= a && x <= b && y >= c && y <= d && inside(p, [x, y])),

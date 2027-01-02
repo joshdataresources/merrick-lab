@@ -5,7 +5,9 @@ import { along, beside, green, greenLeft, track, trimmed } from './roads.js';
 const PACE = 4.4,
   CLEAR = 3, // ft from the middle of someone to the middle of whoever walks around them
   SEES = 16, // ft ahead, where they start to step aside
-  TURN = 3.4; // how fast they turn around a corner, in a second
+  TURN = 3.4, // how fast they turn around a corner, in a second
+  POST = 1.35, // ft from the middle of someone to the middle of a bollard they pass
+  EARLY = 5; // ft before it, where they start to go around
 
 /**
  * The sidewalks: a path along each side of each street that has one, the widest where there are two. walk(p): true where a point
@@ -41,8 +43,28 @@ export function sidewalks({ streets }, walk) {
   return paths;
 }
 
-/** draw(path): how many people a sidewalk draws, against the others. */
-export function crowd(paths, n, rnd, draw) {
+/** How far to the right someone at p steps who walks along d, so as not to walk into one of some posts. */
+export function past([x, y], [dx, dy], posts) {
+  let left = 0,
+    right = 0;
+  for (const [a, b] of posts) {
+    const ahead = Math.abs((a - x) * dx + (b - y) * dy),
+      side = (a - x) * dy - (b - y) * dx,
+      far = Math.abs(side);
+    if (ahead >= EARLY || far >= POST) continue;
+    const k = Math.min(1, (EARLY - ahead) / (EARLY - 1)),
+      by = (POST - far) * k * k * (3 - 2 * k);
+    side > 0 ? (left = Math.max(left, by)) : (right = Math.max(right, by));
+  }
+  return right - left;
+}
+
+/** draw(path): how many people a sidewalk draws, against the others. posts: what they walk around, as [[x, y], …]. */
+export function crowd(paths, n, rnd, draw, posts = []) {
+  const near = new Map(),
+    cell = (x, y) => `${Math.floor(x / 20)} ${Math.floor(y / 20)}`;
+  for (const q of posts)
+    for (const k of new Set([-EARLY - 3, EARLY + 3].flatMap((u) => [-EARLY - 3, EARLY + 3].map((v) => cell(q[0] + u, q[1] + v))))) near.set(k, [...(near.get(k) || []), q]);
   const pick = (list, share) => {
       let k = rnd() * list.reduce((a, x) => a + share(x), 0);
       return list.find((x) => (k -= share(x)) <= 0) || list[list.length - 1];
@@ -116,8 +138,12 @@ export function crowd(paths, n, rnd, draw) {
   /** Where the paths have someone, and the way they go there. */
   function on(p) {
     const [x, y, dx, dy] = along(p.on, p.s),
-      off = offset(p) + p.dodge;
-    return [x + dy * off, y - dx * off, dx * p.way, dy * p.way];
+      off = offset(p) + p.dodge,
+      to = [x + dy * off, y - dx * off],
+      way = [dx * p.way, dy * p.way],
+      at = near.get(cell(...to)),
+      aside = at ? past(to, way, at) : 0;
+    return [to[0] + way[1] * aside, to[1] - way[0] * aside, ...way];
   }
   /** you: where someone stands, as [x, y], or nothing. */
   function step(dt, you = null) {
