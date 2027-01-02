@@ -15,6 +15,8 @@ export const DEFAULTS = {
   hour: 15,
   layer: 'mass', // what the tools work on: the buildings and parking ('mass'), or the lots under them ('lot')
   fit: 'lot', // what a new block fills: the whole 'lot', or the biggest straight 'box' in it
+  park: 'full', // what a new park starts with: 'grass', 'path', 'trees', or the 'full' layout
+  square: false, // new parks are laid out at right angles. It follows the switch on the card of a park
 };
 
 export const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));

@@ -102,11 +102,11 @@ export const target = hit;
 
 // ---- Dropping
 
-const block = (ids, as, at) => (as === 'park' ? { do: 'makePark', ids, kind: 'park' } : { do: 'drop', as, ids, at, fit: app.S.fit, ...floorsAt(ids[0], as) });
+const block = (ids, as, at) => (as === 'park' ? { do: 'makePark', ids, kind: 'park', start: app.S.park, ...(app.S.square && { square: true }) } : { do: 'drop', as, ids, at, fit: app.S.fit, ...floorsAt(ids[0], as) });
 let shown = '';
 /** Shows what dropping a block on some lots would give, with its size. null takes it away. */
 export function preview(ids, as, at) {
-  const key = ids ? `${as} ${app.S.fit} ${ids}` : '';
+  const key = ids ? `${as} ${as === 'park' ? app.S.park : app.S.fit} ${ids}` : '';
   if (key === shown) return;
   shown = key;
   if (as === 'label') return;

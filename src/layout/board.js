@@ -23,7 +23,7 @@ import { canDrive, hasGate } from './gate.js';
 import { PART } from './garage.js';
 import { RAMPS } from './ramps.js';
 import { HOME, homeFloors, homeOn, HOME_LOOKS } from './homes.js';
-import { PARKS, startsWith } from './parks.js';
+import { PARKS, STARTS, startsWith } from './parks.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
 import { freed, mainNow, MAINS, ownUses, stacked, stackFits, stackOf, useOn, USES } from './uses.js';
 
@@ -868,11 +868,14 @@ const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', 
 
 const isKind = (kind) => Object.hasOwn(PARKS, `${kind}`);
 /** What a park can have, or not. */
-const HAS = ['trees', 'bushes', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed'];
+const HAS = ['trees', 'bushes', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed', 'square'];
 /** What one with parking under it has, whatever its type is: how many levels, its steps, how far that goes in, and what a deck has. */
 const UNDER = ['raised', 'steps', 'deep', 'facade', ...SLAT_LOOKS, 'gate'];
-/** What a park of some kind starts with. seed: which arrangement, so lots side by side do not look alike. */
-const laid = (c, kind, seed = c.id + 1) => ({ ...Object.fromEntries(HAS.map((k) => [k, undefined])), kind, seed, ...startsWith(kind, c.foot, seed) });
+/**
+ * What a park of some kind starts with. seed: which arrangement, so lots side by side do not look alike. square: at right angles.
+ * start: one of STARTS, or all of it.
+ */
+const laid = (c, kind, { seed = c.id + 1, square, start } = {}) => ({ ...Object.fromEntries(HAS.map((k) => [k, undefined])), kind, seed, square: square || undefined, ...((Object.hasOwn(STARTS, `${start}`) && STARTS[start]) || startsWith(kind, c.foot, seed)) });
 
 /** A lot without what it got when it was made a park, or when its park was erased. */
 function unmade(c) {
@@ -884,13 +887,17 @@ function unmade(c) {
  * Lots that become a park. What stands on them goes, also what is there today, and a building that reaches over onto another
  * lot is cut back to that one. House lots stay what they are, and so does what is protected. kind: one of PARKS, which comes
  * with paths and more. A change from before there were kinds has none, and says itself whether there are paths and a fountain.
+ * start: what a new one has, one of STARTS. With that, a lot that is a park already starts over, but not one that is drawn. square: laid out at right angles.
  */
-function makePark(S, list, { paths, fountain, kind }) {
+function makePark(S, list, { paths, fountain, kind, start, square }) {
   const on = (c) => masses(S).some((b) => overlap(groundOf(b), c.foot) > 1),
-    set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !stuck(S, c) && (!c.bare || c.zone !== 'park' || on(c)));
+    to = (c) => laid(c, kind, { seed: c.zone === 'park' ? c.seed : undefined, square, start }),
+    other = (c) => isKind(kind) && start && !isDrawn(S, c) && ((v) => HAS.some((k) => String(v[k]) !== String(c[k])))(to(c)),
+    open = (c) => c.zone !== 'park' || (!c.bare && !(start && isDrawn(S, c))) || on(c) || other(c),
+    set = ids(S, list).map((i) => S.things[i]).filter((c) => c.cell && !c.main && !kept(S, c) && !stuck(S, c) && open(c));
   if (!set.length) return S;
   // it remembers its zone, to go back to. One that was painted as a park has none
-  const T = next(S, set.map((c) => ({ ...lacking(c, ['cleared']), zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(isKind(kind) ? laid(c, kind) : { ...(paths && { paths: true }), ...(fountain && { fountain: true }) }) })), { lines: {} });
+  const T = next(S, set.map((c) => ({ ...lacking(c, ['cleared']), zone: 'park', bare: true, ...(c.zone !== 'park' && { before: c.zone }), ...(isKind(kind) ? to(c) : { ...(paths && { paths: true }), ...(fountain && { fountain: true }) }) })), { lines: {} });
   return { ...follow(clearOff(T, set.flatMap((c) => c.foot)), S), made: set.map((c) => c.id) };
 }
 /** The zone that a park had before it was one, or has in the plan. Nothing when it always was a park, or for the main park. */
@@ -972,15 +979,16 @@ const isDrawn = (S, c) => c.id === S.main || S.board.stays.some((s) => s.park &&
 /**
  * What a park has. trees: false takes them all out. fountain: true puts one where it fits, a point inside the park puts it
  * there, and false takes it away. bushes, paths, benches and gazebo: true or false. kind: one of PARKS, and the park starts over with
- * what that comes with. seed: another arrangement of what it has. A drawn park has its own, and keeps it.
+ * what that comes with. seed: another arrangement of what it has. square: at right angles, or in curves. A drawn park has its own, and keeps it.
  */
 function garden(S, b, o) {
   if (!isPark(b, S.parkGone)) return S;
   const own = isDrawn(S, b),
     was = Object.fromEntries(HAS.map((k) => [k, b[k]])),
-    to = { ...was, ...(isKind(o.kind) && o.kind !== b.kind && !own && laid(b, o.kind, b.seed)) },
+    to = { ...was, ...(isKind(o.kind) && o.kind !== b.kind && !own && laid(b, o.kind, b)) },
     spot = Array.isArray(o.fountain) && o.fountain.length === 2 && o.fountain.every(Number.isFinite) && b.foot.some((p) => inside(p, o.fountain));
   if (Number.isInteger(o.seed) && o.seed > 0 && !own) Object.assign(to, { seed: o.seed, kind: to.kind ?? 'park' });
+  if (typeof o.square === 'boolean' && !own) Object.assign(to, { square: o.square || undefined, ...(o.square && { kind: to.kind ?? 'park', seed: to.seed ?? b.id + 1 }) });
   if (typeof o.trees === 'boolean') to.trees = o.trees ? undefined : false;
   for (const k of ['bushes', 'paths', 'benches', 'gazebo', 'fountain']) if (typeof o[k] === 'boolean') to[k] = o[k] || undefined;
   if (spot) to.fountain = o.fountain.map((v) => Math.round(v * 10) / 10);

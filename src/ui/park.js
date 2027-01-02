@@ -5,6 +5,7 @@ import { change } from '../changes.js';
 import { polyArea } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
 import { GAZEBO, PARKS } from '../layout/parks.js';
+import { NEXT } from '../layout/square.js';
 import { C } from '../scene/materials.js';
 import { allOf, around, mark } from '../scene/design.js';
 import { fitsAt, fountainIn, hasOwnPaths, lawnsOf, planOf, roomFor } from '../scene/garden.js';
@@ -26,6 +27,7 @@ export const marks = (c) => mark('envelope', app.street ? null : allOf(lawnsOf(c
 /** Each thing a park can have: its box, its name, and what it is called in a change. */
 const FEATURES = [['parkTrees', 'Trees', 'trees'], ['parkBushes', 'Bushes', 'bushes'], ['parkPaths', 'Paths', 'paths'], ['parkBenches', 'Benches', 'benches'], ['parkFountain', 'Fountain', 'fountain'], ['parkGazebo', 'Gazebo', 'gazebo']];
 
+const KEEPS = 'This park has the layout from your Blender design, so it stays.';
 /** What is on its card, part by part. */
 export function panel(c) {
   const { fountain, gazebo, benches, bushes } = planOf(c),
@@ -45,7 +47,9 @@ export function panel(c) {
   return [
     `<div><h3>Park features${help('What is in this park. All of it finds its own place, on open ground and off the buildings. The type on the card says which kind of park it is.', 'park features')}</h3>
       <div class="boxes many">${FEATURES.map(box).join('')}</div></div>
-      <button class="btn" data-do="shuffle" data-key="shuffle" data-tip="${own ? 'This park has the layout from your Blender design, so it stays.' : 'Puts the paths, trees, bushes, benches, fountain and gazebo in other places.'}" ${own ? 'disabled' : ''}>Shuffle the layout</button>
+      <div><h3>Arrangement${help('Organic has winding paths, and trees here and there. Right angles has straight paths, and trees in rows. The next parks you make start the same way.', 'arrangement')}</h3>
+      <div class="tabs" role="group" aria-label="Arrangement">${[['organic', 'Organic', !c.square], ['square', 'Right angles', !!c.square]].map(([k, l, is]) => `<button data-do="${k}" data-key="${k}" aria-pressed="${is && !own}" ${own ? `disabled data-tip="${KEEPS}"` : ''}>${l}</button>`).join('')}</div></div>
+      <button class="btn" data-do="shuffle" data-key="shuffle" data-tip="${own ? KEEPS : 'Puts the paths, trees, bushes, benches, fountain and gazebo in other places.'}" ${own ? 'disabled' : ''}>Shuffle the layout</button>
       ${notes.map((t) => `<p class="note">${t}</p>`).join('')}`,
     `<h3>Specifications</h3><dl>${[
       ['Type', kindOf(c).name],
@@ -70,7 +74,6 @@ export function middle(c) {
 }
 
 /** Another arrangement. seed: the number it comes from. */
-const NEXT = 1009;
 const other = (c) => (c.seed ?? c.id + 1) + NEXT;
 /** A switch was flipped. A park from before there were types gets the curved paths with the first thing that is added. */
 export function changed(e) {
@@ -83,6 +86,14 @@ export function changed(e) {
 export function shuffle() {
   const c = now();
   change({ do: 'garden', id: c.id, seed: other(c), ...(c.fountain && { fountain: true }) });
+}
+
+/** Winding paths, or straight ones at right angles. The next new park is like this one. The fountain finds its place again. */
+export function arrange(square) {
+  const c = now();
+  app.S.square = square;
+  if (!!c.square === square) return;
+  change({ do: 'garden', id: c.id, square, ...(c.fountain && { fountain: true }) });
 }
 
 /** A tap on the park puts the fountain there. */

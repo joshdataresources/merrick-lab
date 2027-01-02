@@ -43,7 +43,7 @@ const TIP = {
   orbit: ['Dragging turns the view and changes nothing on the board.'],
   building: ['Tap a lot to put a building on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
   deck: ['Tap a lot to put parking on it. Press and drag over lots to cover more than one, or drag this button onto a lot.'],
-  park: ['Tap a lot to make it a park. Press and drag over lots to make more, or drag this button onto a lot. What stands there goes. Its card has other types, and what is in it.'],
+  park: ['Tap a lot to make it a park. Press and drag over lots to make more, or drag this button onto a lot. What stands there goes. The buttons say what it starts with: only grass, a path, trees or the full layout. A park that is there already gets that too. Its card has other types, and what is in it.'],
   label: ['Tap a place to put a name there, or drag this button onto the board. Tap a label to rename it, and drag it to move it.'],
   cut: ['Tap a building to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one.', 'Tap a lot to cut it straight across there, or draw a line through it. The buttons say which way a tap cuts, and R goes to the next one. Its plain block is cut with it.'],
   merge: ['Tap two buildings side by side, or press on one and drag over the others. The first one sets the floors. The lots under them stay as they are.', 'Tap two lots side by side, or press on one and drag over the others. The first one sets the zone. Their plain blocks become one too.'],
@@ -67,6 +67,7 @@ const OPTIONS = {
   cut: { name: 'Way to cut', list: [['across', 'Straight across', ICONS.cut], ['turn', 'The other way', ICONS.cutTurn], ['angle', 'At an angle', ICONS.cutAngle]], on: () => ({ [app.cut.way]: true }), pick: (k) => cutWay(k) },
   building: FIT,
   deck: FIT,
+  park: { name: 'What a park starts with', list: [['grass', 'Grass', ICONS.grass], ['path', 'Path', ICONS.path], ['trees', 'Trees', ICONS.trees], ['full', 'Full layout', ICONS.fullPark]], on: () => ({ [app.S.park]: true }), pick: (k) => ((app.S.park = k), options()) },
 };
 /** The text for what the tools work on now. */
 const say_ = (t) => t && (t[app.S.layer === 'lot' ? 1 : 0] || t[0]);

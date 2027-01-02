@@ -107,10 +107,10 @@ export function fountainIn(c, spot = c.fountain) {
   if (!spot) return null;
   const F = app.board.fountain,
     here = site(c),
-    key = JSON.stringify([c.id, c.foot, spot, c.kind && c.seed, here.own, here.out, lawnOf(c)]);
+    key = JSON.stringify([c.id, c.foot, spot, c.kind && c.seed, c.square, here.own, here.out, lawnOf(c)]);
   if (!known.has(key)) {
     const drawnHere = spot === true && here.own === F.stay && c.foot.some((p) => inside(p, F.at)) && !here.out.some((p) => inside(p, F.at) || fromSides(F.at, [p]) < F.r),
-      at = drawnHere ? { at: F.at, s: 1, h: F.base, own: true } : (Array.isArray(spot) && fits(c.foot, F.r, spot, here)) || (c.kind && fountainSpot(c.foot, c.seed, F.r, here)) || placeIn(c.foot, F.r, here);
+      at = drawnHere ? { at: F.at, s: 1, h: F.base, own: true } : (Array.isArray(spot) && fits(c.foot, F.r, spot, here)) || (c.kind && fountainSpot(c.foot, c, F.r, here)) || placeIn(c.foot, F.r, here);
     known.set(key, at && { id: c.id, ...at });
   }
   return known.get(key);
@@ -170,7 +170,7 @@ function walked({ foot }, out) {
 }
 const plans = new Map();
 /**
- * How a park is laid out: { fountain, gazebo, hub, beds, paths, benches, bushes, rings, out }. hub: where the paths meet, which is at the
+ * How a park is laid out: { fountain, gazebo, hub, beds, paths, benches, bushes, rings, frames, out }. hub: where the paths meet, which is at the
  * fountain, or where one would stand. beds: the planted islands of a plaza. rings: the round things in it, as [[x, y], r]. out:
  * what stands there. A park from before there were kinds has straight paths, and a drawn one has its own.
  */
@@ -178,7 +178,7 @@ export function planOf(c) {
   const here = site(c),
     { out } = here,
     lawn = lawnOf(c),
-    key = JSON.stringify([c.id, c.foot, c.kind, c.seed, c.paths, c.benches, c.fountain, c.gazebo, c.bushes, here.own, out, lawn]);
+    key = JSON.stringify([c.id, c.foot, c.kind, c.seed, c.square, c.paths, c.benches, c.fountain, c.gazebo, c.bushes, here.own, out, lawn]);
   if (plans.has(key)) return plans.get(key);
   const g = !c.main && garageNow(c);
   if (g?.cut) {
@@ -192,7 +192,7 @@ export function planOf(c) {
     { foot, walk } = lawn > WALK_Y && c.paths && c.kind !== 'plaza' ? walked(g, out.slice(1)) : { foot: c.foot, walk: [] },
     made = layOut(foot, { ...c, seed: c.seed ?? c.id + 1 }, { r: app.board.fountain.r, here, fountain: fountainIn(c), ...given }),
     paths = [...walk, ...made.paths],
-    bushes = c.bushes ? bushesIn(foot, { kind: c.kind, seed: c.seed ?? c.id + 1 }, { ...made, paved: paths, out, lawn: lawnAt(c, here), edges: here.own >= 0 }) : [],
+    bushes = c.bushes ? bushesIn(foot, { kind: c.kind, seed: c.seed ?? c.id + 1, square: c.square }, { ...made, paved: paths, out, lawn: lawnAt(c, here), edges: here.own >= 0 }) : [],
     plan = { ...made, paths, bushes, gazebo: made.gazebo && { id: c.id, ...made.gazebo }, out };
   plans.set(key, plan);
   return plan;
@@ -214,7 +214,7 @@ function inParts(c, g, here) {
         // from the street straight to the steps
         way = !high && c.paths && c.kind !== 'plaza' && g.steps ? common(foot, [[[-1, 0], [1, 0], [1, 5e3], [-1, 5e3]].map(([s, d]) => g.steps.at((s * g.steps.wide) / 2, -d))].map((r) => [r])) : [],
         paths = [...walk, ...way, ...minus(made.paths, way, true)];
-      return { ...made, paths, bushes: c.bushes ? bushesIn(own, { kind: c.kind, seed }, { ...made, paved: paths, out: here.out, lawn: lawnAt(c, here) }) : [] };
+      return { ...made, paths, bushes: c.bushes ? bushesIn(own, { kind: c.kind, seed, square: c.square }, { ...made, paved: paths, out: here.out, lawn: lawnAt(c, here) }) : [] };
     },
     list = [[g.high, true], [g.low, false]].sort(([p], [q]) => size(q) - size(p)),
     first = lay(...list[0], c.gazebo),
@@ -222,7 +222,7 @@ function inParts(c, g, here) {
     low = both[list[0][1] ? 1 : 0],
     all = (k) => both.flatMap((p) => p[k]),
     gazebo = both.map((p) => p.gazebo).find(Boolean);
-  return { fountain, gazebo: gazebo && { id: c.id, ...gazebo }, hub: first.hub, beds: all('beds'), paths: all('paths'), low: new Set(low.paths), benches: all('benches'), rings: all('rings'), bushes: all('bushes'), out: here.out };
+  return { fountain, gazebo: gazebo && { id: c.id, ...gazebo }, hub: first.hub, beds: all('beds'), paths: all('paths'), low: new Set(low.paths), benches: all('benches'), rings: all('rings'), frames: all('frames'), bushes: all('bushes'), out: here.out };
 }
 /** Whether a fountain or a gazebo would fit in a park as it is now. */
 export const roomFor = (c, what) => !!planOf({ ...c, [what]: true })[what];

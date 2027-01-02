@@ -126,13 +126,13 @@ function parks() {
     if (b.cell && b.into === undefined && b.zone === 'park' && !b.main) {
       // a lot that was made a park has nothing left on it
       // and the trees make room for the fountain and the paths
-      const { fountain: f, paths, rings, beds, out: stands } = planOf(b);
+      const { fountain: f, paths, rings, beds, frames, out: stands } = planOf(b);
       const lawn = lawnOf(b),
         high = lawnIn(b),
         lawns = lawnsOf(b);
       if (b.kind) {
-        const k = JSON.stringify([b.foot, b.kind, b.seed, paths, rings, beds, stands, lawns]);
-        if (!grown.has(k)) grown.set(k, treesIn(b.foot, b, { usual: kind, taken: low, paved: paths, out: stands, rings, beds }).map(([x, y, , r, h]) => [x, y, high([x, y]), r, h]));
+        const k = JSON.stringify([b.foot, b.kind, b.seed, frames, paths, rings, beds, stands, lawns]);
+        if (!grown.has(k)) grown.set(k, treesIn(b.foot, b, { usual: kind, taken: low, paved: paths, out: stands, rings, beds, frames }).map(([x, y, , r, h]) => [x, y, high([x, y]), r, h]));
         if (b.kind === 'plaza') for (const t of grown.get(k)) roundOnly.add(t);
         out.push(...grown.get(k));
         continue;

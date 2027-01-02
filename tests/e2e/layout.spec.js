@@ -65,7 +65,7 @@ test('the options of a tool open under it, as they are drawn, and what is picked
     expect(Object.values(await ways.nth(i).boundingBox()).map((v) => Math.round(v))).toEqual([196 + i * 44, 89, 40, 36]);
   }
   // the card with the objects opens over the map, so what is picked stays where it is
-  for (const [name, says, list] of [['Park', 'Tap a lot to make it a park', []], ['Building', 'Tap a lot for the building', ['Fill lot', 'Straight box']], ['Parking', 'Tap a lot for the parking', ['Fill lot', 'Straight box']], ['Label', 'Tap a place to name it', []]]) {
+  for (const [name, says, list] of [['Park', 'Tap a lot to make it a park', ['Grass', 'Path', 'Trees', 'Full layout']], ['Building', 'Tap a lot for the building', ['Fill lot', 'Straight box']], ['Parking', 'Tap a lot for the parking', ['Fill lot', 'Straight box']], ['Label', 'Tap a place to name it', []]]) {
     await tool(page, name).click();
     expect(await at(objects), name).toEqual([344, 12, 320, 121]);
     expect(await at(modify), name).toEqual([12, 12, 320, 68]);
@@ -162,9 +162,11 @@ test('the Park tool makes a lot a park, takes off what stands there, and Clear g
   await page.locator('#look').click();
   const p = await spot(page, ...HOUSE);
   await tool(page, 'Park').click();
-  // it says what to do and has no switches. They are in the design of the park
+  // it says what to do, and what it starts with. The rest is in the design of the park
   await expect(opts(page)).toContainText('Tap a lot to make it a park');
-  await expect(opts(page).locator('button:not(.help)')).toHaveCount(0);
+  const starts = opts(page).getByRole('group', { name: 'What a park starts with' }).getByRole('button');
+  await expect(starts).toHaveCount(4);
+  await expect(opts(page).getByRole('button', { name: 'Full layout', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.click(p.x, p.y);
   await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
   await expect(title(page)).toHaveText('Park, 51 Smith St, 11566');

@@ -1,6 +1,7 @@
 // Pure: how a park is laid out that the user makes on a lot. It is one of four kinds, never a mix, and its seed says where its
 // curved paths, benches, trees, fountain and gazebo go: another seed gives another arrangement. The same park is the same every
-// time. Parks from before there were kinds have none, and keep the straight paths of garden.js. In ft, in the design's own axes.
+// time. square: it is laid out at right angles and not in curves (see square.js). Parks from before there were kinds have none, and
+// keep the straight paths of garden.js. In ft, in the design's own axes.
 // How wide, how far apart and how many are looks, not rules.
 import { dice } from '../scene/dice.js';
 import { curved, polyArea } from './clip.js';
@@ -8,6 +9,7 @@ import { inside } from './edits.js';
 import { fitsRound, openSpots, round, SIZES, WALK } from './garden.js';
 import { fromSides } from './grove.js';
 import { bounds, turned } from './shape.js';
+import { bedsOn, fountainOn, gazeboOn, squareAt, squared, treesOn } from './square.js';
 
 /** The kinds, by the name on the menu. has: what one comes with. ground: what its paths are made of. wide: ft of a path. */
 export const PARKS = {
@@ -16,6 +18,8 @@ export const PARKS = {
   arboretum: { name: 'Arboretum', has: ['trees', 'paths', 'benches', 'gazebo'], ground: 'open', wide: 6 },
   trails: { name: 'Trails', has: ['trees', 'paths', 'benches'], ground: 'open', wide: 5 },
 };
+/** What a new park can start with, by the buttons of the Park tool: only grass, paths on it, trees on it, or all that belongs to its kind. */
+export const STARTS = { grass: { trees: false }, path: { trees: false, paths: true }, trees: {}, full: null };
 /** What a park can come with, other than its trees. Bushes are never there until someone asks for them, so older parks stay as they were. */
 export const FEATURES = ['paths', 'benches', 'fountain', 'gazebo'];
 export const GAZEBO = { r: 9, sizes: [1, 0.75], round: 3 }; // ft from the middle to a corner, how big it can be, and ft of free ground around it
@@ -60,12 +64,14 @@ function somewhere(foot, sizes, wide, here, r, share) {
   return null;
 }
 /** Where the fountain goes. r: how wide the drawn one is. here: { out: what stands there, height: of the ground at a point }. */
-export const fountainSpot = (foot, seed, r, here) => somewhere(foot, SIZES, (s) => r * s + WALK, here, part(seed, 2), 0.72);
+export const fountainSpot = (foot, c, r, here) => (c.square ? fountainOn(foot, c, SIZES, (s) => r * s + WALK, here) : somewhere(foot, SIZES, (s) => r * s + WALK, here, part(c.seed, 2), 0.72));
 /** Where the gazebo goes: { at, s, h, turn }. keep: round places it stays off, as [[x, y], r]. */
-export function gazeboSpot(foot, seed, here, keep = []) {
-  const r = part(seed, 3),
+export function gazeboSpot(foot, c, here, keep = []) {
+  const r = part(c.seed, 3),
     out = [...here.out, ...keep.map(([at, wide]) => round(at, wide))],
-    is = somewhere(foot, GAZEBO.sizes, (s) => GAZEBO.r * s + GAZEBO.round, { ...here, out }, r, 0.45);
+    wide = (s) => GAZEBO.r * s + GAZEBO.round;
+  if (c.square) return gazeboOn(foot, c, GAZEBO.sizes, wide, here, out, keep.length > 0);
+  const is = somewhere(foot, GAZEBO.sizes, wide, { ...here, out }, r, 0.45);
   return is && { ...is, turn: r() * 0.785 };
 }
 /** The most open place, more or less, where the paths of a park without a fountain meet. */
@@ -255,6 +261,8 @@ export function islands(foot, seed, out, keep) {
   return made;
 }
 
+/** The paving of a plaza: all of it but what is in the way. */
+const tiled = (foot, off) => curved.minus(foot, off).filter((p) => polyArea(p) > 20);
 /**
  * What is paved, as polygons. hub: where the paths meet. place: ft of paving around it. fountain: { at, wide } that has paving of
  * its own. gazebo: { at, s } that a path leads to. beds: the islands of a plaza.
@@ -262,7 +270,7 @@ export function islands(foot, seed, out, keep) {
 export function pavedIn(foot, { kind, seed }, { hub, place, fountain, gazebo, out = [], beds = [] }) {
   const own = foot.find((p) => inside(p, hub)) ?? biggest(foot),
     off = [...out, ...(fountain ? [round(fountain.at, fountain.wide)] : [])];
-  if (kind === 'plaza') return curved.minus(foot, [...off, ...beds.map(([x, y, r]) => round([x, y], r))]).filter((p) => polyArea(p) > 20);
+  if (kind === 'plaza') return tiled(foot, [...off, ...beds.map(([x, y, r]) => round([x, y], r))]);
   const r = part(seed, 4),
     size = area([own]),
     w = PARKS[kind].wide * (size < SMALL ? 0.75 : 1),
@@ -325,10 +333,12 @@ const benchFits = (foot, paved, out) => ([x, y], [dx, dy]) =>
   // and it looks at a path
   paved.some((g) => inside(g, [x + dx * 3, y + dy * 3]));
 /** The benches of a park, as [x, y, and the way they face]: beside the paths, or around the middle of a park with none. rings: round things to sit around, as [[x, y], r]. beds: the islands of a plaza, with benches on the paving beside them. */
-export function benchesIn(foot, seed, { paved, out = [], hub, rings = [], beds = [] }) {
+export function benchesIn(foot, seed, { paved, out = [], hub, rings = [], beds = [], a: square }) {
   const r = part(seed, 6),
     size = area(foot),
     around = ([at, wide], n) => {
+      // at right angles, one on each side, next to where the path comes in
+      if (square !== undefined) return [0, 1, 2, 3].map((k) => [Math.cos(square + k * 1.5708), Math.sin(square + k * 1.5708)]).map(([u, v]) => [at[0] + u * wide - v * 8.5, at[1] + v * wide + u * 8.5, -u, -v]);
       const first = r() * 6.283;
       return Array.from({ length: n }, (_, i) => first + (i * 6.283) / n).map((a) => [at[0] + Math.cos(a) * wide, at[1] + Math.sin(a) * wide, -Math.cos(a), -Math.sin(a)]);
     },
@@ -339,8 +349,8 @@ export function benchesIn(foot, seed, { paved, out = [], hub, rings = [], beds =
   const many = Math.max(3, Math.min(26, Math.round(size / 2600)));
   if (beds.length) {
     const beside = beds.flatMap(([x, y, wide]) => {
-        const a = r() * 6.283;
-        return [a, a + between(r, 1.8, 3.6)].map((t) => [x + Math.cos(t) * (wide + BENCH.deep / 2 + 0.7), y + Math.sin(t) * (wide + BENCH.deep / 2 + 0.7), Math.cos(t), Math.sin(t)]);
+        const a = square === undefined ? r() * 6.283 : square + Math.floor(r() * 4) * 1.5708;
+        return [a, square === undefined ? a + between(r, 1.8, 3.6) : a + Math.PI].map((t) => [x + Math.cos(t) * (wide + BENCH.deep / 2 + 0.7), y + Math.sin(t) * (wide + BENCH.deep / 2 + 0.7), Math.cos(t), Math.sin(t)]);
       }),
       open = ([x, y]) => clear([x, y]) && !rings.some(([at, wide]) => Math.hypot(at[0] - x, at[1] - y) < wide + 4);
     return apart([...near, ...mixed(beside.filter(open), r)]).slice(0, Math.max(many, near.length));
@@ -348,26 +358,27 @@ export function benchesIn(foot, seed, { paved, out = [], hub, rings = [], beds =
   return apart([...near, ...mixed(beside(paved, { every: 19, off: BENCH.deep / 2 + 0.6, first: r(), free: benchFits(foot, paved, [...out, ...rings.map(([at, wide]) => round(at, wide - 1))]) }), r)]).slice(0, Math.max(many, near.length));
 }
 
-/** How the trees of each kind stand: apart, against the main park. size: how big, from and to. lawn: a round place without any, against the size of the park. */
+/** How the trees of each kind stand: apart, against the main park. size: how big, from and to. lawn: a round place without any, against the size of the park. rows: their sizes at right angles, row by row. */
 const PLANTED = {
-  park: { apart: 0.95, size: [0.8, 1.15], lawn: 0.2 },
-  arboretum: { apart: 0.8, size: [0.6, 1.3], lawn: 0 },
-  trails: { apart: 0.66, size: [0.7, 1.12], lawn: 0 },
+  park: { apart: 0.95, size: [0.8, 1.15], lawn: 0.2, rows: [1] },
+  arboretum: { apart: 0.8, size: [0.6, 1.3], lawn: 0, rows: [1.05, 0.75] },
+  trails: { apart: 0.66, size: [0.7, 1.12], lawn: 0, rows: [0.9] },
 };
 /**
  * The trees, as [x, y, ground height, crown radius, height]. usual: { spacing, sizes } of the main park. taken: trees that are
- * there already. paved, out: what they keep off. rings: round things, as [[x, y], r]. beds: the islands of a plaza.
+ * there already. paved, out: what they keep off. rings: round things, as [[x, y], r]. beds: the islands of a plaza. frames: what rows go by at right angles.
  */
-export function treesIn(foot, { kind, seed }, { usual, taken = [], paved = [], out = [], rings = [], beds = [] }) {
+export function treesIn(foot, { kind, seed, square }, { usual, taken = [], paved = [], out = [], rings = [], beds = [], frames = [] }) {
   const r = part(seed, 7),
     pick = (from, to) => {
       const [wide, tall] = usual.sizes[Math.floor(r() * usual.sizes.length)],
         k = between(r, from, to);
       return [tenth(wide * k), tenth(tall * (0.35 + 0.65 * k))];
     };
-  if (kind === 'plaza') return beds.map(([x, y]) => [x, y, 0, ...pick(0.55, 0.8)]);
-  const { apart, size, lawn } = PLANTED[kind],
-    S = usual.spacing * apart,
+  if (kind === 'plaza') return beds.map(([x, y]) => [x, y, 0, ...(square ? [tenth(usual.sizes[0][0] * 0.68), tenth(usual.sizes[0][1] * 0.79)] : pick(0.55, 0.8))]);
+  const { apart, size, lawn, rows } = PLANTED[kind];
+  if (square) return treesOn(frames, { seed, foot, usual, apart, sizes: rows, taken, paved, out, rings });
+  const S = usual.spacing * apart,
     made = [],
     [X0, Y0, X1, Y1] = bounds(foot),
     // trees that are there already, as far as they are near
@@ -399,9 +410,10 @@ const MOST_BUSHES = 420; // in one park
 /**
  * The bushes, as [x, y, ground height, radius, height]: in rows beside the paths, in groups on the lawn, around the gazebo, and on
  * the islands of a plaza. paved, out, rings, beds, benches: what they keep off, as in layOut. lawn(p): the height of the grass at a
- * point, or null where there is none. edges: whether the rows go by that and not by the paths.
+ * point, or null where there is none. edges: whether the rows go by that and not by the paths. square: only hedges, along the paths or
+ * along the sides where there are none.
  */
-export function bushesIn(foot, { kind = 'park', seed }, { paved = [], out = [], rings = [], beds = [], benches = [], lawn, edges = false }) {
+export function bushesIn(foot, { kind = 'park', seed, square }, { paved = [], out = [], rings = [], beds = [], benches = [], lawn, edges = false }) {
   const r = part(seed, 8),
     made = [],
     near = paved.map((p) => ({ p, box: bounds([p]) })),
@@ -440,6 +452,10 @@ export function bushesIn(foot, { kind = 'park', seed }, { paved = [], out = [], 
         const p = [x + (r() - 0.5) * 0.8, y + (r() - 0.5) * 0.8];
         if (lawn(p, 2) !== null && lawn(p, 4.6) === null) put(p, between(r, 1.7, 2.2));
       }
+  } else if (square) {
+    const on = (p) => foot.some((g) => inside(g, p));
+    let left = 0;
+    for (const [x, y] of paved.length ? beside(paved, { every: 3, off: 2.9, free: () => true }) : beside(foot, { every: 3, off: 4, free: on })) if (left++ % 9 < 7) put([x, y], 1.9);
   } else if (rows) {
     let left = 0,
       on = false;
@@ -448,6 +464,7 @@ export function bushesIn(foot, { kind = 'park', seed }, { paved = [], out = [], 
       if (on) put([x, y], between(r, 1.7, 2.3));
     }
   }
+  if (square) return made;
   // groups of a few sizes, more of them by the edges of the lawn than in the middle of it
   for (const own of foot) {
     const [x0, y0, x1, y1] = bounds([own]);
@@ -465,21 +482,24 @@ export function bushesIn(foot, { kind = 'park', seed }, { paved = [], out = [], 
 }
 
 /**
- * All of a park but its trees: { fountain, gazebo, hub, beds, paths, benches: [{ at, way, h }], rings }. park: { kind, seed, and
- * whether it has paths, benches and a gazebo }. r: how wide the drawn fountain is. here: { out, height } as in garden.js.
+ * All of a park but its trees: { fountain, gazebo, hub, beds, paths, benches: [{ at, way, h }], rings, frames }. park: { kind, seed, and
+ * whether it has paths, benches and a gazebo, and whether it is square }. r: how wide the drawn fountain is. here: { out, height } as in garden.js.
  * fountain: where it stands, or nothing. hub: where the paths meet when there is no fountain. ways(hub, ft around it that they
  * leave open): other paths than the ones of its kind.
  */
-export function layOut(foot, { kind, seed, paths: walks, benches: seats, gazebo: wanted }, { r, here, fountain, hub: given, ways }) {
-  const { out } = here,
+export function layOut(foot, c, { r, here, fountain, hub: given, ways }) {
+  const { kind, seed, paths: walks, benches: seats, gazebo: wanted } = c,
+    { out } = here,
     wet = fountain ? [[fountain.at, r * fountain.s + WALK]] : [],
-    gazebo = wanted ? gazeboSpot(foot, seed, here, wet) : null,
+    gazebo = wanted ? gazeboSpot(foot, c, here, wet) : null,
     rings = [...wet, ...(gazebo ? [[gazebo.at, GAZEBO.r * gazebo.s + 2.5]] : [])],
-    hub = fountain?.at ?? given ?? (kind === 'park' ? gazebo?.at : null) ?? hubOf(foot, seed, out),
-    beds = kind === 'plaza' ? islands(foot, seed, out, rings) : [],
-    paths = !walks ? [] : ways ? ways(hub, wet.length ? wet[0][1] - 1 : 0) : pavedIn(foot, { kind, seed }, { hub, place: wet.length ? wet[0][1] + 3 : 13, fountain: wet.length && { at: hub, wide: wet[0][1] - 1 }, gazebo, out, beds }),
-    benches = (seats ? benchesIn(foot, seed, { paved: paths, out, hub, beds, rings: rings.map(([at, wide]) => [at, wide + 2]) }) : [])
+    middle = wet.length ? { at: fountain.at, wide: wet[0][1] - 1 } : null,
+    sq = c.square && !ways ? squared(foot, c, { wide: PARKS[kind].wide, walks, out, fountain: middle, gazebo: gazebo && { at: gazebo.at, half: GAZEBO.r * gazebo.s + 2.5 } }) : null,
+    hub = fountain?.at ?? given ?? (kind === 'park' ? gazebo?.at : null) ?? sq?.hub ?? hubOf(foot, seed, out),
+    beds = kind !== 'plaza' ? [] : sq ? bedsOn(foot, c, out, rings) : islands(foot, seed, out, rings),
+    paths = !walks ? [] : ways ? ways(hub, wet.length ? wet[0][1] - 1 : 0) : sq ? (kind === 'plaza' ? tiled(foot, [...out, ...(middle ? [round(middle.at, middle.wide)] : []), ...beds.map(([x, y, half]) => squareAt([x, y], half, sq.frame.a))]) : sq.paths) : pavedIn(foot, { kind, seed }, { hub, place: wet.length ? wet[0][1] + 3 : 13, fountain: middle, gazebo, out, beds }),
+    benches = (seats ? benchesIn(foot, seed, { paved: paths, out, hub, beds, a: sq?.frame.a, rings: rings.map(([at, wide]) => [at, wide + 2]) }) : [])
       .map(([x, y, dx, dy]) => ({ at: [x, y], way: [dx, dy], h: fitsRound(foot, BENCH.long / 2, [x, y], here) }))
       .filter((b) => b.h !== null);
-  return { fountain, gazebo, hub, beds, paths, benches, rings };
+  return { fountain, gazebo, hub, beds, paths, benches, rings, frames: sq ? [sq.frame] : [] };
 }

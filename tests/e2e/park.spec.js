@@ -177,6 +177,89 @@ test('a park from before there were types keeps its look until something changes
   expect(await trees(page, id)).toBe(was);
 });
 
+test('the Park tool puts down grass, a path, trees or the full layout, also on a park that is there', async ({ page }) => {
+  const id = await lotAt(page, AVE),
+    park = () => page.evaluate((i) => { const { zone, trees = true, paths = false, benches = false, fountain = false, gazebo = false } = window.__merrick.P[i]; return [zone, trees, paths, benches, !!(fountain || gazebo)]; }, id),
+    start = (name) => page.locator('#blocks').getByRole('button', { name, exact: true });
+  await page.locator('#look').click();
+  for (const [name, has] of [['Grass', [false, false, false, false]], ['Path', [false, true, false, false]], ['Trees', [true, false, false, false]], ['Full layout', [true, true, true, true]]]) {
+    await tool(page, 'Park').click();
+    await start(name).click();
+    await expect(start(name)).toHaveAttribute('aria-pressed', 'true');
+    const p = await spot(page, ...AVE);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.locator('#tag')).toContainText('A park');
+    await page.mouse.click(p.x, p.y);
+    await expect(page.locator('#type')).toHaveValue('park');
+    expect(await park(), name).toEqual(['park', ...has]);
+    const n = await trees(page, id);
+    if (has[0]) expect(n, name).toBeGreaterThan(0);
+    else expect(n, name).toBe(0);
+    expect((await page.evaluate((i) => window.__merrick.plan(i).paths.length, id)) > 0, name).toBe(has[1]);
+  }
+  // the same again changes nothing, and the one that is picked stays picked
+  await tool(page, 'Park').click();
+  await expect(start('Full layout')).toHaveAttribute('aria-pressed', 'true');
+  await tapAt(page, AVE);
+  await expect(page.locator('#hint')).toContainText('This is a park already.');
+  for (const name of ['Trees', 'Path', 'Grass']) {
+    await button(page, 'Undo').click();
+    expect((await park())[1], name).toBe(name === 'Trees');
+  }
+});
+
+test('a park goes from winding paths to right angles and back, with the shuffle in both, and the next one is like it', async ({ page }) => {
+  const id = await lotAt(page, AVE),
+    info = page.locator('#info'),
+    plan = (i = id) => page.evaluate((k) => window.__merrick.plan(k), i),
+    way = (name) => info.getByRole('group', { name: 'Arrangement' }).getByRole('button', { name, exact: true }),
+    // how many different ways the sides of its paths run that are longer than 2 ft
+    ways = ({ paths }) => new Set(paths.flat().flatMap((r) => r.map((p, i) => [p, r[(i + 1) % r.length]])).filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 4.5).map(([a, b]) => Math.round(((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 90) % 90)).size;
+  await tap(page, AVE);
+  await turnInto(page, 'Park');
+  await button(page, 'Modify park design details').click();
+  await expect(way('Organic')).toHaveAttribute('aria-pressed', 'true');
+  const first = await plan();
+  await way('Right angles').click();
+  await expect(way('Right angles')).toHaveAttribute('aria-pressed', 'true');
+  await expect(way('Right angles')).toBeFocused();
+  const straight = await plan();
+  expect(ways(straight)).toBeLessThan(4);
+  expect([!!straight.fountain, !!straight.gazebo]).toEqual([!!first.fountain, !!first.gazebo]);
+  expect(await trees(page, id)).toBeGreaterThan(0);
+  await button(page, 'Shuffle the layout').click();
+  const second = await plan();
+  expect(second.paths).not.toEqual(straight.paths);
+  expect(ways(second)).toBeLessThan(4);
+  await button(page, 'Undo').click();
+  await way('Organic').click();
+  expect(await plan()).toEqual(first);
+  await way('Right angles').click();
+  await button(page, 'Done').click();
+  await reload(page);
+  expect(await plan()).toEqual(straight);
+  // the two parks of the Blender design keep their layout
+  await tapId(page, await lotAt(page, PARK));
+  await button(page, 'Modify park design details').click();
+  for (const name of ['Organic', 'Right angles']) await expect(way(name)).toBeDisabled();
+});
+
+test('the next new park is laid out like the last one that was switched', async ({ page }) => {
+  const [id, next] = [await lotAt(page, AVE), await lotAt(page, [60, 600])];
+  await tap(page, AVE);
+  await turnInto(page, 'Park');
+  await button(page, 'Modify park design details').click();
+  await button(page, 'Right angles').click();
+  await button(page, 'Done').click();
+  await tool(page, 'Park').click();
+  await button(page, 'Path').click();
+  await page.locator('#look').click();
+  await tapAt(page, [60, 600]);
+  await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate((i) => window.__merrick.P[i], next)).toMatchObject({ zone: 'park', square: true, trees: false, paths: true });
+  expect(next).not.toBe(id);
+});
+
 test('a building can be shaped from the street, where every change shows', async ({ page }) => {
   const id = await blockAt(page, AVE),
     info = page.locator('#info'),

@@ -333,6 +333,7 @@ function click(e) {
   else if (what === 'street') toStreet();
   else if (what === 'above') goUp();
   else if (what === 'shuffle') park.shuffle();
+  else if (what === 'organic' || what === 'square') park.arrange(what === 'square');
   else if (what) change({ do: what, id: D.id });
 }
 function changed(e) {

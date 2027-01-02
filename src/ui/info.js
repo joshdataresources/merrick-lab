@@ -79,7 +79,7 @@ function kindOf(b) {
 }
 /** The change that picking another type makes. */
 function turnInto(b, as) {
-  if (PARKS[as]) return PARKS[kindOf(b)] ? { do: 'garden', id: b.id, kind: as } : { do: 'makePark', ids: b.cell ? [b.id] : b.cells, kind: as };
+  if (PARKS[as]) return PARKS[kindOf(b)] ? { do: 'garden', id: b.id, kind: as } : { do: 'makePark', ids: b.cell ? [b.id] : b.cells, kind: as, ...(app.S.square && { square: true }) };
   const id = b.cell ? standing(app.P, b.id) : b.id;
   return { do: 'put', id, as, fit: app.S.fit, ...floorsAt(id, as) };
 }

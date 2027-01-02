@@ -20,7 +20,7 @@ const F = drawnFountain(data),
   FEET = { small: box(140, 80), middle: box(150, 180), large: box(330, 320), strip: box(1200, 62), corner: [[[[0, 0], [200, 0], [200, 90], [90, 90], [90, 200], [0, 200]]]] },
   laid = (foot, kind, seed, o = {}) => {
     const has = { ...startsWith(kind, foot, seed), ...o },
-      fountain = has.fountain ? fountainSpot(foot, seed, F.r, { ...here, out: o.out ?? [] }) : null,
+      fountain = has.fountain ? fountainSpot(foot, { kind, seed, ...has }, F.r, { ...here, out: o.out ?? [] }) : null,
       plan = layOut(foot, { kind, seed, ...has }, { r: F.r, here: { ...here, out: o.out ?? [] }, fountain });
     return { ...plan, has, trees: treesIn(foot, { kind, seed }, { usual, paved: plan.paths, rings: plan.rings, beds: plan.beds, out: o.out ?? [] }) };
   },
