@@ -19,10 +19,10 @@ const hash = (list) => {
  */
 const FITS = [1867040183, 2143025377];
 /**
- * The layout the board opens with. 1 is the one until 2027-01-01, and 2 has the parking along Sunrise Hwy. Saved changes
- * point at what stands in the layout they were made on, so a board that was changed stays on it until it is reset.
+ * The layout the board opens with, from layout/start.js. Saved changes point at what stands in the layout they were made on, so
+ * a board that was changed stays on it until it is reset.
  */
-export const OPENING = 2;
+export const OPENING = 3;
 /** Changes point at buildings and lots by their place in the list, so they only fit the design they were made on. */
 const mark = (data) => hash([data.buildings.map((b) => [b.n, b.h]), data.lots.map((l) => [l.z, l.p])]);
 

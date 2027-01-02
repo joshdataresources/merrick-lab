@@ -309,6 +309,9 @@ input:focus-visible {
   line-height: 20px;
   cursor: pointer;
 }
+.boxes + .row {
+  margin-top: 10px;
+}
 .boxes .off {
   color: var(--tert);
   cursor: default;

@@ -234,6 +234,9 @@ test('the town holds still where less motion is asked for, and can be switched o
   await page.locator('[data-show=life]').check();
   await tab(page, 'Build');
   await button(page, 'Clear board').click();
+  await expect.poll(async () => (await life()).parked).toBeLessThan(70); // with the ones in the garage under the main park
+  await tab(page, 'Display');
+  await page.locator('#mainPark').uncheck();
   await expect.poll(async () => (await life()).parked).toBeLessThan(26);
   expect(PARK.length + BIG.length).toBe(4);
   expect(await covers(page, await lotAt(page, HOUSE))).toBeGreaterThan(400);

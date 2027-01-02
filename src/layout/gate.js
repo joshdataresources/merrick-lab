@@ -47,13 +47,14 @@ function streetAt(p, n, { own, others, blocks, streets }) {
 
 const near = (box, by) => ([x0, y0, x1, y1]) => x0 < box[2] + by && x1 > box[0] - by && y0 < box[3] + by && y1 > box[1] - by;
 /** The parts of its walls on the ground that look at a street: { w: the wall, lo, hi, street: { name, wide } }. */
-function fronts(b, { P, blocks, streets }, grid) {
+function streetWalls(b, { P, blocks, streets }, grid) {
   const ground = groundOf(b),
     by = near(bounds(ground), YARD),
     here = (list) => list.filter((p) => by(bounds([p]))),
     of = {
       own: b.cells.flatMap((i) => P[i].foot),
-      others: here(P.filter((o) => !o.cell && o.into === undefined && !o.up && o.id !== b.id).flatMap(groundOf)),
+      // the steps up to a raised park are in the way too
+      others: [...here(P.filter((o) => !o.cell && o.into === undefined && !o.up && o.id !== b.id).flatMap(groundOf)), ...(b.steps ? [b.steps.poly] : [])],
       blocks: blocks.filter((r) => by(bounds([[r[0]]]))),
       streets,
     };
@@ -123,11 +124,11 @@ function choices(b, town, grid) {
   if (!hasGate(b)) return [];
   const m = mine(b, town.P);
   if (m.list && m.grid === grid) return m.list;
-  const list = fronts(b, town, grid)
+  const list = streetWalls(b, town, grid)
     .map((f) => ({ ...f, long: f.hi - f.lo }))
     .filter((f) => placeOn(f, (f.lo + f.hi) / 2, grid))
     // the narrowest street first, as the plan counts no cars. The two main streets come last
-    .sort((p, q) => mains.includes(p.street.name) - mains.includes(q.street.name) || p.street.wide - q.street.wide || q.long - p.long);
+    .sort((p, q) => main(p) - main(q) || p.street.wide - q.street.wide || q.long - p.long);
   Object.assign(m, { grid, list, gate: undefined });
   return list;
 }
@@ -138,6 +139,9 @@ function opening({ w, lo, hi, street }, s, grid) {
     [a, c] = [w.at(mid, 0), w.at(mid, -1)];
   return { street: street.name, wide: to - from, line: [w.at(from, 0), w.at(to, 0)], n: [c[0] - a[0], c[1] - a[1]] };
 }
+const main = ({ street: { name } }) => mains.includes(name);
+/** The walls on a street that have room for an opening, as { w: the wall, lo, hi, street: { name, wide } }, in the order for people: the two main streets first, then the widest. */
+export const fronts = (b, town) => [...choices(b, town, null)].sort((p, q) => main(q) - main(p) || q.street.wide - p.street.wide || q.long - p.long);
 const middle = (f, grid) => opening(f, (f.lo + f.hi) / 2, grid);
 /** The front that is closest to a point, and how far along it that is: { f, s, d }. */
 function closest(list, at) {

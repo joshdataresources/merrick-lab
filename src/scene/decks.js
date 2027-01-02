@@ -5,7 +5,8 @@ import { minus } from '../layout/clip.js';
 import { groundOf, inside } from '../layout/edits.js';
 import { inset } from '../layout/shape.js';
 import { stallLines, stallsOf } from '../layout/stalls.js';
-import { GATE, gateNear, gateOf, gatesOf } from '../layout/gate.js';
+import { garageOf, stepsFit } from '../layout/garage.js';
+import { GATE, gateNear, gateOf, gatesOf, midOf } from '../layout/gate.js';
 import { readStreets } from '../layout/streets.js';
 import { dressing, frameOf, gateIn, HEAD, wayIn } from '../look/decks.js';
 import { baysOf, columnsOf, FACADES, rimOf, shopStyle, STYLES } from '../look/facade.js';
@@ -18,7 +19,22 @@ const LINE = 0.4; // ft. How wide a painted line is
 
 let streets;
 /** What the rules for parking look at: everything on the board, its blocks and its streets. */
-export const townNow = () => ({ P: app.P, blocks: app.board.blocks, streets: (streets ??= readStreets(app.design.ways, known)) });
+export const townNow = () => ({ P: app.P, blocks: app.board.blocks, streets: (streets ??= readStreets(app.design.ways, known)), parkGone: app.parkGone });
+const garages = new WeakMap(); // for everything on the board as it is
+/** The parking under a park, in the form of a deck, or nothing. */
+export function garageNow(c) {
+  if (!c?.cell || c.zone !== 'park' || !(c.raised || (c.main && !app.parkGone))) return null;
+  // one that is only asked about, such as with something more in it, is the same one
+  const key = `${app.parkGone} ${c.id} ${c.raised} ${c.steps} ${c.gate} ${c.facade} ${c.slats}`;
+  if (!garages.has(app.P)) garages.set(app.P, new Map());
+  const all = garages.get(app.P);
+  if (!all.has(key)) all.set(key, garageOf(c, townNow(), app.board));
+  return all.get(key);
+}
+/** All of it on the board. */
+export const garagesNow = () => app.P.filter((c) => c.cell && c.into === undefined).map(garageNow).filter(Boolean);
+/** Whether steps would fit up to a park. */
+export const roomForSteps = (c) => stepsFit(c, townNow(), app.board);
 const PIERS = { bay: FACADES.brick.bay, window: { w: FACADES.brick.bay - FACADES.brick.pier, frame: 0 } };
 /** What is around the parking on one level, as in lookOf(). */
 export const parkingLook = (b, l) => lookOf(b, l, townNow());
@@ -29,9 +45,13 @@ function gridOf(b) {
   return kind === 'match' ? columnsOf(style) : kind === 'windows' ? STYLES[style] : kind === 'brick' ? PIERS : null;
 }
 /** The opening where cars drive in and out, as in gateOf(). at: on the wall that is closest to a point, while it is dragged. */
-export const gateNow = (b, at) => (at ? gateNear(b, townNow(), gridOf(b), at) : gateOf(b, townNow(), gridOf(b)));
+export function gateNow(b, at) {
+  // the one in the back wall of the main park is where it is drawn
+  if (b.door) return { ...b.door, street: gateOf({ ...b, gate: midOf(b.door) }, townNow())?.street ?? '' };
+  return at ? gateNear(b, townNow(), gridOf(b), at) : gateOf(b, townNow(), gridOf(b));
+}
 /** One on each wall that it can go to. */
-export const gatesNow = (b) => gatesOf(b, townNow(), gridOf(b));
+export const gatesNow = (b) => (b.door ? [] : gatesOf(b, townNow(), gridOf(b)));
 
 const steps = new WeakMap();
 /** The part of a level that is behind its facade. */
@@ -169,7 +189,7 @@ export function pushMatch(to, poly, floors, { wall, style, id, up = 0, street = 
 
 /** The lines of the parking spaces on one level, y ft high. roof: this is the open one, where a building can stand in the way. gate: the opening on this one, which stays free. over: the next level where it steps back from this one, which has lines of its own. */
 export function pushLines(A, b, poly, y, { roof, gate, over = [] } = {}) {
-  const built = roof ? app.P.filter((o) => !o.cell && o.into === undefined && o.under === b.id).flatMap(groundOf) : gate && gateIn(poly, gate) ? [wayIn(poly, gate)] : over;
+  const built = b.way && gate ? [b.way] : roof ? app.P.filter((o) => !o.cell && o.into === undefined && o.under === b.id).flatMap(groundOf) : gate && gateIn(poly, gate) ? [wayIn(poly, gate)] : over;
   for (const [p, q] of stallLines(stallsOf(poly, { ramp: b.ramp, built }))) {
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]),
       [u, v] = [((q[0] - p[0]) / l) * (LINE / 2), ((q[1] - p[1]) / l) * (LINE / 2)];

@@ -18,7 +18,7 @@ import { floorsOf } from '../layout/form.js';
 import known from '../data/streets.json';
 import { mainNow, MAINS, USES } from '../layout/uses.js';
 import { airOf, DECK_FACADES, FACADES, facadeOf, frontsOf, PARKING_FRONTS, SLAT, SLATS, styleOf, STYLES, useOf } from '../look/facade.js';
-import { gateNow, parkingLook, townNow } from '../scene/decks.js';
+import { garageNow, gateNow, parkingLook, roomForSteps, townNow } from '../scene/decks.js';
 import { ZONES } from '../rules/zones.js';
 import { drawSelection } from '../scene/downtown.js';
 import { setCount } from './handles.js';
@@ -161,16 +161,29 @@ function way(b) {
   return row(
     'Cars drive in from',
     gate
-      ? `${gate.street || 'A street without a name'}${help(`The opening starts on the narrowest street, away from Merrick Ave and Sunrise Hwy where it can. Drag the car on the model to move it along the wall, or to another wall on a street.`, 'where cars drive in')}`
+      ? `${gate.street || (b.drawn ? 'The road along the station' : 'A street without a name')}${b.drawn ? '' : help(`The opening starts on the narrowest street, away from Merrick Ave and Sunrise Hwy where it can. Drag the car on the model to move it along the wall, or to another wall on a street.`, 'where cars drive in')}`
       : `No street${help('None of its walls on a street has room for an opening, so none is drawn.', 'where cars drive in')}`,
   );
 }
 
 /** How many floors or levels. */
-const counter = (b, parking, tip) => {
-  const [one, many] = parking ? ['level', 'Levels'] : ['floor', 'Floors'];
-  return `<div class="row"><span>Number of ${many.toLowerCase()}${tip ? help(tip, 'the rule') : ''}</span><span class="step"><button id="less" aria-label="Remove a ${one}" ${allowed(b, b.floors - 1) === b.floors ? 'disabled' : ''}>−</button><input type="number" inputmode="numeric" id="count" min="${parking ? 0 : 1}" max="${MOST_FLOORS}" step="1" value="${b.floors}" aria-label="${many}" /><button id="more" aria-label="Add a ${one}" ${allowed(b, b.floors + 1) === b.floors ? 'disabled' : ''}>+</button></span></div>`;
-};
+const counter = (b, parking, tip) => stepper(parking ? 'Number of levels' : 'Number of floors', tip && help(tip, 'the rule'), { one: parking ? 'level' : 'floor', many: parking ? 'Levels' : 'Floors', n: b.floors, least: parking ? 0 : 1, can: (n) => allowed(b, n) !== b.floors });
+/** A number with a button on both sides. can(n): whether it would change to n. */
+const stepper = (label, tip, { one, many, n, least, most = MOST_FLOORS, can }) =>
+  `<div class="row"><span>${label}${tip || ''}</span><span class="step"><button id="less" aria-label="Remove a ${one}" ${can(n - 1) ? '' : 'disabled'}>−</button><input type="number" inputmode="numeric" id="count" min="${least}" max="${most}" step="1" value="${n}" aria-label="${many}" /><button id="more" aria-label="Add a ${one}" ${can(n + 1) ? '' : 'disabled'}>+</button></span></div>`;
+
+/** How many levels of parking a park can have under it: as many as a deck, as long as the numbers hold. */
+const mostUnder = () => (app.hold && limitsOf({ deck: true })?.most) || MOST_FLOORS;
+/** How much a park is raised for parking, whether steps go up to it, and what is around that parking. Not for a park from the drawing. */
+function raisedBy(b) {
+  const n = b.raised ?? 0,
+    under = garageNow(b),
+    room = !n || roomForSteps(b);
+  if (b.main || b.kept || (!n && !would({ do: 'raise', id: b.id, n: 1 }))) return '';
+  return `${stepper('Parking levels', help('Raises the park, with this many levels of parking under it. At 0 it is on the ground.', 'parking under a park'), { one: 'level', many: 'Parking levels', n, least: 0, most: mostUnder(), can: (k) => k >= 0 && k <= Math.max(mostUnder(), n - 1) })}
+    <div class="boxes"><label class="${n && room ? '' : 'off'}"><input type="checkbox" id="steps" ${n && room && b.steps !== false ? 'checked' : ''} ${n && room ? '' : 'disabled'} />Steps up from the street</label></div>
+    ${room ? '' : '<p class="note">There is no room for steps on a side with a street.</p>'}${under ? facade(under) : ''}`;
+}
 
 // ---- The cards
 
@@ -181,6 +194,16 @@ const HELD = { school: 'School', clinic: 'Clinic', chapel: 'Churches', church: '
 /** The lot of a building that can't be changed. */
 const heldInfo = (b) => specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Zone', ZONES[b.zone].name), walk(b)], `<p class="note">${b.held.length > 1 ? 'The two churches stay as they are' : stands(b.held[0]).slice(0, -1)}. Nothing is built over ${b.held.length > 1 ? 'them' : 'it'}, and the lot can't be changed.</p>`);
 
+/** The parking under a park. */
+const below = (g) =>
+  [
+    g.drawn ? '' : row('Raised', `${fmt(g.top)} ft`),
+    row('Parking under it', levels(g.floors)),
+    row('Parking', spaces(spacesIn(g, app.perSpace))),
+    row('Parking area', `${fmt(parkingArea(g))} sq ft`),
+    way(g),
+    g.steps ? row('Steps up from', g.steps.street || 'A street without a name') : '',
+  ].join('');
 /** A park. The main one is on the board until it is cleared on purpose, and back again. */
 function parkInfo(b) {
   if (app.asking === 'park')
@@ -188,10 +211,12 @@ function parkInfo(b) {
     ${buttons(button('parkYes', 'Clear it'), button('parkNo', 'Keep it'))}</div>`;
   const before = zoneBefore(app.state, b),
     clear = b.main ? button('parkOff', 'Clear') : b.kept ? '' : button('clearPark', 'Clear', `Takes the park off the board. The lot stays, ${before && before !== 'public' ? `${ZONES[before].short} again` : 'as public ground'}.`);
+  const under = garageNow(b);
   return `<div class="inner">${b.kept ? '' : type(b)}<h3>Park details</h3>
     ${b.kept ? '' : zone(b.zone)}
+    ${raisedBy(b)}
     ${buttons(button('shapePark', 'Modify park design details', 'Trees, paths, benches, a fountain and a gazebo, and another arrangement of them.', true), clear)}</div>
-    ${specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Width and depth', sizeText(b.foot)), b.kept ? row('Zone', ZONES[b.zone].name) : today([b]), walk(b)], b.main ? '<p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>' : '')}`;
+    ${specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Width and depth', sizeText(b.foot)), under && below(under), b.kept ? row('Zone', ZONES[b.zone].name) : today([b]), walk(b)], b.main ? '<p class="note">The main park is protected. Nothing is built on it, moved onto it or cut into it.</p>' : '')}`;
 }
 const restore = (b) => (b.main || (app.parkGone && b.cells?.some((i) => app.P[i].main)) ? buttons(button('parkOn', 'Restore main park')) : '');
 
@@ -307,6 +332,12 @@ function title(b) {
   return b.up ? `${what} on a parking deck` : many ? `${what} on ${many}` : b.zone && !(b.zone === 'deck' && b.deck) ? `${what}, ${ZONES[b.zone].short}` : what;
 }
 
+/** Raises a park by as many levels as were typed. */
+function raiseTo(b, text) {
+  const n = Math.round(parseFloat(text));
+  return Number.isFinite(n) && n >= 0 && change({ do: 'raise', id: b.id, n: Math.min(n, mostUnder()) });
+}
+
 export function info() {
   if (app.detail) return drawDetail();
   const el = document.getElementById('info'),
@@ -321,10 +352,13 @@ export function info() {
   const $ = (id) => document.getElementById(id),
     on = (id, fn) => $(id) && ($(id).onclick = fn);
   on('infoX', () => select(null));
-  for (const what of ['less', 'more', 'match', 'back', 'clearPark']) on(what, () => change({ do: what, id: b.id }));
+  const park = b.cell && $('steps');
+  for (const what of ['match', 'back', 'clearPark']) on(what, () => change({ do: what, id: b.id }));
+  for (const [what, by] of [['less', -1], ['more', 1]]) on(what, () => change(park ? { do: 'raise', id: b.id, n: (b.raised ?? 0) + by } : { do: what, id: b.id }));
+  if (park) park.onchange = () => change({ do: 'raise', id: b.id, steps: park.checked }) || info();
   on('erase', () => change({ do: 'erase', id: b.cell ? standing(app.P, b.id) : b.id }));
   if ($('count')) {
-    $('count').onchange = () => setCount(b.id, $('count').value) || ($('count').value = b.floors);
+    $('count').onchange = () => (park ? raiseTo(b, $('count').value) : setCount(b.id, $('count').value)) || ($('count').value = park ? (b.raised ?? 0) : b.floors);
     $('count').onfocus = () => $('count').select();
   }
   for (const box of ['useShops', 'usePark1', 'usePark2']) if ($(box)) $(box).onchange = (e) => change(boxed(box, e.target.checked, b)) || info();

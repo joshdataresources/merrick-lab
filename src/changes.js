@@ -1,9 +1,9 @@
 // The changes made to the board, one after another, and the board after each of them.
 import { app } from './app.js';
 import { opening, show, standing, step } from './layout/board.js';
+import { layoutOf } from './layout/start.js';
 import { heldIn, PLACES, touched, without } from './layout/stays.js';
 import { forget, load, openingOf, save } from './saved.js';
-import START from './data/start.json';
 
 const POPS = ['drop', 'put', 'merge', 'cut', 'split', 'shape', 'floors', 'more', 'less', 'match'];
 let after = () => {},
@@ -56,7 +56,7 @@ function run() {
 /** The board as it opens: the plan with the layout the user laid out on it, or the plan alone with ?plain in the address. */
 function opened(board, n) {
   let S = opening(board);
-  if (!new URLSearchParams(location.search).has('plain')) for (const c of [...START.changes, ...(n > 1 ? START.sunrise : [])]) S = step(S, c);
+  if (!new URLSearchParams(location.search).has('plain')) for (const c of layoutOf(n)) S = step(S, c);
   return { ...S, made: [] };
 }
 

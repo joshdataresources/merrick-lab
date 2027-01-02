@@ -8,7 +8,7 @@ import { groundOf, MOST_FLOORS, snap, spacesIn } from '../layout/edits.js';
 import { midOf } from '../layout/gate.js';
 import { sizeText, turn } from '../layout/shape.js';
 import { covered, settle } from '../scene/cameras.js';
-import { gateNow, gatesNow } from '../scene/decks.js';
+import { garageNow, gateNow, gatesNow } from '../scene/decks.js';
 import { around, fronted, mark, onMap, reshape } from '../scene/design.js';
 import { buildDowntownScene } from '../scene/downtown.js';
 import { C } from '../scene/materials.js';
@@ -31,9 +31,15 @@ const WALK = 2, // ft. The arrow keys try the wall this often, for the next plac
   FURTHER = 60; // and go this far for it
 let pull = null; // { id, side, from, by, shape } while one is held. On the roof, by is in floors, and for the opening for cars it is where that goes
 
-const now = () => {
+const picked = () => {
   const b = app.sel == null || !onBoard() || app.street || app.detail || app.joining || app.tool !== 'select' ? null : pull && pull.shape ? pull.shape : app.P[app.sel];
-  return b && !b.cell && b.into === undefined && (app.held == null || pull) ? b : null;
+  return b && b.into === undefined && (app.held == null || pull) ? b : null;
+};
+const now = () => ((b) => (b && !b.cell ? b : null))(picked());
+/** The same, or the parking under the park that is picked. Only its opening can be moved on the model. */
+const withCars = () => {
+  const b = picked();
+  return b?.cell ? (b.raised ? garageNow(b) : null) : b;
 };
 
 /** Which way a side faces. A straight box on a slanted lot has slanted sides. */
@@ -163,16 +169,16 @@ function follow() {
     el.style.top = `${sides[sides.length - 1][1]}px`;
     el.firstElementChild.style.transform = `rotate(${Math.atan2(y1 - y, x1 - x)}rad)`;
   }
-  followGate(b, sides);
+  followGate(withCars(), sides);
   followRoof(b, sides);
   const tag = document.getElementById('size');
-  tag.hidden = !pull || !b;
+  tag.hidden = !pull || !withCars();
   if (tag.hidden) return;
   const el = document.querySelector(`#handles [data-side="${pull.side}"]`);
   tag.style.left = el.style.left;
   tag.style.top = el.style.top;
   if (pull.side === 'gate') {
-    const g = gateNow(b);
+    const g = gateNow(withCars());
     tag.textContent = [g.street, `${Math.round(g.wide)} ft wide`].filter(Boolean).join('\n');
     return;
   }
@@ -235,7 +241,8 @@ function pullGate(at) {
     gate = gateNow(base, at),
     to = gate && midOf(gate);
   if (!to || (by && Math.hypot(to[0] - by[0], to[1] - by[1]) < 0.1)) return;
-  const shape = tryOut({ do: 'gate', id, at: to })?.P[id];
+  const after = tryOut({ do: 'gate', id, at: to })?.P[id],
+    shape = after?.cell ? garageNow(after) : after;
   if (!shape) return;
   pull.by = to;
   pull.shape = shape;
@@ -244,7 +251,7 @@ function pullGate(at) {
 }
 /** With the arrow keys: left and right along the wall, up and down to the next wall on a street. */
 function stepGate(key) {
-  const b = app.P[app.sel],
+  const b = withCars(),
     gate = gateNow(b),
     m = midOf(gate),
     n = key === 'ArrowRight' || key === 'ArrowUp' ? 1 : -1;
@@ -283,7 +290,7 @@ export function init() {
   count.addEventListener('focusin', (e) => e.target.select && e.target.select());
   box.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('[data-side]'),
-      b = now();
+      b = el?.dataset.side === 'gate' ? withCars() : now();
     if (!el || e.button || !b || pull) return;
     settle();
     const at = onGround(e, b.up || 0);
@@ -325,7 +332,7 @@ export function init() {
   box.addEventListener('keydown', (e) => {
     const el = e.target.closest('[data-side]'),
       n = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (!el || !n || pull || !now()) return;
+    if (!el || !n || pull || !(el.dataset.side === 'gate' ? withCars() : now())) return;
     e.preventDefault();
     if (el.dataset.side === 'gate') return stepGate(e.key);
     if (el.dataset.side === 'up') return setCount(app.sel, app.P[app.sel].floors + n);

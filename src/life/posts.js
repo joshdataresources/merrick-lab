@@ -85,13 +85,6 @@ export function onPlatform({ x: [x0, x1], y: [y0, y1], h }) {
   return Array.from({ length: n }, (_, i) => [x0 + ((i + 0.5) * (x1 - x0)) / n, (y0 + y1) / 2, h]);
 }
 
-const ROOMY = 20; // ft. A lamp hangs only where there is so much room under the ceiling
-/** The lamps in a hall, in rows under its ceiling, as [x, y, its floor, its ceiling]. above: how high the ceiling is at a point. */
-export function inHall({ x: [x0, x1], y: [y0, y1], h }, above) {
-  const [n, m] = [(x1 - x0) / HANG, (y1 - y0) / HANG].map(Math.round);
-  return Array.from({ length: n * m }, (_, i) => [x0 + (((i % n) + 0.5) * (x1 - x0)) / n, y0 + ((Math.floor(i / n) + 0.5) * (y1 - y0)) / m]).map((p) => [...p, h, above(p)]).filter(([, , , top]) => top - h > ROOMY);
-}
-
 const named = (s, names) => nameOf(s.pts[0], s.pts[s.pts.length - 1], s.w, names);
 
 /**

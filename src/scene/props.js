@@ -12,11 +12,12 @@ import { TOWN } from '../look/palette.js';
 import { skin } from '../look/skins.js';
 import { lamplit } from '../look/lamplit.js';
 import { glow, night, NIGHT } from '../look/night.js';
-import { acc, ground, mesh, pushFlat, pushPrism } from './geometry.js';
+import { acc, ground, mesh, pushFace, pushFlat, pushPrism } from './geometry.js';
 import { textured } from './grain.js';
 import { C, follow } from './materials.js';
 
-const RAIL = 3.4, // ft, the railing of a balcony
+const RAIL = 3.4, // ft, the railing of a balcony, and along a drop
+  POST = 0.12, // half as wide as the posts of the one along a drop
   AWNING = { out: 3.8, drop: 1.7, edge: 0.7 },
   SHOPS = ['T5', 'mix', 'T4', 'commercial']; // the zones whose ground floors get signs and awnings. A floor that is set to shops has them in any zone
 /** What the shops sell. Made up and plain, no real names. */
@@ -101,7 +102,7 @@ function dressed(name) {
       map.needsUpdate = true;
       m = follow(Object.assign(new THREE.MeshStandardMaterial({ map, roughness: 0.75, emissiveMap: map }), { onBeforeCompile: lamplit }), (s) => s.emissive.setScalar(NIGHT.sign * glow.value));
     } else if (name === 'rail') m = Object.assign(skin('rail', { side: THREE.DoubleSide }), { alphaMap: railing(), alphaTest: 0.4 });
-    else m = skin(name);
+    else m = skin(name === 'rail-post' ? 'rail' : name);
   } else {
     const color = (c) => new THREE.Color(c),
       lambert = (c, o) => follow(new THREE.MeshLambertMaterial(o), (l, n) => l.color.set(c).multiplyScalar(1 - 0.5 * n)),
@@ -113,7 +114,7 @@ function dressed(name) {
           ? lambert('#4a4f55', { alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide })
           : name === 'grass'
             ? textured(follow(new THREE.MeshLambertMaterial(), (l) => l.color.copy(C.grass)), 'grass')
-            : name === 'unit' ? textured(lambert('#a9adb0'), 'civic-unit') : lambert(TOWN.trim);
+            : name === 'rail-post' ? lambert('#4a4f55') : name === 'unit' ? textured(lambert('#a9adb0'), 'civic-unit') : lambert(TOWN.trim);
   }
   m.userData.keep = true;
   own.set(key, m);
@@ -250,6 +251,28 @@ function balcony() {
   rail.setIndex(ix);
   shapes = { slab, rail, shade: Object.assign(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: railing(), alphaTest: 0.4, side: THREE.DoubleSide }), { userData: { keep: true } }) };
   return shapes;
+}
+
+/** Railings along some lines on the ground, as [[x, y, z], …], with a post at each point. */
+export function fence(lines) {
+  const bars = acc(),
+    posts = acc();
+  for (const line of lines) {
+    line.forEach(([x, y, z], i) => {
+      pushPrism(posts, [[[x - POST, y - POST], [x + POST, y - POST], [x + POST, y + POST], [x - POST, y + POST]].map(ground)], z, z + RAIL + 0.1);
+      if (!i) return;
+      const [a, b, c] = line[i - 1];
+      pushFace(bars, [[a, b, c + 0.15], [x, y, z + 0.15], [x, y, z + RAIL], [a, b, c + RAIL]]);
+    });
+  }
+  // one picture of the bars for each piece. A face is two triangles, with the corners one after another
+  const t = bars.uv.length / 8,
+    m = mesh({ ...bars, uv: Array.from({ length: t }, () => [0, 0, 1, 0, 1, 1, 0, 1]).flat() }, dressed('rail'), { cast: !!app.look }),
+    G = new THREE.Group();
+  m.customDepthMaterial = balcony().shade;
+  G.add(m, mesh(posts, dressed('rail-post'), { cast: !!app.look }));
+  G.traverse((o) => (o.userData.rim = true));
+  return G;
 }
 
 /** Everything on some buildings, as one group in the design's axes. all: every mass on the board, so a balcony keeps clear of a neighbor. */

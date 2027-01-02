@@ -9,6 +9,7 @@ import { usesIn } from '../layout/uses.js';
 import { BUILT, ruleIn, T1, TODAY_SPACES, USUAL, ZONES } from '../rules/zones.js';
 import { asText, earlier, OPENING } from '../saved.js';
 import { setLook } from '../look/render.js';
+import { garagesNow } from '../scene/decks.js';
 import { buildDowntownScene, drawSelection, redraw } from '../scene/downtown.js';
 import { placeNames } from '../scene/loop.js';
 import { showSuburb } from '../scene/outskirts.js';
@@ -202,7 +203,8 @@ function readouts() {
   if (S.tab === 'build') {
     const tall = all.reduce((a, b) => (b.H > a.H ? b : a), { H: 0, floors: 0 }),
       open = openLots(app.state).length,
-      parking = all.filter(isParking),
+      under = garagesNow(), // the parking under parks counts too
+      parking = [...all.filter(isParking), ...under],
       buildings = all.filter((b) => !isParking(b)),
       // the parking floors of buildings count with the decks and the lots
       inside = usesIn(buildings, app.perSpace),
@@ -215,7 +217,7 @@ function readouts() {
     $('park').textContent = counts.length
       ? `${spaces[0].toUpperCase()}${spaces.slice(1)}, ${fmt(area)} sq ft across all levels. Near the train today there are ${fmt(TODAY_SPACES)}, your count, so that is ${againstToday(counts)}.`
       : `No parking on the board. Near the train today there are ${fmt(TODAY_SPACES)} spaces, your count.`;
-    $('parkTip').dataset.tip = `On the board: ${total(decks, 'parking deck')} and ${total(lots, 'parking lot')}${inside.spaces ? `, and parking floors in ${total(buildings.filter((b) => usesIn([b], 1).area.parking > 0).length, 'building')}` : ''}. Rough numbers come from the area.`;
+    $('parkTip').dataset.tip = `On the board: ${total(decks, 'parking deck')} and ${total(lots, 'parking lot')}${under.length ? `, parking under ${total(under.length, 'park')}` : ''}${inside.spaces ? `, and parking floors in ${total(buildings.filter((b) => usesIn([b], 1).area.parking > 0).length, 'building')}` : ''}. Rough numbers come from the area.`;
     $('uses').innerHTML = [...useAreas(buildings), ...useCounts(buildings)].map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('');
     if (document.activeElement !== $('homeSize')) $('homeSize').value = app.homeSize ?? '';
     $('green').textContent = parks.length ? `${total(parks.length, 'park')}, about ${fmt(Math.round(parks.reduce((a, c) => a + c.foot.reduce((s, p) => s + polyArea(p), 0), 0) / 1000) * 1000)} sq ft.` : 'No parks on the board.';

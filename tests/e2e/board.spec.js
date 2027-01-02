@@ -88,7 +88,8 @@ test('fills the board again and clears it, and keeps zones, rules and cut lots',
   await is(page, 'Building', 4);
   await button(page, 'Clear board').click();
   await expect(sum).toHaveText(/The board is empty\.\s149 open lots with a rule to fill\./);
-  await expect(page.locator('#park')).toContainText('No parking on the board.');
+  await expect(page.locator('#park')).toContainText('About 295 spaces'); // what is under the main park stays with it
+  await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /0 parking decks and 0 parking lots, parking under 1 park\./);
   await expect(button(page, 'Clear board')).toBeDisabled();
   await button(page, FILL).click();
   await expect(sum).toHaveText('146 buildings.');
@@ -202,7 +203,7 @@ test('parking has levels, down to a surface lot, and switches to a building and 
   await expect(page.locator('#info')).toContainText('HeightSurface parking');
   await expect(less).toBeDisabled();
   await expect(sum).toContainText('146 buildings.');
-  await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /2 parking decks and 1 parking lot\./);
+  await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /2 parking decks and 1 parking lot, parking under 1 park\./);
   await button(page, 'Add a level').click();
   await button(page, 'Add a level').click();
   await button(page, 'Add a level').click();
@@ -252,9 +253,9 @@ test('Copy board puts the changes on the clipboard, as the text the browser keep
 test('opens with the layout the user laid out, the school with its fields, and ?plain opens the plan alone', async ({ page }) => {
   await page.goto('/merrick-lab.html');
   await ready(page);
-  await expect(page.locator('#sum')).toHaveText(/146 buildings\.\s8 open lots with a rule to fill\./);
-  await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /2 parking decks and 0 parking lots\./);
-  await expect(page.locator('#green')).toHaveText('5 parks, about 301,000 sq ft.');
+  await expect(page.locator('#sum')).toHaveText(/148 buildings\.\s8 open lots with a rule to fill\./);
+  await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /8 parking decks and 3 parking lots, parking under 1 park, and parking floors in 7 buildings\./);
+  await expect(page.locator('#green')).toHaveText('5 parks, about 300,000 sq ft.');
   // the layout is where the board starts, so there is nothing to undo or copy
   await expect(button(page, 'Undo')).toBeDisabled();
   await expect(button(page, 'Reset board')).toBeDisabled();
@@ -283,7 +284,7 @@ test('opens with the layout the user laid out, the school with its fields, and ?
   await page.mouse.click(field.x, field.y);
   await expect(page.locator('#hint')).toContainText('The ball fields and the playground of the school are protected.');
   await tab(page, 'Build');
-  await expect(page.locator('#sum')).toContainText('146 buildings');
+  await expect(page.locator('#sum')).toContainText('148 buildings');
   await page.goto('/merrick-lab.html?plain');
   await ready(page);
   await expect(page.locator('#sum')).toHaveText('146 buildings.');
@@ -292,6 +293,7 @@ test('opens with the layout the user laid out, the school with its fields, and ?
 test('a board saved with the parking inside the blocks opens as it was, until Reset board', async ({ page }) => {
   await page.goto('/merrick-lab.html');
   await ready(page);
+  const NOW = [0, 0, 0, 2, 2, 2, 2, 4, 4, 4, 6];
   // as saved before 2027-01-01: no word of which layout, and here one level taken off the east deck
   await page.evaluate(() => localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 2143025377, changes: [{ do: 'floors', id: 892, n: 4 }] })));
   await reload(page);
@@ -301,13 +303,18 @@ test('a board saved with the parking inside the blocks opens as it was, until Re
   expect(old).toHaveLength(6);
   expect((await block(page, 892)).floors).toBe(4);
   await button(page, 'Reset board').click();
-  await expect(page.locator('#sum')).toContainText('146 buildings');
-  expect(await levels()).toEqual([5, 5]);
+  await expect(page.locator('#sum')).toContainText('148 buildings');
+  expect(await levels()).toEqual(NOW);
   await expect(button(page, 'Reset board')).toBeDisabled();
   await reload(page);
-  expect(await levels()).toEqual([5, 5]);
+  expect(await levels()).toEqual(NOW);
   await button(page, 'Undo').click();
   expect(await levels()).toEqual(old);
+  // and as saved on the layout after that one, with two decks along Sunrise Hwy
+  await page.evaluate(() => localStorage.setItem('merrick-lab-one-board-3', JSON.stringify({ mark: 318302830, opening: 2, changes: [{ do: 'label', text: 'Mine', at: [100, 200] }] })));
+  await reload(page);
+  await expect(page.locator('#sum')).toContainText('146 buildings');
+  expect(await levels()).toEqual([5, 5]);
 });
 
 test('a dragged block keeps the view still, stays inside the street edge and moves alone', async ({ page }) => {

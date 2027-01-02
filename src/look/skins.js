@@ -85,7 +85,7 @@ const SKIN = {
       c *= 1.0 - max(0.42 * max(ruled(g.x, 5.0, 0.07, px), ruled(g.y, 5.0, 0.07, px)), 0.52 * max(ruled(g.x, 20.0, 0.1, px), ruled(g.y, 20.0, 0.1, px)));
     }`,
   grass: `
-    // a lawn over an open hall is a concrete ceiling from below
+    // a lawn over a garage is a concrete ceiling from below
     bool lawn = gl_FrontFacing;
     float tuft = noise(g * 2.3) * 0.5 + noise(g * 6.1) * 0.5;
     c *= 0.74 + 0.5 * cloudy(g * 0.045) + 0.3 * (tuft - 0.5) * (1.0 - smoothstep(0.2, 1.6, px));

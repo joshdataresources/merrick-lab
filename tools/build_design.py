@@ -26,6 +26,10 @@ REAL_FLOOR = 7        # ft. A layer lower than this is a roof step or an attic, 
 SLIVER = 25           # sq ft. Smaller leftovers between two floor outlines are dropped
 # the design's own roads, from end to end, for centerlines(). Their middle and width are measured
 ROADS = [((-1852, -493), (2210, -493)), ((-1852, 770), (2210, 770)), ((-545, 340), (-22, 340)), ((-388, -12), (-22, -12)), ((-1852, -152), (-22, -152)), ((-1852, -303), (1900, -303)), ((-22, 117), (696, 117)), ((-22, -834), (650, -834)), ((-615, 142), (-388, 142)), ((-22, -1742), (-22, 1386)), ((-388, -152), (-388, 340)), ((696, -1742), (696, 1386)), ((-720, -303), (-720, -152)), ((-720, -152), (-400, 770))]
+BACK = (13, 2.2)      # ft. How far past its lot line the back of the main park is looked for, and how far it moves in to stand on it
+DEEP = (20, 6, 26)    # ft. In the main park a floor under 20 ft with ground 6 ft or more over it is buried, and so is a wall up to 26 ft with ground on both sides
+LOW = 12.4            # ft. The floor between the two levels of parking under it: over the way in, which is 11.8 ft high
+DROP, POST = 4, 8     # ft. A railing goes where the main park drops by more than this, with a post about every 8 ft as in the model
 YARD_GAP = 3          # ft. From a tree that goes into a yard to the street, a sidewalk or a driveway
 SCHOOL_GAP = 4        # ft. Between the school and its lot line where the lot was grown to hold all of it
 STACK_GAP = 3.5       # ft. A building this close above another stands on it
@@ -756,11 +760,112 @@ def stretch(s, lot):
     print("main park stretched to its lot:", round(m[0], 3), "wide and", round(m[3], 3), "deep")
 
 
+def fronts(faces, lot):
+    """The back of the main park, which stands 1 to 11 ft past its lot line in the model: the wall with the way in for cars, the
+    terrace with its own wall over the sidewalk, and the posts beside the way in. All of it moves in as one, so the wall is on
+    the lot line. The sidewalk under it is the board's own."""
+    x0, y0, x1, _ = lot.bounds
+    out = []
+    for m, f in faces:
+        x, y, z = f[::3], f[1::3], f[2::3]
+        if max(y) < y0 and min(y) > y0 - BACK[0] and max(z) > 2:
+            out.append([m or "paving", [c for a, b, h in zip(x, y, z) for c in (min(x1, max(x0, a)), b + BACK[1], h)]])
+    # one of the two posts has no outer side in the model, so one would see into it from beside it
+    span = lambda f, k: (min(f[k::3]), max(f[k::3]))
+    sides = [f for _, f in out if span(f, 0)[1] - span(f, 0)[0] < 0.3 and span(f, 2)[0] < 1 and span(f, 2)[1] > 10]
+    posts = [f for _, f in out if span(f, 1)[1] - span(f, 1)[0] < 0.1 and span(f, 1)[0] < y0 - 3 and 0.5 < span(f, 0)[1] - span(f, 0)[0] < 3 and span(f, 2)[0] < 1]
+    for a, b in {span(f, 0) for f in posts}:
+        y, top = posts[0][1], max(span(f, 2)[1] for f in posts)
+        for x in (a, b):
+            if not any(abs(span(f, 0)[0] - x) < 0.3 for f in sides):
+                print("a post at the back of the main park gets the side it has not got in the model, at", round(x, 1))
+                out.append(["paving", [x, y, 0.7, x, y0, 0.7, x, y0, top, x, y, top]])
+    return out
+
+
+def under(faces, lot):
+    """What is buried in the main park: a floor far under another one, or a wall with higher ground on both sides. The parking is
+    there. Gives the faces without it, and the ground that is high enough for two levels of parking: [outline, its lowest ft]."""
+    flat, planes = [], []
+    for _, f in faces:
+        pts = np.array(f).reshape(-1, 3)
+        q = Polygon(pts[:, :2]).buffer(0)
+        if q.area > 0.5:
+            flat.append(q)
+            planes.append(np.linalg.lstsq(np.c_[pts[:, :2], np.ones(len(pts))], pts[:, 2], rcond=None)[0])
+    tree = STRtree(flat)
+    high = lambda x, y: max([float(planes[i] @ (x, y, 1)) for i in tree.query(Point(x, y), predicate="intersects")], default=0)
+    kept = []
+    for m, f in faces:
+        pts = np.array(f).reshape(-1, 3)
+        (x, y, _), low, top = pts.mean(0), pts[:, 2].min(), pts[:, 2].max()
+        n = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+        n = n / (np.linalg.norm(n) or 1)
+        if abs(n[2]) > 0.3 or Polygon(pts[:, :2]).buffer(0).area > 0.5:
+            gone = top < DEEP[0] and high(x, y) > top + DEEP[1]
+        else:
+            gone = low < DEEP[0] and top < DEEP[2] and all(high(x + n[0] * k, y + n[1] * k) > top - 0.5 for k in (1.5, -1.5))
+        if not gone:
+            kept.append([m, f])
+    x0, y0, x1, y1 = lot.bounds
+    row = lambda y: min(max(high(x + k, y + k) for k in (0, 1.5, -1.5)) for x in np.arange(x0 + 3, x1 - 3, 5))  # a point can fall between two faces
+    north, roof = y0 + 1, row(y0 + 1)
+    while north < y1 and row(north + 1) > DEEP[0]:
+        north += 1
+        roof = min(roof, row(north))
+    print("main park:", len(faces) - len(kept), "buried faces taken out. Room for parking under it:", round(x1 - x0), "by", round(north - y0), "ft, and the lowest ground over it is at", round(roof, 1), "ft")
+    return kept, [box(x0 + 1.6, y0 + 0.9, x1 - 1.6, north), roof]
+
+
+def guards(faces):
+    """Where people could fall off the raised ground of the main park: lines along the edges with a drop, a foot inside of them, as
+    [x, y, the ground, …]. In the model a railing runs along the back. Here the sides and the way down in the middle have it too."""
+    flat, planes = [], []
+    for _, f in faces:
+        pts = np.array(f).reshape(-1, 3)
+        q = Polygon(pts[:, :2]).buffer(0)
+        if q.area > 0.2:
+            flat.append(q)
+            planes.append(np.linalg.lstsq(np.c_[pts[:, :2], np.ones(len(pts))], pts[:, 2], rcond=None)[0])
+    tree = STRtree(flat)
+    x0, y0, x1, y1 = unary_union(flat).bounds
+    xs, ys = np.arange(x0 - 22, x1 + 23), np.arange(y0 - 22, y1 + 23)
+    H = np.array([[max([float(planes[i] @ (x, y, 1)) for i in tree.query(Point(x, y), predicate="intersects")], default=0) for x in xs] for y in ys])
+    out = []
+    for dx, dy in ((1, 0), (-1, 0), (0, -1)):
+        runs = []
+        for j in range(21, len(ys) - 21):
+            for i in range(21, len(xs) - 21):
+                here = lambda k: H[j + dy * k, i + dx * k]
+                a = here(0)
+                # it drops right there and nothing is in the way, and behind it is ground to walk on and not only the top of a wall
+                if a > DROP and max(here(1), here(2)) < a - DROP and max(here(-1), here(-2)) < a + 1.2 and abs(here(-20) - a) < DROP:
+                    along, at = (ys[j], xs[i]) if dx else (xs[i], ys[j])
+                    p = (along, at, here(-2))
+                    run = next((r for r in runs if 0 < along - r[-1][0] < 3 and abs(at - r[-1][1]) < 5 and abs(p[2] - r[-1][2]) < 1.5), None)
+                    run.append(p) if run else runs.append([p])
+        for r in runs:
+            if r[-1][0] - r[0][0] < 10:
+                continue
+            n = max(1, round((r[-1][0] - r[0][0]) / POST))
+            line = [r[round(k * (len(r) - 1) / n)] for k in range(n + 1)]
+            out.append([c for along, at, z in line for c in ((at - dx, along, z) if dx else (along, at - dy, z))])
+    return out
+
+
+def door(back, y):
+    """The way in for cars in that wall: between the two posts on the sidewalk, as [x, x, y]."""
+    sides = sorted({min(f[::3]) for _, f in back if max(f[::3]) - min(f[::3]) < 0.2 and max(f[1::3]) - min(f[1::3]) > 4 and min(f[2::3]) < 2 and max(f[2::3]) < 15})
+    gap = max(zip(sides, sides[1:]), key=lambda p: p[1] - p[0])
+    return [t(gap[0]), t(gap[1]), t(y)]
+
+
 for s in stays:
     if s["key"] == "park":
         lot = next(g for l, g in zip(lots, tiles) if l["z"] == "park" and g.contains(s["ground"].centroid))
         if lot is MAIN:
             stretch(s, lot)
+        back = fronts(s["faces"], lot) if lot is MAIN else []
         was, s["faces"] = s["ground"], trim(s["faces"], lot)
         s["ground"] = s["ground"].intersection(lot)
         if lot is MAIN:
@@ -770,6 +875,13 @@ for s in stays:
             s["faces"] += [["grass", [c for x, y in list(q.exterior.coords)[:-1] for c in (x, y, low)]] for q in bare]
             s["ground"] = unary_union([s["ground"], *bare])
             print("lawn laid where the stretched park left its lot open:", round(sum(q.area for q in bare)), "sq ft")
+            s["faces"], s["under"] = under(s["faces"], lot)
+            s["door"] = door(back, lot.bounds[1])
+            # the terrace past the lot line has a solid wall of its own
+            s["rails"] = [r for r in guards(s["faces"] + back) if r[1] > lot.bounds[1]]
+            print("railings in the main park:", [[round(v) for v in (r[0], r[1], r[2], r[-3], r[-2], r[-1])] for r in s["rails"]])
+            s["faces"] += back
+            print("the back of the main park:", len(back), "faces")
         s["main"] = lot is MAIN
         print("park", round(lot.area), "sq ft. Drawn in the model:", round(was.area), "and cut off outside the lot:", round(was.area - s["ground"].area))
 
@@ -815,7 +927,7 @@ data = {
     "ways": [[round(w), [t(c) for q in l.coords for c in q], side] for l, w, side in ways],
     "parking": {"p": [q for l in spaces_drawn for q in rings(l, 1, 0)], "at": [c for x, y, dx, dy in spaces_at for c in (t(x), t(y), dx, dy)]},
     "rail": [[m, flat3(f)] for m, f in D["solids"]["rail"]],
-    "stays": [{"p": rings(s["ground"], 1, 0.5), "f": [[m, flat3(f)] for m, f in s["faces"]], **{"is": n for n, at in NAMED.items() if s["key"] != "park" and s["ground"].buffer(5).contains(Point(at))}, **({"park": 1} if s["key"] == "park" else {}), **({"main": 1} if s.get("main") else {})} for s in stays],
+    "stays": [{"p": rings(s["ground"], 1, 0.5), "f": [[m, flat3(f)] for m, f in s["faces"]], **{"is": n for n, at in NAMED.items() if s["key"] != "park" and s["ground"].buffer(5).contains(Point(at))}, **({"park": 1} if s["key"] == "park" else {}), **({"main": 1, "under": {"p": rings(s["under"][0], 1, 0.5), "h": t(s["under"][1]), "low": t(LOW), "door": s["door"]}, "rails": [flat3(r) for r in s["rails"]]} if s.get("main") else {})} for s in stays],
     "trees": [c for x, y, z, s, h in trees for c in (round(x), round(y), round(z), t(s), t(h))],
 }
 (ROOT / "src/data/design.json").write_text(json.dumps(data, separators=(",", ":")))

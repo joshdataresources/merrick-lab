@@ -43,7 +43,7 @@ export function parkedCars(P, view = null, more = []) {
     here = P.filter((b) => !b.cell && b.into === undefined),
     roofs = view ? here.filter((b) => !b.lot).flatMap((b) => b.layers.map((l) => ({ id: b.id, top: (b.up || 0) + l.y1, box: bounds(l.polys), polys: l.polys }))) : [];
   for (const b of here) {
-    if (!(b.deck || b.lot)) continue;
+    if (!(b.deck || b.lot) || b.covered) continue; // under a park nothing shows
     const h = b.lot ? 1.1 : (b.up || 0) + b.H + 0.1,
       // a building on the roof of a deck takes the place of the cars there
       built = here.filter((o) => o.under === b.id).flatMap(groundOf),

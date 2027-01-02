@@ -18,12 +18,13 @@ import { beside, gateIn, inGate, runsOf, wayIn } from '../look/decks.js';
 import { footing, worn } from '../look/ground.js';
 import { faceOf, glassOf, parkFace } from '../look/skins.js';
 import { frontOf, parkFront, town } from '../look/town.js';
-import { behind, gateNow, parkingLook, pushFacade, pushLines, pushMatch } from './decks.js';
+import { behind, garageNow, garagesNow, gateNow, parkingLook, pushFacade, pushLines, pushMatch } from './decks.js';
 import { facing } from './facing.js';
 import { acc, clearGroup, fatLines, ground, lines, mesh, pushFace, pushFlat, pushPrism, treeGroup } from './geometry.js';
-import { allParks, cleared, drawFountains, drawPaths, drawSeats, fountains, planOf } from './garden.js';
+import { allParks, cleared, drawFountains, drawPaths, drawSeats, fountains, lawnOf, planOf } from './garden.js';
 import { C, floorTex, follow, surface } from './materials.js';
-import { props } from './props.js';
+import { fence, props } from './props.js';
+import { pushDrive, pushHandrails, pushParapet, pushSoil, pushSteps } from './raised.js';
 import { scene } from './renderer.js';
 import * as life from '../life/life.js';
 import { ground as anyOf, roadsFrom } from '../life/roads.js';
@@ -107,15 +108,16 @@ function parks() {
       // a lot that was made a park has nothing left on it
       // and the trees make room for the fountain and the paths
       const { fountain: f, paths, rings, beds, out: stands } = planOf(b);
+      const lawn = lawnOf(b);
       if (b.kind) {
-        const k = JSON.stringify([b.foot, b.kind, b.seed, paths, rings, beds, stands]);
-        if (!grown.has(k)) grown.set(k, treesIn(b.foot, b, { usual: kind, taken: low, paved: paths, out: stands, rings, beds }).map(([x, y, , r, h]) => [x, y, TILE_Y, r, h]));
+        const k = JSON.stringify([b.foot, b.kind, b.seed, paths, rings, beds, stands, lawn]);
+        if (!grown.has(k)) grown.set(k, treesIn(b.foot, b, { usual: kind, taken: low, paved: paths, out: stands, rings, beds }).map(([x, y, , r, h]) => [x, y, lawn, r, h]));
         out.push(...grown.get(k));
         continue;
       }
       const ways = [...paths, ...(f ? [round(f.at, app.board.fountain.r * f.s + WALK)] : [])],
-        k = JSON.stringify([b.foot, !!b.bare, ways]);
-      if (!grown.has(k)) grown.set(k, b.foot.flatMap((poly) => grove(poly, { ...kind, taken: low, out: [...(b.bare ? [] : held), ...ways] }).map(([x, y, , r, h]) => [x, y, TILE_Y, r, h])));
+        k = JSON.stringify([b.foot, !!b.bare, ways, stands, lawn]);
+      if (!grown.has(k)) grown.set(k, b.foot.flatMap((poly) => grove(poly, { ...kind, taken: low, out: [...(b.bare ? [] : held), ...ways, ...(lawn > TILE_Y ? stands : [])] }).map(([x, y, , r, h]) => [x, y, lawn, r, h])));
       out.push(...grown.get(k));
     }
   return out;
@@ -193,7 +195,7 @@ function keep() {
   const gone = (app.gone = staysGone(app.P, app.board.stays, app.parkGone)),
     { stay, drawn } = app.board.fountain, // a park of its own can have it, or not
     plain = !!(app.S.white || app.S.colors || app.S.uses),
-    key = `${[...gone]} ${!!app.look} ${plain}`;
+    key = `${[...gone]} ${!!app.look} ${plain} ${!!app.drawing}`;
   if (stays(app.designStays, key)) return;
   const solid = new Map(),
     to = (k) => solid.get(k) || solid.set(k, acc()).get(k);
@@ -204,6 +206,9 @@ function keep() {
   });
   const G = new THREE.Group();
   for (const [k, A] of solid) G.add(mesh(A, surface(k, { side: THREE.DoubleSide }), { cast: true }));
+  // the railings are left out where everything is plain, and they can't be tapped
+  const rails = plain || app.drawing ? [] : app.board.stays.flatMap((s, i) => (gone.has(i) ? [] : (s.rails ?? [])));
+  if (rails.length) G.add(fence(rails));
   app.designStays = swap(app.designStays, G);
   G.userData.key = key;
 }
@@ -225,7 +230,7 @@ function splash() {
   app.paths = plans.flatMap((p) => p.paths);
   app.gazebos = plans.map((p) => p.gazebo).filter(Boolean);
   app.benches = plans.flatMap((p) => p.benches);
-  const way = JSON.stringify([app.paths, list.map((c) => c.kind)]);
+  const way = JSON.stringify([app.paths, list.map((c) => [c.kind, lawnOf(c)])]);
   if (!stays(app.designPaths, way)) {
     app.designPaths = swap(app.designPaths, drawPaths(list, BELOW));
     app.designPaths.userData.key = way;
@@ -358,8 +363,9 @@ function lots(list) {
     const color = colors ? (TWO[c.zone]?.[0] ?? `z${c.zone}`) : c.bare ? 'grass' : !c.build ? null : c.park ? 'grass' : 'open';
     // the main park's own drawing covers its whole lot, a little lower in places than a zone's color
     if (color && !(c.main && !app.parkGone))
-      for (const p of c.build && !bare ? c.free : c.foot) {
-        const y = colors && !c.build ? COVER_Y : TILE_Y;
+      for (const g of [garageNow(c)]) for (const p of c.build && !bare ? c.free : (g?.foot ?? c.foot)) {
+        // over the parking under it, where there is some
+        const y = (colors && !c.build ? COVER_Y : TILE_Y) + (g ? g.top - TILE_Y : 0);
         pushFlat(to(color), inScene(p), y, c.id);
         if (colors && TWO[c.zone]) for (const q of stripes(p)) pushFlat(to(TWO[c.zone][1]), inScene(q), y + 0.05, c.id);
       }
@@ -467,6 +473,14 @@ const floorOf = (p, gate) => (gate && gateIn(p, gate) ? minus([p], [wayIn(p, gat
 /** The edge of the ground of a deck, which is a little higher than the sidewalk. */
 const pushCurb = (A, p, id, gate) => rimOf(p, 0.5).flatMap((r) => beside(r, gate, GATE.jamb)).forEach((r) => pushPrism(A, inScene([r]), 0, STYLES.common.deck.curb, { id }));
 /** Whether the wall of a building goes on around some parking, down to the ground. */
+/** How far the curb is from an opening in a wall, in ft. */
+function curbOf({ line: [p, q], n }) {
+  const onRoad = (roadAt ??= anyOf(app.design.land.road.map((r) => r.map(pairs))));
+  let d = 0;
+  while (d < 60 && ![p, q].some(([x, y]) => onRoad([x + n[0] * d, y + n[1] * d]))) d += 0.25;
+  return d;
+}
+let roadAt;
 const matched = ({ kind }) => kind === 'match' || kind === 'windows';
 /** What goes around some levels of parking with one outline. to: gives the triangles for a surface by its name. look: from parkingLook(). wall: what a line drawing has in place of the wall of a building. */
 function clad(to, poly, floors, look, { wall, ...how }) {
@@ -539,8 +553,17 @@ function masses(list, ghost = false, faint = 1) {
           open = top > b.H - 0.5 || overlap([poly], over) < polyArea(poly) - 25,
           // what stands on it: its own next level where that is smaller, and a building on the roof
           built = [...over, ...(top > b.H - 0.5 ? app.P.filter((o) => !o.cell && o.into === undefined && o.under === b.id).flatMap(groundOf) : [])];
-        clad(rim, poly, floors, look, { id: b.id, street: floors[0].y0 === 0, gate, roof: open, built, wall: 'deck' });
+        // the walls of the main park are in its drawing
+        if (!b.drawn) clad(rim, poly, floors, look, { id: b.id, street: floors[0].y0 === 0, gate, roof: open && !b.covered, built, wall: 'deck' });
       }
+    if (b.covered && !b.drawn) {
+      pushSoil(A, b, edges);
+      if (walled) pushParapet(rim(app.drawing ? 'deck' : real ? 'concrete' : 'deck'), b);
+      if (b.steps) {
+        pushSteps(A, b, edges);
+        if (walled && !app.drawing) pushHandrails(rim('deckrail'), b);
+      }
+    }
     for (const l of b.layers)
       for (const p of l.polys) {
         if (!b.deck) {
@@ -561,41 +584,46 @@ function masses(list, ghost = false, faint = 1) {
           continue;
         }
         // parking is open: a slab on stilts for each level. A tap anywhere between them still finds it
-        const top = l.y1 > b.H - 0.5,
+        const last = l.y1 > b.H - 0.5,
+          // a park is over the last one
+          top = last && !b.covered,
+          roofed = last && b.covered,
+          thick = b.slab ?? SLAB,
           // the next level, where it has another outline than this one, and where this one hangs over the level under it
           over = b.layers.filter((m) => Math.abs(m.y0 - l.y1) < 0.01).flatMap((m) => m.polys),
           steps = !top && !over.some((q) => Math.abs(overlap([p], [q]) - polyArea(p)) + Math.abs(polyArea(q) - polyArea(p)) < 25),
           out = (polys) => (overhangs(b, l) ? minus(polys, b.layers.filter((m) => Math.abs(m.y1 - l.y0) < 0.01).flatMap((m) => m.polys), true).filter((q) => polyArea(q) > 5) : []),
           plate = (B, polys, E) => {
-            for (const q of polys.flatMap((r) => slab(b, r, top))) pushPrism(B, inScene(q), l.y1 - SLAB, l.y1, { id: b.id, E, under: true });
-            for (const q of out(polys)) pushPrism(B, inScene(q), l.y0 - SLAB, l.y0, { id: b.id, E, under: true });
+            for (const q of polys.flatMap((r) => slab(b, r, top))) pushPrism(B, inScene(q), l.y1 - thick, l.y1, { id: b.id, E, under: true });
+            for (const q of out(polys)) pushPrism(B, inScene(q), l.y0 - thick, l.y0, { id: b.id, E, under: true });
           };
         if (!walled) plate(A, [p], edges);
         else {
           const { kind } = look,
-            back = behind(p, kind);
+            back = b.drawn ? [p] : behind(p, kind);
           if (app.drawing) (plate(mass('deck'), [p]), plate(rim('deck'), back));
           else {
             plate(A, back, edges);
             if (real) for (const q of out(back)) pushFlat(rim('deckfloor'), inScene(q), l.y0 + PAINT / 2, b.id);
             // white lines hardly show on pale concrete
-            if (real) for (const q of back.flatMap((r) => slab(b, r, top))) pushFlat(rim(top ? 'decktop' : 'deckfloor'), inScene(q), l.y1 + PAINT / 2, b.id);
-            pushLines(rim('paint-white'), b, p, l.y1 + PAINT, { roof: top, over: steps ? over : [] });
+            if (real && !roofed) for (const q of back.flatMap((r) => slab(b, r, top))) pushFlat(rim(top ? 'decktop' : 'deckfloor'), inScene(q), l.y1 + PAINT / 2, b.id);
+            if (!roofed) pushLines(rim('paint-white'), b, p, l.y1 + PAINT, { roof: top, over: steps ? over : [] });
             if (steps) for (const q of over) pushLines(rim('paint-white'), b, q, l.y1 + PAINT);
             if (l.y0 === 0) {
               pushLines(rim('paint-white'), b, p, FLAT_Y + PAINT, { gate });
-              if (!matched(look)) pushCurb(rim(real ? 'concrete' : 'deck'), p, b.id, gate);
+              if (!matched(look) && !b.drawn) pushCurb(rim(real ? 'concrete' : 'deck'), p, b.id, gate);
             }
           }
         }
         // the opening is a part of the facade, so the plain massing in a depth picture has its floor and its stilts there
         const ground = (B, F, way) => {
-          if (l.y0 === 0) for (const q of floorOf(p, way)) pushFlat(F, inScene(q), FLAT_Y, b.id);
-          pushPosts(B, p, l.y0, l.y1 - SLAB, b.id, b.ramp, l.y0 === 0 && way);
+          if (l.y0 === 0) for (const q of b.drawn ? [p] : floorOf(p, way)) pushFlat(F, inScene(q), FLAT_Y, b.id);
+          if (b.drawn && way) pushDrive(F, to(app.look ? 'road' : 'deck'), b, curbOf(way));
+          pushPosts(B, p, l.y0, l.y1 - thick, b.id, b.ramp, l.y0 === 0 && way);
         };
         if (walled && app.drawing) (ground(mass('deck'), mass('deck')), ground(rim('deck'), rim('deck'), gate));
         else ground(A, real ? rim('deckfloor') : A, gate);
-        pushPrism(solid, inScene(p), l.y0, l.y1, { id: b.id });
+        if (!b.drawn) pushPrism(solid, inScene(p), l.y0, b.covered && last ? b.top : l.y1, { id: b.id });
       }
   }
   for (const k in by) {
@@ -628,7 +656,7 @@ function masses(list, ghost = false, faint = 1) {
   // a line drawing shows every floor
   if (app.drawing) for (const b of list) if (!b.deck) for (const l of b.layers) loops(l.polys, (b.up || 0) + l.y0 + (l.y0 ? 0 : TILE_Y), edges);
   if (!app.look) T.add(lines(edges, C.edge, faint < 1 ? 0.16 : painted ? 0.2 : 0.45));
-  if ((real || painted) && !ghost && faint === 1) T.add(props(list, app.P.filter((b) => b.into === undefined && !b.cell)));
+  if ((real || painted) && !ghost && faint === 1) T.add(props(list, [...app.P.filter((b) => b.into === undefined && !b.cell), ...garagesNow().filter((g) => !g.drawn)]));
   // put them in place now, so a tap before the next frame finds them
   T.updateMatrixWorld(true);
   return T;
@@ -727,9 +755,9 @@ export function envelopeMark({ foot, H, low }, up = 0) {
 /** Everything on the board. What is being dragged or stretched is a group of its own, so it can change alone. */
 export function buildDesignScene(G) {
   fill();
-  app.pick.push(...app.designHouses.children, ...app.designStays.children, ...app.designPaths.children, ...app.designFountains.children, ...app.designSeats.children);
+  app.pick.push(...app.designHouses.children, ...app.designStays.children.filter((m) => m.isMesh), ...app.designPaths.children, ...app.designFountains.children, ...app.designSeats.children);
   const here = app.P.filter((b) => b.into === undefined),
-    all = here.filter((b) => !b.cell),
+    all = [...here.filter((b) => !b.cell), ...garagesNow()],
     held = (b) => b.id === app.held || b.id === app.detail?.id || app.riders.includes(b.id) || (app.lifting && b.under === app.held);
   // what is not worked on steps back: the blocks while the lots are, and the others while one building or park is designed.
   // From the street all of them are there, to see it among its neighbors
@@ -770,7 +798,7 @@ export function carry(by, up) {
 
 /** The outline of a building, a parking lot or a lot, and of the original lots that a mass stands on. A lot is orange, so it is never taken for a building. */
 export function designOutline(b, { color = b.cell ? C.lots3d : C.meas, px = 2, under = false } = {}) {
-  if (b.cell) return around(b.foot, color, { px: px + 1 });
+  if (b.cell) return around(b.foot, color, { px: px + 1, y: (b.main ? TILE_Y : lawnOf(b)) + 0.6 });
   const E = [],
     T = placed(),
     up = b.up || 0;

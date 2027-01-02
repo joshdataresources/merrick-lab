@@ -12,22 +12,22 @@ const stand = async (page, [x, y]) => {
   await page.mouse.click(p.x, p.y);
   await expect(button(page, 'Go up')).toBeVisible();
 };
-const HALL = [300, -262]; // the paving south of the main park, where one looks under its lawn
+const BACK = [415, -275]; // the sidewalk south of the main park, in front of the way in for cars
 
-test('under the main park a tap on the floor does not lift one up onto the lawn', async ({ page }) => {
+test('behind the main park a tap into the garage does not lift one up onto the lawn', async ({ page }) => {
   await page.locator('#look').click(); // from above
-  await stand(page, HALL);
+  await stand(page, BACK);
   const eye = () => page.evaluate(() => window.__merrick.cam().pos[1]),
     was = await eye(),
-    p = await spot(page, 310, -215, 0.8); // on the floor, with the lawn 33 ft over it
+    p = await spot(page, 415, -235, 1); // on the floor of the garage, with the park over it
   expect(was).toBeLessThan(8);
   await page.mouse.click(p.x, p.y);
   expect(await eye()).toBeCloseTo(was, 1);
   // the paving along it can still be walked to
   for (let i = 0; i < 18; i++) await page.keyboard.press('ArrowRight');
-  const q = await spot(page, 330, -264, 0.8);
+  const q = await spot(page, 445, -277, 0.8);
   await page.mouse.click(q.x, q.y);
-  expect(await page.evaluate(() => window.__merrick.here[0])).toBeGreaterThan(320);
+  expect(await page.evaluate(() => window.__merrick.here[0])).toBeGreaterThan(435);
   expect(await eye()).toBeCloseTo(was, 0);
 });
 

@@ -12,7 +12,7 @@
  * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
 import { DECK_FACADES, PARKING_FRONTS, SLATS, STYLES, withFront, withSlats } from '../look/facade.js';
-import { changeRule, planRules, ruleIn, ZONES } from '../rules/zones.js';
+import { changeRule, limitsIn, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
 import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, MOST_FLOORS, ON_STAY, parkingArea, pull, put, rampOf, recount, removeFloor, restacked, roofOf, setFloors, shift, spacesIn } from './edits.js';
 import { fits, nudge } from './fit.js';
@@ -741,6 +741,9 @@ export function step(S, o) {
     return n > 1 ? cut(S, o.id, evenly(b.cell ? b.foot : groundOf(find(S, o.id)), n, o.turn)) : S;
   }
   if (o.do === 'garden') return garden(S, b, o);
+  if (o.do === 'raise') return raise(S, b, o);
+  // what is around the parking under a park, and where the cars go in, as for a deck below
+  if (b.cell && b.raised && ['facade', 'slats', 'gate'].includes(o.do)) return dressUnder(S, b, o);
   if (o.do === 'line') return b.cell && isLine(o.wall) && Number.isFinite(o.by) ? line(S, b, o) : S;
   if (b.cell) return S;
   const byHand = b.made && { auto: false },
@@ -821,6 +824,8 @@ const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', 
 const isKind = (kind) => Object.hasOwn(PARKS, `${kind}`);
 /** What a park can have, or not. */
 const HAS = ['trees', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed'];
+/** What one with parking under it has, whatever its type is: how many levels, its steps, and what a deck has. */
+const UNDER = ['raised', 'steps', 'facade', 'slats', 'gate'];
 /** What a park of some kind starts with. seed: which arrangement, so lots side by side do not look alike. */
 const laid = (c, kind, seed = c.id + 1) => ({ ...Object.fromEntries(HAS.map((k) => [k, undefined])), kind, seed, ...startsWith(kind, c.foot, seed) });
 
@@ -828,7 +833,7 @@ const laid = (c, kind, seed = c.id + 1) => ({ ...Object.fromEntries(HAS.map((k) 
 function unmade(c) {
   if (!c.bare && !c.cleared) return c;
   const { bare, before, cleared, ...rest } = c;
-  return rest;
+  return lacking(rest, UNDER);
 }
 /**
  * Lots that become a park. What stands on them goes, also what is there today, and a building that reaches over onto another
@@ -863,6 +868,30 @@ function endPark(S, c) {
 function clearPark(S, c) {
   if (!c.cell || c.zone !== 'park' || c.main || kept(S, c)) return S;
   return { ...next(S, [{ ...lacking(unmade(c), HAS), zone: zoneBefore(S, c) ?? 'public', cleared: true }], { lines: {} }), made: [c.id] };
+}
+
+/**
+ * A park that is raised by n levels of parking under it, or by none. Its steps come with it, and steps: false leaves them out.
+ * What stands on its lot goes. The two parks that are drawn stay as they are.
+ */
+function raise(S, c, { n = c.raised ?? 0, steps = c.steps !== false }) {
+  const most = (S.hold && limitsIn(S.rules, 'deck')?.most) || MOST_FLOORS,
+    to = Math.min(n, most);
+  if (!c.cell || !isPark(c, S.parkGone) || isDrawn(S, c) || kept(S, c) || !Number.isInteger(n) || n < 0) return S;
+  if (to === (c.raised ?? 0) && (!to || steps === (c.steps !== false))) return S;
+  if (!to) return next(S, [lacking(c, UNDER)]);
+  const T = next(S, [{ ...lacking(c, ['raised', 'steps']), bare: true, raised: to, ...(!steps && { steps: false }) }]);
+  return { ...(c.raised ? T : clearOff(T, c.foot)), made: [c.id] };
+}
+
+/** A look of the parking under a park. The usual one leaves nothing behind. */
+function dressUnder(S, c, o) {
+  const to = { ...c };
+  if (o.do === 'facade' && DECK_FACADES.includes(o.to)) Object.assign(to, { facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: c.slats ?? (o.to === 'neighbors' && Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined) });
+  if (o.do === 'slats' && c.slats && Object.hasOwn(SLATS, `${o.to}`)) to.slats = o.to;
+  if (o.do === 'gate' && (o.at === null || isPoint(o.at))) to.gate = o.at?.map((v) => Math.round(v * 10) / 10);
+  if (UNDER.every((k) => `${to[k]}` === `${c[k]}`)) return S;
+  return next(S, [{ ...lacking(c, UNDER), ...Object.fromEntries(UNDER.filter((k) => to[k] !== undefined).map((k) => [k, to[k]])) }]);
 }
 
 /** A building or parking on a lot. In a park it ends the park first, and then the plain block that comes back may be all there is to do. */

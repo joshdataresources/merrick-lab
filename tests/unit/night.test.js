@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pairs } from '../../src/layout/clip.js';
 import { sidewalks } from '../../src/life/crowd.js';
-import { amid, atEdge, besideLines, inHall, lamps, onPlatform } from '../../src/life/posts.js';
+import { amid, atEdge, besideLines, lamps, onPlatform } from '../../src/life/posts.js';
 import { ground, roadsFrom } from '../../src/life/roads.js';
 import { AWAY, lampCells, PER } from '../../src/look/lampcells.js';
 import { NIGHT } from '../../src/look/night.js';
@@ -78,13 +78,6 @@ describe('small lamps', () => {
       expect([x > 175 && x < 860, y, h]).toEqual([true, -328.5, 20]);
     }
     for (let i = 1; i < at.length; i++) expect(at[i][0] - at[i - 1][0]).toBeCloseTo(at[1][0] - at[0][0], 6);
-  });
-
-  it('hang from the ceiling of a hall in rows, and not where the ceiling is low', () => {
-    const at = inHall({ x: [0, 200], y: [0, 90], h: 1 }, ([x]) => (x < 60 ? 12 : x < 120 ? 28 : 33));
-    expect(at.length).toBeGreaterThan(3);
-    expect(new Set(at.map(([, y]) => y)).size).toBe(2);
-    for (const [x, y, h, top] of at) expect([x > 60 && x < 200, y > 0 && y < 90, h, top]).toEqual([true, true, 1, x < 120 ? 28 : 33]);
   });
 });
 

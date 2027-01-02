@@ -57,8 +57,14 @@ export const readGrid = (data) =>
 /** Whether a paved shape is the bare ground of a ball field. In the model that is paving too: around a patch of lawn, and larger than the plaza that also has one. */
 export const isInfield = ([out, lawn]) => !!lawn && [0, 1].every((k) => Math.max(...out.map((p) => p[k])) - Math.min(...out.map((p) => p[k])) > 120);
 
-/** The buildings that stay, and the two drawn parks: the ground they cover. */
-export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park, main: !!s.main, ...(s.is && { is: s.is }) }));
+/** The room for parking under the main park: { foot, h: its roof, low: the top of its lower level, door: the way in, as in gateOf() }. */
+function readUnder({ p, h, low, door: [x0, x1, y] }) {
+  return { foot: shapes(p), h: h / 10, low: low / 10, door: { line: [[x0 / 10, y / 10], [x1 / 10, y / 10]], wide: (x1 - x0) / 10, n: [0, -1] } };
+}
+/** A line with heights, as [[x, y, z], …]. */
+const readLine = (l) => Array.from({ length: l.length / 3 }, (_, i) => l.slice(i * 3, i * 3 + 3).map((v) => v / 10));
+/** The buildings that stay, and the two drawn parks: the ground they cover, and what is under the main one. */
+export const readStays = (data) => data.stays.map((s) => ({ ground: shapes(s.p), park: !!s.park, main: !!s.main, ...(s.is && { is: s.is }), ...(s.under && { under: readUnder(s.under) }), ...(s.rails && { rails: s.rails.map(readLine) }) }));
 
 /** Everything that the changes are made to. blocks: the back of the sidewalk around each block, which no lot and no building crosses. */
 export function readBoard(data) {

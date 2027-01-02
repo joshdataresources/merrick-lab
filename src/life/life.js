@@ -10,7 +10,8 @@ import { BENCH, beside } from '../layout/parks.js';
 import { NAMED } from '../layout/streets.js';
 import { FROM } from '../scene/cameras.js';
 import { fromMap, onMap, placed, ROAD_Y, WALK_Y } from '../scene/design.js';
-import { allParks, hasOwnPaths, parkGround, planOf } from '../scene/garden.js';
+import { allParks, hasOwnPaths, lawnOf, parkGround, planOf } from '../scene/garden.js';
+import { garagesNow, gateNow } from '../scene/decks.js';
 import { scene } from '../scene/renderer.js';
 import { dice } from '../scene/dice.js';
 import { glowing, setLamps } from '../look/lamps.js';
@@ -25,12 +26,13 @@ import { JOINTS, pose, stand, STEP, stride } from './gait.js';
 import { CARS, many, moving } from './models.js';
 import { libraryParking } from '../layout/library.js';
 import { parkedCars } from './parked.js';
-import { amid, atEdge, besideLines, inHall, lamps, onPlatform, signs } from './posts.js';
+import { amid, atEdge, besideLines, lamps, onPlatform, signs } from './posts.js';
 import { along, ground, roadsFrom } from './roads.js';
 import { cast, castCars, shade, underCar } from './shade.js';
 import { hear } from './sound.js';
 import { dropAt, drops } from './water.js';
 import { traffic } from './traffic.js';
+import { stallsOf } from '../layout/stalls.js';
 
 /** Things that move are drawn apart from the rest: on this layer. The Render look lays them over its still picture. */
 export const LAYER = 1;
@@ -42,9 +44,8 @@ const COUNT = { cars: 110, people: 420, birds: 16 },
   TRACKS = [{ y: -349.6, way: -1 }, { y: -310, way: 1 }], // the two that run through the station. The first is on the near side of its roof
   RAIL_Y = 19.5,
   TRAIN = { cars: 5, long: 85, stop: 518, wait: 13, fast: 62, slow: 7, every: 46 }; // stop: the middle of the platform. ft and s
+const SEEN = 130; // ft. Parked cars inside are drawn this close to the way in
 const PLATFORM = { x: [175, 860], y: [-339, -318], h: 20, roof: 37 };
-/** The open hall under the main park, beside the station. */
-const HALL = { x: [242, 587], y: [-255, -161], h: 0.7 };
 
 let G = null, // everything that is only there with the town life, in the design's axes
   shining = [], // the light of each of them
@@ -130,13 +131,6 @@ export function parkLamps() {
   }
   return out;
 }
-/** The lamps in the hall, as long as the main park is there. */
-function hallLamps() {
-  const stay = app.board.stays.findIndex((s) => s.park && s.main);
-  if (stay < 0 || app.parkGone) return [];
-  const flat = flatOf(stay);
-  return inHall(HALL, (p) => Math.min(99, ...flat.filter(([, f]) => f[0][2] > HALL.h + 2 && inside([f], p)).map(([, f]) => f[0][2]))).filter(([, , , top]) => top < 99);
-}
 /** For the tests: where each lamp shines from, [x, y, the ground under it, its kind] with 0 on a street, 1 in a park and 2 under a ceiling. */
 export const lampsNow = () => (app.look ? shining.map(({ at, h, kind }) => [...at, h, kind]) : []);
 /** Draws all lamps there are now, and lets them light what is around them. */
@@ -153,7 +147,7 @@ function light() {
   L.add(here);
   if (app.look) {
     const small = parkLamps(),
-      hung = [...onPlatform(PLATFORM).map((p) => [...p, PLATFORM.roof]), ...hallLamps()];
+      hung = onPlatform(PLATFORM).map((p) => [...p, PLATFORM.roof]);
     here.add(smallLamps(small, hung));
     shining = [
       ...posts.lamps.map(([x, y, dx, dy]) => ({ at: [x + dx * ARM, y + dy * ARM], h: WALK_Y, kind: 0 })),
@@ -171,8 +165,14 @@ function light() {
 /** The parked cars, none of them cut in half by a roof in the usual view. */
 function park() {
   const flat = Math.hypot(FROM.x, FROM.z);
-  const library = libraryParking(app.design.parking, app.P).spaces.map((s) => ({ ...s, h: s.lot ? 0.6 : 0.4 }));
-  return parkedCars(app.P, { to: fromMap([FROM.x / flat, FROM.z / flat]), climb: FROM.y / flat }, library);
+  const library = libraryParking(app.design.parking, app.P).spaces.map((s) => ({ ...s, h: s.lot ? 0.6 : 0.4 })),
+    under = garagesNow();
+  return parkedCars([...app.P, ...under.filter((b) => !b.drawn)], { to: fromMap([FROM.x / flat, FROM.z / flat]), climb: FROM.y / flat }, [...library, ...under.filter((b) => b.drawn).flatMap(insideOf)]);
+}
+/** The spaces that show through the way into the parking under the main park. */
+function insideOf(b) {
+  const { line: [p, q] } = gateNow(b);
+  return b.layers[0].polys.flatMap((l) => stallsOf(l, { built: [b.way] })).filter(({ at }) => Math.hypot(at[0] - (p[0] + q[0]) / 2, at[1] - (p[1] + q[1]) / 2) < SEEN).map((s) => ({ ...s, h: 1.1 }));
 }
 
 const WET = drops();
@@ -213,14 +213,16 @@ function resting() {
       const p = [];
       for (let k = 0; k < f.length; k += 3) p.push([f[k] / 10, f[k + 1] / 10, f[k + 2] / 10]);
       return p;
-    }).filter((p) => Math.max(...p.map((q) => q[2])) - Math.min(...p.map((q) => q[2])) < 0.2 && p[0][2] < 6);
+    }).filter((p) => Math.max(...p.map((q) => q[2])) - Math.min(...p.map((q) => q[2])) < 0.2);
     for (let n = 0, k = 0; k < 900 && n < (s.main ? 44 : 8); k++) {
       const [x, y] = [x0 + r() * (x1 - x0), y0 + r() * (y1 - y0)],
         f = faces.filter((p) => inside([p.map((q) => q.slice(0, 2))], [x, y])).sort((a, b) => b[0][2] - a[0][2])[0];
       if (!f || wet([x, y])) continue;
+      const h = f[0][2];
+      // not on top of a wall, on a step or in the railing
+      if (s.main && ![[3, 0], [-3, 0], [0, 3], [0, -3]].every(([u, v]) => Math.abs((parkGround([x + u, y + v]) ?? 99) - h) < 0.3)) continue;
       n++;
-      const a = r() * 6.28,
-        h = f[0][2];
+      const a = r() * 6.28;
       out.push({ at: [x, y, Math.cos(a), Math.sin(a)], h });
       // some of them are together
       if (r() < 0.5) out.push({ at: [x + Math.cos(a) * 2.8, y + Math.sin(a) * 2.8, -Math.cos(a), -Math.sin(a)], h });
@@ -229,13 +231,14 @@ function resting() {
   // on the paths of the parks that were laid out here. Each park has dice of its own, so nobody else moves when one changes
   for (const c of allParks().filter((b) => b.kind && !hasOwnPaths(b))) {
     const { paths, benches } = planOf(c),
+      y = lawnOf(c),
       d = dice(77 + c.id),
       [x0, y0, x1, y1] = bounds(c.foot),
       there = (p) => paths.some((q) => inside(q, p)) && parkGround(p) !== null && !benches.some((b) => Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) < 2.4);
     // some have just got up from a bench, or come to it
     for (const { at, way } of benches) {
       const p = [at[0] + way[0] * 3.4, at[1] + way[1] * 3.4];
-      if (d() < 0.35 && there(p)) out.push({ at: [...p, ...(d() < 0.5 ? way : way.map((v) => -v))], h: WALK_Y + 0.12 });
+      if (d() < 0.35 && there(p)) out.push({ at: [...p, ...(d() < 0.5 ? way : way.map((v) => -v))], h: y + 0.12 });
     }
     for (let n = 0, k = 0; paths.length && k < 500 && n < Math.min(12, 2 + paths.length + (x1 - x0 + y1 - y0) / 120); k++) {
       const p = [x0 + d() * (x1 - x0), y0 + d() * (y1 - y0)],
@@ -243,9 +246,9 @@ function resting() {
         [u, v] = [Math.cos(a), Math.sin(a)];
       if (!there(p)) continue;
       n++;
-      out.push({ at: [...p, u, v], h: WALK_Y + 0.12 });
+      out.push({ at: [...p, u, v], h: y + 0.12 });
       const q = [p[0] + u * 2.8, p[1] + v * 2.8];
-      if (d() < 0.5 && there(q)) out.push({ at: [...q, -u, -v], h: WALK_Y + 0.12 });
+      if (d() < 0.5 && there(q)) out.push({ at: [...q, -u, -v], h: y + 0.12 });
     }
   }
   return out;
@@ -506,7 +509,7 @@ function place(dt) {
 export function board() {
   if (!G) return;
   const spots = present() || app.S.life ? park() : [],
-    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify([app.fountains, app.gazebos, app.benches])} ${app.look || app.P.some((c) => c.kind) ? JSON.stringify(app.paths) : ''}`;
+    key = `${spots.length} ${spots[0]?.at} ${spots[spots.length - 1]?.at} ${app.parkGone} ${app.gone.size} ${JSON.stringify([app.fountains, app.gazebos, app.benches])} ${app.look || app.P.some((c) => c.kind) ? JSON.stringify(app.paths) : ''} ${garagesNow().map((g) => [g.id, g.top, g.steps?.poly])}`;
   if (key === parts.key) return;
   if (parts.key === undefined) return void (parts.key = key);
   rebuild();
@@ -560,7 +563,13 @@ export function init() {
     at = { walk: land('walk', 'brick'), drive: land('road', 'bike') };
   roads = roadsFrom(app.design.ways, app.design.base.map((v) => v / 10), land('road'));
   paths = sidewalks(roads, at.walk);
-  posts = { lamps: lamps(roads.streets, paths, at, Array.from({ length: app.design.trees.length / 5 }, (_, i) => app.design.trees.slice(i * 5, i * 5 + 2))), signs: signs(roads, at, NAMED) };
+  // no lamp stands where cars drive into the parking under the main park
+  const door = app.board.stays.find((s) => s.under)?.under.door,
+    off = ([x, y]) => {
+      const [[a, b], [c]] = door.line;
+      return x > a - 3 && x < c + 3 && (y - b) * door.n[1] > 0 && (y - b) * door.n[1] < 50;
+    };
+  posts = { lamps: lamps(roads.streets, paths, { ...at, walk: (p) => at.walk(p) && !(door && off(p)) }, Array.from({ length: app.design.trees.length / 5 }, (_, i) => app.design.trees.slice(i * 5, i * 5 + 2))), signs: signs(roads, at, NAMED) };
   cars = traffic(roads, COUNT.cars, rnd, CARS, at.drive);
   // more people on the wider streets and near the station
   const [sx, sy] = [518, -330];

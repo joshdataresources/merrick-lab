@@ -3,6 +3,8 @@ import START from '../../src/data/start.json';
 import { opening, placeOf, show, step, whyNot } from '../../src/layout/board.js';
 import { overlap, polyArea } from '../../src/layout/clip.js';
 import { groundOf, spacesIn } from '../../src/layout/edits.js';
+import { layoutOf } from '../../src/layout/start.js';
+import { OPENING } from '../../src/saved.js';
 import { board, lot, lotAt, lots } from './helpers.js';
 
 const plan = opening(board),
@@ -79,6 +81,41 @@ describe('the parking along Sunrise Hwy', () => {
       const on = standing(Q).filter((c) => !c.deck && !c.lot).reduce((a, c) => a + overlap(groundOf(c), groundOf(b)), 0);
       expect(on, `${b.id}`).toBeGreaterThan(0.7 * b.foot.reduce((a, p) => a + polyArea(p), 0));
     }
+  });
+});
+
+describe('the layouts the board has opened with', () => {
+  it('each stay as they were, as saved boards point at what stands in them', () => {
+    const size = (n) => show(layoutOf(n).reduce(step, plan)).P.length;
+    expect([1, 2, 3].map((n) => layoutOf(n).length)).toEqual([159, 179, 370]);
+    expect([1, 2, 3].map(size)).toEqual([933, 943, 975]);
+    expect(layoutOf(1)).toEqual(START.changes);
+    expect(layoutOf(OPENING)).toEqual([...START.changes, ...START.board]);
+  });
+});
+
+describe('the board the user sent on 2027-01-01', () => {
+  const now = START.board.reduce(step, opened),
+    Q = show(now).P,
+    standing = Q.filter((b) => !b.cell && b.into === undefined),
+    parking = standing.filter((b) => b.deck || b.lot);
+
+  it('goes on top of the first layout, and every change of it does something', () => {
+    let S = opened;
+    START.board.forEach((c, i) => {
+      const T = step(S, c);
+      expect(T, `change ${i}: ${JSON.stringify(c)}`).not.toBe(S);
+      S = T;
+    });
+  });
+
+  it('has the buildings and the parking that they laid out', () => {
+    expect(standing.length - parking.length).toBe(148);
+    expect(parking.map((b) => (b.lot ? 'lot' : b.floors))).toEqual([2, 2, 2, 2, 'lot', 6, 4, 4, 4, 'lot', 'lot']);
+  });
+
+  it('keeps the main park, the school fields and the buildings that stay clear', () => {
+    for (const c of Q.filter((c) => c.cell && c.into === undefined && (c.main || c.name === 'School fields'))) expect(standing.every((b) => overlap(groundOf(b), c.foot) < 1), c.name).toBe(true);
   });
 });
 
