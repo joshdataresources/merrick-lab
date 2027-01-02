@@ -1,5 +1,5 @@
-// The compass, at the top left beside the tools, on the map and on the street. Beside it the button that hides everything else for
-// a clean view of the town, and brings it back from the same place. And the keys of the tools.
+// The compass, at the top left beside the tools, on the map and on the street. Beside it the button that hides everything but
+// the two of them for a clean view of the town, and brings it back from the same place. And the keys of the tools.
 import { app } from '../app.js';
 import { lightNow } from '../look/render.js';
 import { heading, turnTo } from '../scene/cameras.js';
@@ -21,7 +21,7 @@ function hideAll(on) {
   const b = document.getElementById('hide');
   document.querySelector('.app').classList.toggle('alone', on);
   b.setAttribute('aria-label', on ? 'Show panels' : 'Hide panels');
-  b.dataset.tip = on ? 'Brings the tools and panels back' : 'Hides the tools and panels, for a clean view of the town. The button stays here to bring them back';
+  b.dataset.tip = on ? 'Brings the tools and panels back' : 'Hides the tools and panels, for a clean view of the town. The compass and this button stay';
   b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? EYE : SHUT}</svg><span>${named(on ? 'Show' : 'Hide', VIEW.hide)}</span>`;
 }
 

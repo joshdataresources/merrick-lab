@@ -11,8 +11,8 @@ import { glow, NIGHT } from './night.js';
 import { FILL, SCREENS } from './screens.js';
 import { PALETTE } from './palette.js';
 
-const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', tactile: 'bumps', grass: 'grass', land: 'grass', open: 'earth', infield: 'earth', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', ...Object.fromEntries(['brown', 'red', 'orange', 'tan'].map((k) => [`civic-${k}`, 'brick'])), 'civic-plaster': 'stone', 'civic-boards': 'siding', 'civic-trim': 'stone', 'civic-stone': 'stone', 'civic-pale': 'panel', 'civic-panel': 'panel', 'civic-smoke': 'sash', 'civic-smokelit': 'sashlit', 'civic-pane': 'sash', 'civic-lit': 'sashlit', 'civic-copper': 'deck', 'civic-shingle': 'shingle', 'civic-brownroof': 'shingle', 'civic-metal': 'seam', 'civic-whiteroof': 'deck', 'civic-flat': 'deck', 'civic-unit': 'deck', 'civic-paver': 'paver', deckslat: 'slat', deckrail: 'slat' };
-const ROUGH = { seam: 0.5, sash: 0.08, sashlit: 0.08, glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
+const KIND = { road: 'asphalt', bike: 'asphalt', lots: 'asphalt', paving: 'concrete', brick: 'paver', tactile: 'bumps', grass: 'grass', land: 'grass', open: 'earth', infield: 'earth', 'paint-white': 'paint', 'paint-yellow': 'paint', concrete: 'garage', now: 'plaster', house: 'siding', 'house-b': 'siding', 'house-c': 'siding', 'house-d': 'siding', pool: 'water', roof: 'shingle', 'roof-b': 'shingle', unit: 'deck', rail3d: 'deck', stone: 'stone', deckfloor: 'garage', decktop: 'deck', deckbrick: 'brick', deckstone: 'stone', deckfin: 'bark', 'deckfin-b': 'bark', deckplanter: 'siding', deckpanel: 'holes', 'deckpanel-b': 'holes', deckbase: 'garage', deckleaf0: 'leaf', deckleaf1: 'leaf', deckleaf2: 'leaf', inside: 'hall', ...Object.fromEntries(['brown', 'red', 'orange', 'tan'].map((k) => [`civic-${k}`, 'brick'])), 'civic-plaster': 'stone', 'civic-boards': 'siding', 'civic-trim': 'stone', 'civic-stone': 'stone', 'civic-pale': 'panel', 'civic-panel': 'panel', 'civic-smoke': 'sash', 'civic-smokelit': 'sashlit', 'civic-pane': 'sash', 'civic-lit': 'sashlit', 'civic-copper': 'deck', 'civic-shingle': 'shingle', 'civic-brownroof': 'shingle', 'civic-metal': 'seam', 'civic-whiteroof': 'deck', 'civic-flat': 'deck', 'civic-unit': 'deck', 'civic-paver': 'paver', deckslat: 'slat', deckrail: 'slat', 'deckslat-light': 'slatmetal', 'deckslat-dark': 'slatmetal' };
+const ROUGH = { slatmetal: 0.45, seam: 0.5, sash: 0.08, sashlit: 0.08, glass: 0.07, asphalt: 0.92, paint: 0.7, panel: 0.55, holes: 0.5 };
 
 /** Shared by every skin, and set in render.js. turn: the design's streets. leaf: how much sun comes through one. */
 export const shared = {
@@ -237,6 +237,9 @@ SKIN.garage = `${SKIN.deck}
 // the lamps behind them shine on both sides of the slats, and hardly on their edges
 SKIN.slat = `
     if (uGlow > 0.0) totalEmissiveRadiance += ${shine(NIGHT.deck)} * uGlow * mix(0.04, 0.3, smoothstep(0.1, 0.5, abs(face.y)));`;
+SKIN.slatmetal = `${SKIN.slat}
+    c *= 0.94 + 0.1 * cloudy(w * 0.4);
+    metal = 0.3;`;
 // one of them with its light on
 SKIN.sashlit = `${SKIN.sash}
     if (uGlow > 0.0) totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * ${num(NIGHT.home.bright)} * (0.75 + 0.5 * noise(w * 0.6 + g * 0.11)) * uGlow;`;

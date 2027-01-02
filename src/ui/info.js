@@ -13,13 +13,15 @@ import { isPark } from '../layout/garden.js';
 import { HOME } from '../layout/homes.js';
 import { PARKS } from '../layout/parks.js';
 import { sizeText } from '../layout/shape.js';
-import { hasGate } from '../layout/gate.js';
+import { canDrive, hasGate } from '../layout/gate.js';
+import { RAMPS } from '../layout/ramps.js';
+import { RAMP } from '../rules/zones.js';
 import { addressOn, facing } from '../layout/streets.js';
 import { floorsOf } from '../layout/form.js';
 import known from '../data/streets.json';
 import { mainNow, MAINS, USES } from '../layout/uses.js';
-import { airOf, DECK_FACADES, FACADES, facadeOf, frontsOf, PARKING_FRONTS, SLAT, SLAT_GAPS, SLAT_WIDTHS, SLATS, slatSize, STYLE_GROUPS, styleOf, STYLES, useOf } from '../look/facade.js';
-import { garageNow, gateNow, parkingLook, roomForSteps, townNow } from '../scene/decks.js';
+import { airOf, DECK_FACADES, FACADES, facadeOf, frontsOf, PARKING_FRONTS, SLAT, SLAT_GAPS, SLAT_SHOW, SLAT_SHOWS, SLAT_STUFF, SLAT_WIDTHS, SLATS, slatSize, STYLE_GROUPS, styleOf, STYLES, useOf } from '../look/facade.js';
+import { garageNow, gateNow, lineNow, parkingLook, rampNow, roomForRamp, roomForSteps, townNow } from '../scene/decks.js';
 import { roofNow } from '../scene/props.js';
 import { ROOFS } from '../look/roofs.js';
 import { ZONES } from '../rules/zones.js';
@@ -128,13 +130,15 @@ const parked = (b) => floorsOf(b).filter((l) => useOf(b, l) === 'parking');
 const NOTE = '<p class="note">White mass and the colors of zones and floor uses show no facade.</p>';
 /** A menu of facades. on: the one there is now. It has the earlier look of matching parking only while that is what is there. */
 const facades = (id, list, on) => menu(id, { ...(on === 'mixed' && { mixed: { name: 'Mixed' } }), ...(on === 'windows' && { windows: FACADES.windows }), ...Object.fromEntries(list.map((k) => [k, FACADES[k]])) }, on);
-/** The slats of some parking: which way they run, how wide they are and how far apart. always: they have a size from the start, and no usual one. */
-function slats(b, always) {
+/** The slats of some parking: which way they run, what they are made of, how wide they are and how far apart. always: they have all of that from the start, and no usual one. facade: they go up over every floor, so a part of each can show between them. */
+function slats(b, always, facade = always) {
   const size = slatSize(b, always),
     inches = (id, list, on) => menu(id, { ...(!always && { usual: { name: 'Usual' } }), ...Object.fromEntries(list.map((n) => [`w${n}`, { name: `${n} in` }])) }, on === undefined ? 'usual' : `w${on}`);
   return `${labeled('slats', 'Slats', always ? 'Which way the slats run.' : 'What fills the openings. All of them hide the cars and let air through.', menu('slats', SLATS, b.slats ?? SLAT))}
+    ${labeled('slatOf', 'Material', 'What the slats are made of.', menu('slatOf', { ...(!always && { usual: { name: 'Usual' } }), ...SLAT_STUFF }, b.slatOf ?? (always ? 'wood' : 'usual')))}
     ${labeled('slatWide', 'Slat width', always ? 'How wide each slat is.' : 'How wide each slat is. The usual ones are folded, so nobody sees through.', inches('slatWide', SLAT_WIDTHS, size?.wide))}
-    ${labeled('slatGap', 'Spacing', 'The gap between two slats. Wide gaps let in more air and show more of the cars.', inches('slatGap', SLAT_GAPS, size?.gap))}`;
+    ${labeled('slatGap', 'Spacing', 'The gap between two slats. Wide gaps let in more air and show more of the cars.', inches('slatGap', SLAT_GAPS, size?.gap))}
+    ${facade ? labeled('slatShow', 'Show floors', 'How much of each floor shows between the slats. With None they cover all floors in one piece.', menu('slatShow', Object.fromEntries(SLAT_SHOWS.map((n) => [`f${n}`, { name: n ? `${n} ft` : 'None' }])), `f${b.slatShow ?? 0}`)) : ''}`;
 }
 /** What a real one would need. The earlier look of matching parking has openings the size of windows, which can be too little for air. */
 function air(b, all) {
@@ -164,15 +168,29 @@ function front(b) {
   const every = on.every((f) => f === on[0]) ? on[0] : 'mixed',
     one = all.length < 2;
   return `${one ? labeled('front', 'Parking style', TIP_PARK, facades('front', PARKING_FRONTS, every)) : `<h3 class="next">Parking style${help(TIP_PARK, 'parking style')}</h3>${labeled('front', 'All floors', 'Gives every parking floor the same one.', facades('front', PARKING_FRONTS, every))}${on.map((f, i) => labeled(`front${i}`, `Parking F${i + 1}`, '', facades(`front${i}`, PARKING_FRONTS, f))).join('')}`}
-    ${on.includes('match') || on.includes('slats') ? slats(b, !on.includes('match')) : ''}
-    ${air(b, all)}${plainLook() ? NOTE : ''}`;
+    ${on.includes('match') || on.includes('slats') ? slats(b, !on.includes('match'), on.includes('slats')) : ''}
+    ${drive(b)}${air(b, all)}${plainLook() ? NOTE : ''}`;
 }
+/** Whether cars drive in through the ground floor. Parking that starts there always has its opening. */
+const drive = (b) =>
+  canDrive(b)
+    ? `<div class="boxes"><label><input type="checkbox" id="drive" ${b.drive ? 'checked' : ''} />Car opening</label>${help('An opening in the ground floor where cars drive in and up to the parking. It takes a piece of the front, and the floor area stays as counted. Drag the car on the model to move it.', 'the car opening')}</div>`
+    : '';
 /** The change that a menu of parking makes. Matching parking gets slats when it has none yet. */
 function parkingPick(b, id, to) {
   if (id === 'slats') return { do: 'slats', id: b.id, to };
   if (id === 'slatWide' || id === 'slatGap') return { do: 'slatSize', id: b.id, ...(to === 'usual' ? { wide: null, gap: null } : { [id === 'slatWide' ? 'wide' : 'gap']: +to.slice(1) }) };
+  if (id === 'slatOf') return { do: 'slatLook', id: b.id, of: to === 'usual' ? null : to };
+  if (id === 'slatShow') return { do: 'slatLook', id: b.id, show: +to.slice(1) };
   const at = /^front(\d)$/.exec(id)?.[1];
-  return { do: id === 'facade' ? 'facade' : 'front', id: b.id, to, ...(at !== undefined && { at: +at }), ...(['match', 'neighbors', 'slats'].includes(to) && { slats: SLAT }) };
+  return { do: id === 'facade' ? 'facade' : 'front', id: b.id, to, ...(at !== undefined && { at: +at }), ...(['match', 'neighbors', 'slats'].includes(to) && { slats: SLAT }), ...(to === 'slats' && { show: SLAT_SHOW }) };
+}
+/** Where the ramp of a deck is. A place without room can't be picked. */
+function ramp(b) {
+  if (!b.floors) return '';
+  const room = roomForRamp(b),
+    on = rampNow(b)?.on ?? 'none';
+  return `${labeled('ramp', 'Ramp', `Goes up from the ground to the top level. On a side it shows from outside, and you can drag it on the model to another place or another wall. The number of spaces stays the same.`, `<select id="ramp">${Object.entries(RAMPS).map(([k, { name }]) => `<option value="${k}" ${k === on ? 'selected' : ''} ${k === 'none' || room[k] ? '' : 'disabled'}>${name}</option>`).join('')}</select>`)}${room.inside || room.side ? '' : `<p class="note">A straight ramp is ${RAMP.l} ft long, and there is no room for one here.</p>`}`;
 }
 /** The street that cars come from. */
 function way(b) {
@@ -201,7 +219,7 @@ function raisedBy(b) {
     room = !n || roomForSteps(b);
   if (b.main || b.kept || (!n && !would({ do: 'raise', id: b.id, n: 1 }))) return '';
   return `${stepper('Parking levels', help('Raises the park, with this many levels of parking under it. At 0 it is on the ground.', 'parking under a park'), { one: 'level', many: 'Parking levels', n, least: 0, most: mostUnder(), can: (k) => k >= 0 && k <= Math.max(mostUnder(), n - 1) })}
-    <div class="boxes"><label class="${n && room ? '' : 'off'}"><input type="checkbox" id="steps" ${n && room && b.steps !== false ? 'checked' : ''} ${n && room ? '' : 'disabled'} />Steps up from the street</label></div>
+    <div class="boxes"><label class="${n && room ? '' : 'off'}"><input type="checkbox" id="steps" ${n && room && b.steps !== false ? 'checked' : ''} ${n && room ? '' : 'disabled'} />${under?.cut ? 'Steps to the raised part' : 'Steps up from the street'}</label></div>
     ${room ? '' : '<p class="note">There is no room for steps on a side with a street.</p>'}${under ? facade(under) : ''}`;
 }
 
@@ -214,15 +232,23 @@ const HELD = { school: 'School', clinic: 'Clinic', chapel: 'Churches', church: '
 /** The lot of a building that can't be changed. */
 const heldInfo = (b) => specs([row('Size', `${fmt(area(b.foot))} sq ft`), row('Zone', ZONES[b.zone].name), walk(b)], `<p class="note">${b.held.length > 1 ? 'The two churches stay as they are' : stands(b.held[0]).slice(0, -1)}. Nothing is built over ${b.held.length > 1 ? 'them' : 'it'}, and the lot can't be changed.</p>`);
 
+/** How far the parking under a park goes in. */
+function goes(g) {
+  const line = lineNow(app.P[g.id]);
+  if (!line) return '';
+  const tip = g.drawn ? 'Drag the arrow on the model to set how far it goes in from its back wall. The park on top of it stays as it is.' : 'Drag the arrow on the model to raise only a part of the park. The rest stays at street level, with the steps between them.';
+  return row(g.drawn ? 'Parking goes in' : 'Raised part', `${fmt(line.deep)} of ${fmt(line.whole)} ft${help(tip, g.drawn ? 'how far the parking goes in' : 'the raised part')}`);
+}
 /** The parking under a park. */
 const below = (g) =>
   [
     g.drawn ? '' : row('Raised', `${fmt(g.top)} ft`),
     row('Parking under it', levels(g.floors)),
+    goes(g),
     row('Parking', spaces(spacesIn(g, app.perSpace))),
     row('Parking area', `${fmt(parkingArea(g))} sq ft`),
     way(g),
-    g.steps ? row('Steps up from', g.steps.street || 'A street without a name') : '',
+    g.steps ? row('Steps up from', g.cut ? 'Its part at street level' : g.steps.street || 'A street without a name') : '',
   ].join('');
 /** A park. The main one is on the board until it is cleared on purpose, and back again. */
 function parkInfo(b) {
@@ -320,7 +346,7 @@ function builtInfo(b) {
     facts = (list) => list.map(([t, d]) => row(t, d)).join('');
   return `<div class="inner">${type(b)}<h3>${parking ? 'Parking' : 'Building'} details</h3>
     ${under.length ? zone(b.zone, under.length) : ''}
-    ${b.deck ? facade(b) : parking ? '' : `${main(b)}${style(b)}${roof(b)}`}
+    ${b.deck ? facade(b) + ramp(b) : parking ? '' : `${main(b)}${style(b)}${roof(b)}`}
     ${counter(b, parking, held && !off ? `${says} ${free}` : '')}
     ${off ? `<p class="note">${says}${help(free, 'the rule')}</p>` : ''}
     ${b.lot ? `${coverage(b)}${buttons(CLEAR)}` : b.deck ? '' : `${useBoxes(b, 'To set one floor at a time, go to Modify building design details.')}${front(b)}`}</div>
@@ -397,6 +423,8 @@ export function info() {
   const park = b.cell && $('steps');
   for (const what of ['match', 'back', 'clearPark']) on(what, () => change({ do: what, id: b.id }));
   for (const [what, by] of [['less', -1], ['more', 1]]) on(what, () => change(park ? { do: 'raise', id: b.id, n: (b.raised ?? 0) + by } : { do: what, id: b.id }));
+  if ($('drive')) $('drive').onchange = () => change({ do: 'drive', id: b.id, on: $('drive').checked }) || info();
+  if ($('ramp')) $('ramp').onchange = () => change({ do: 'ramp', id: b.id, to: $('ramp').value }) || info();
   if (park) park.onchange = () => change({ do: 'raise', id: b.id, steps: park.checked }) || info();
   on('erase', () => change({ do: 'erase', id: b.cell ? standing(app.P, b.id) : b.id }));
   if ($('count')) {
@@ -408,7 +436,7 @@ export function info() {
   if ($('style')) $('style').onchange = () => change({ do: 'style', id: b.id, to: $('style').value, keep: true });
   if ($('roof')) $('roof').onchange = () => change({ do: 'roof', id: b.id, to: $('roof').value });
   if ($('main')) $('main').onchange = () => change({ do: 'main', id: b.id, to: $('main').value });
-  for (const what of ['facade', 'front', 'front0', 'front1', 'slats', 'slatWide', 'slatGap']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
+  for (const what of ['facade', 'front', 'front0', 'front1', 'slats', 'slatOf', 'slatWide', 'slatGap', 'slatShow']) if ($(what)) $(what).onchange = () => change(parkingPick(b, what, $(what).value));
   // what is new gets picked, and that is a building again
   if ($('type')) $('type').onchange = () => (change(turnInto(b, $('type').value), { pick: true }) ? !PARKS[$('type').value] && setLayer('mass') : info());
   if ($('parkType')) $('parkType').onchange = () => change(turnInto(b, $('parkType').value)) || info();

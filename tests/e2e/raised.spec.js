@@ -80,6 +80,66 @@ test('a park is raised by levels of parking, with steps up that can be left out,
   expect((await garage(page, id)).floors).toBe(1);
 });
 
+test('a line sets how much of a park is raised, with steps up from the rest of it', async ({ page }) => {
+  await page.locator('#look').click(); // from above
+  const id = await park(page),
+    info = page.locator('#info'),
+    handle = button(page, 'Move the line where the parking ends');
+  await expect(handle).toBeHidden();
+  await button(page, 'Add a level').click();
+  await expect(handle).toBeVisible();
+  const all = await garage(page, id),
+    most = await spaces(page);
+  expect(all.deep).toBe(all.whole);
+  await expect(info).toContainText(`Raised part${Math.round(all.whole)} of ${Math.round(all.whole)} ft`);
+  // it is dragged in from the street, and says what that leaves while it goes
+  const box = await handle.boundingBox(),
+    [x, y] = [box.x + box.width / 2, box.y + box.height / 2],
+    turn = await handle.locator('svg').evaluate((el) => +el.style.transform.match(/rotate\((.+)rad\)/)[1]);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - Math.cos(turn) * 60, y - Math.sin(turn) * 60, { steps: 6 });
+  await expect(page.locator('#size')).toContainText(/\d+ of \d+ ft\s*about \d+ spaces/);
+  await page.mouse.up();
+  const part = await garage(page, id);
+  expect(part.deep).toBeLessThan(all.whole - 12);
+  expect(part.top).toBe(all.top);
+  expect(await spaces(page)).toBeLessThan(most);
+  await expect(info).toContainText(`Raised part${part.deep} of ${Math.round(all.whole)} ft`);
+  await expect(info).toContainText('Steps up fromIts part at street level');
+  // from the part at street level up the steps, never more than a foot at a time
+  const { from, to } = part.steps,
+    climb = await page.evaluate(([a, b]) => Array.from({ length: 200 }, (_, i) => window.__merrick.ground([0, 1].map((k) => a[k] + ((b[k] - a[k]) * (i - 20)) / 170))), [from, to]);
+  expect(climb[0]).toBeLessThan(1.5);
+  expect(climb.at(-1)).toBeCloseTo(part.top, 1);
+  for (let i = 1; i < climb.length; i++) expect(climb[i] - climb[i - 1]).toBeLessThan(1);
+  // with the keys too, and it is there again after a reload
+  await handle.focus();
+  await page.keyboard.press('ArrowLeft');
+  const next = await garage(page, id);
+  expect(next.deep).not.toBe(part.deep);
+  await reload(page);
+  expect((await garage(page, id)).deep).toBe(next.deep);
+});
+
+test('the line of the main park sets how deep its parking goes, and the park stays', async ({ page }) => {
+  await page.locator('#look').click(); // from above
+  const id = await lotAt(page, PARK),
+    p = await spot(page, 300, -40, 26);
+  await page.mouse.click(p.x, p.y);
+  const handle = button(page, 'Move the line where the parking ends'),
+    all = await garage(page, id),
+    most = await spaces(page),
+    grass = await ground(page, [300, -40]);
+  await expect(page.locator('#info')).toContainText('Parking goes in290 of 290 ft');
+  await handle.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  const part = await garage(page, id);
+  expect(part.deep).toBeLessThan(all.whole);
+  expect(await spaces(page)).toBeLessThan(most);
+  expect(await ground(page, [300, -40])).toBe(grass);
+});
+
 test('the opening for cars of a raised park moves like the one of a deck', async ({ page }) => {
   const id = await park(page, 'Plaza'),
     handle = button(page, 'Move the opening for cars');

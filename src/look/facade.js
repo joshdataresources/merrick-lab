@@ -71,8 +71,8 @@ export const FACADES = {
   match: { name: 'Match building', deep: 1.7, bays: 2, post: 2.6, head: 1.8, back: 0.35, sill: 0.35, set: 0.6, out: 0.35, slat: { every: 0.75, deep: 1.1, thick: 0.1 } },
   neighbors: { name: 'Match neighbors' },
   // boards in front of every level, as wide and as far apart as they are picked. One can look in between them, over the solid wall.
-  // board: how thick they are. back: how far behind them that wall is. rail: what holds them, every so many ft
-  slats: { name: 'Slats', deep: 1.3, board: 0.22, back: 0.7, post: 0.5, bay: 12, frame: 'deckrail' },
+  // board: how thick they are. back: how far behind them that wall is. rail: what holds them, every so many ft. band: how far in the edge of a floor is that shows between them
+  slats: { name: 'Slats', deep: 1.3, board: 0.22, band: 0.45, back: 0.7, post: 0.5, bay: 12, frame: 'deckrail' },
   // how matching parking was drawn before it had slats: the windows of the building with a screen in each. Boards that were
   // saved with it keep it until a style is picked there
   windows: { name: 'Earlier match', deep: 0.7, out: 0.35 },
@@ -90,6 +90,13 @@ export const SLAT = 'horizontal';
 export const SLAT_WIDTHS = [2, 4, 6, 8, 12, 18, 24],
   SLAT_GAPS = [2, 4, 6, 8, 12, 18, 24],
   SLAT_SIZE = { wide: 6, gap: 6 };
+/** What slats are made of (the user, 2027-01-02), by the name of their surface. Until one is picked, a facade of slats is wood, and the ones of matching parking have a gray of their own. */
+export const SLAT_STUFF = { wood: { name: 'Wood', surface: 'deckfin' }, light: { name: 'Light metal', surface: 'deckslat-light' }, dark: { name: 'Dark metal', surface: 'deckslat-dark' } };
+/** How many ft of each floor show between the slats of a facade, and what a new one has. With 0 they go up in one piece. A board from before there was a choice has that too. */
+export const SLAT_SHOWS = [0, 1, 2, 3, 4, 6],
+  SLAT_SHOW = 2;
+/** All that is picked for the slats of some parking. */
+export const SLAT_LOOKS = ['slats', 'slatWide', 'slatGap', 'slatOf', 'slatShow'];
 /** The size of the slats of some parking, or nothing for the usual ones of matching parking, which go in on a slant and hide what is behind them. always: a facade of slats has a size of its own from the start. */
 export const slatSize = ({ slatWide, slatGap }, always) => (slatWide === undefined && slatGap === undefined && !always ? undefined : { wide: slatWide ?? SLAT_SIZE.wide, gap: slatGap ?? SLAT_SIZE.gap });
 /** The columns of matching parking for a style, as something with windows as wide as its openings. */
@@ -278,6 +285,9 @@ export function frontKind(b, l) {
   const use = useOf(b, l);
   return use === 'parking' ? 'parking' : use !== 'shops' ? 'windows' : l.y0 === 0 && !b.up ? 'shops' : 'store';
 }
+const grids = {};
+/** The same style with its windows as wide as its shop windows, for what goes between two of those. */
+export const shopGrid = (name) => (grids[name] ??= { ...STYLES[name], window: { ...STYLES[name].window, w: STYLES[name].bay - shopStyle(name).shop.pier } });
 const lent = {};
 /** A style by its name, with the shops of the common one where it has none of its own. */
 export const shopStyle = (name) => (STYLES[name].shop ? STYLES[name] : (lent[name] ??= { ...STYLES[name], shop: common.shop }));
@@ -356,25 +366,46 @@ const blocked = (ring, [px, py], [qx, qy]) =>
       off = (x, y, ax, ay, bx, by) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
     return off(px, py, x0, y0, x1, y1) > 0 !== off(qx, qy, x0, y0, x1, y1) > 0 && off(x0, y0, px, py, qx, qy) > 0 !== off(x1, y1, px, py, qx, qy) > 0;
   });
+/** Where a line on a wall is along it, as [from, to] in ft with so much more on both sides, or nothing when it is on another wall. */
+export function stretchOf({ l, at }, line, wide = 0) {
+  const [[x0, y0], [x1, y1]] = [at(0, 0), at(l, 0)],
+    d = Math.hypot(x1 - x0, y1 - y0) || 1,
+    [u, v] = [(x1 - x0) / d, (y1 - y0) / d],
+    on = line.map(([x, y]) => [(x - x0) * u + (y - y0) * v, (y - y0) * u - (x - x0) * v]);
+  if (on.some(([, off]) => Math.abs(off) > 1)) return null;
+  const [lo, hi] = [Math.max(0, Math.min(on[0][0], on[1][0]) - wide), Math.min(l, Math.max(on[0][0], on[1][0]) + wide)];
+  return hi - lo > 0.1 ? [lo, hi] : null;
+}
+
 /**
  * The shops along each wall of an outline that has the building on the left of its sides. openings: from and to in ft along
  * the wall, and whether it is a door. at(s, d): the point s ft along the wall and d ft into the building. Where a building is
  * too thin for a ledge, its wall stays closed. leads: false for a floor above the ground, which has windows and no doors.
  * single: one store on the whole floor, with one door in each wall. side: the side of the outline the wall starts with. shop:
- * which one on that wall an opening belongs to.
+ * which one on that wall an opening belongs to. shut: where cars drive in, { line: [from, to], wide: so many ft more on both
+ * sides }. No shop opening is there, and a wall with it has cut: [from, to] in ft along it.
  */
-export function shopsOf(ring, style, leads = true, single = false) {
+export function shopsOf(ring, style, leads = true, single = false, shut = null) {
   const { every, pier, deep, door } = style.shop,
     walls = wallsOf(ring, style),
     // two openings at a corner would meet inside the building if they came closer to it than this
     keep = (turn) => Math.max(pier, turn > 0 ? deep * Math.tan(Math.min(turn, 3) / 2) + 0.4 : 0);
   return walls.map(({ sides, long, l, count, ft, turn }, k) => {
-    const lo = keep(turn),
+    const at = along(ring, { sides, long }),
+      cut = shut && stretchOf({ l, at }, shut.line, shut.wide),
+      lo = keep(turn),
       hi = l - keep(walls[(k + 1) % walls.length].turn),
       units = single || count < 2 ? 1 : Math.max(1, Math.round(count / every)),
       shops = count < 2 || !leads ? 0 : units,
-      from = (i) => Math.max(lo, i * ft + pier / 2),
-      to = (i) => Math.min(hi, (i + 1) * ft - pier / 2),
+      // the larger part of a bay, where the way in takes some of it
+      left = (i) => {
+        const [a, b] = [Math.max(lo, i * ft + pier / 2), Math.min(hi, (i + 1) * ft - pier / 2)];
+        if (!cut || b <= cut[0] - pier / 2 || a >= cut[1] + pier / 2) return [a, b];
+        const [p, q] = [cut[0] - pier / 2 - a, b - cut[1] - pier / 2];
+        return p > q ? [a, a + p] : [b - q, b];
+      },
+      from = (i) => left(i)[0],
+      to = (i) => left(i)[1],
       fits = (i) => (door >= FULL ? to(i) - from(i) > LEAST : (i + 0.5) * ft - door / 2 >= from(i) && (i + 0.5) * ft + door / 2 <= to(i)),
       // each shop has its door under the window in its middle, or under the next one where that is too close to a corner
       doors = new Set(
@@ -392,8 +423,7 @@ export function shopsOf(ring, style, leads = true, single = false) {
       if (doors.has(i)) openings.push(door >= FULL ? { from: from(i), to: to(i), door: true, shop } : { from: mid - door / 2, to: mid + door / 2, door: true, shop });
       else if (to(i) - from(i) > LEAST) openings.push({ from: from(i), to: to(i), door: false, shop });
     }
-    const at = along(ring, { sides, long });
-    return { l, ft, at, side: sides[0], openings: openings.filter(({ from, to }) => ![from, (from + to) / 2, to].some((s) => blocked(ring, at(s, 0.01), at(s, deep + 0.3)))) };
+    return { l, ft, at, side: sides[0], ...(cut && { cut }), openings: openings.filter(({ from, to }) => ![from, (from + to) / 2, to].some((s) => blocked(ring, at(s, 0.01), at(s, deep + 0.3)))) };
   });
 }
 

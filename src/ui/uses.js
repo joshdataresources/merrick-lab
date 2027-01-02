@@ -14,12 +14,12 @@ export const USE_KEYS = Object.entries(USES).map(([k, l]) => [`u${k}`, l]);
 
 /** What a checkbox makes of a building, by its id: { shops, parking }. The second floor of parking brings the first one along. */
 const after = (id, on, { shops, parking }) => ({ shops: id === 'useShops' ? on : shops, parking: id === 'usePark1' ? +on : id === 'usePark2' ? 1 + on : parking });
-/** The change that a checkbox makes. New parking gets slats. */
+/** The change that a checkbox makes. New parking gets slats, and a way in for cars. */
 export function boxed(id, on, b) {
   if (id === 'useSingle') return { do: 'single', id: b.id, on };
   const now = stackOf(b),
     next = after(id, on, now);
-  return { do: 'stack', id: b.id, ...next, ...(next.parking > now.parking && { slats: SLAT }) };
+  return { do: 'stack', id: b.id, ...next, ...(next.parking > now.parking && { slats: SLAT, drive: true }) };
 }
 /**
  * Shops, one store or many, and two floors of parking, as checkboxes that always show. They are on the card and up close. more: where to set the

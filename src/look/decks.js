@@ -4,7 +4,7 @@
 import { minus, overlap, ringArea } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
 import { GATE } from '../layout/gate.js';
-import { BLADES, bladesIn, columnsOf, FACADES, rimOf, shopStyle, SLAT, SLAT_SIZE, SLATS, STYLES, wallsAround } from './facade.js';
+import { BLADES, bladesIn, columnsOf, FACADES, rimOf, shopStyle, SLAT, SLAT_SIZE, SLAT_STUFF, SLATS, STYLES, wallsAround } from './facade.js';
 
 const { slab: SLAB, base: BASE, thick: THICK, curb: GROUND } = STYLES.common.deck,
   CURB = 0.4, // ft. The stone edge under a level that has no slab of its own below it
@@ -151,7 +151,7 @@ function strips(w, s0, s1, y0, y1, turn) {
  * The slats in an opening of a wall, from s0 to s1 along it and from y0 to y1, as flat pieces: [{ name, pts: [[x, y, height], …], n }].
  * Each slat goes in and across by one step to its middle, and then back again. n is the side of the piece that shows.
  */
-function slatsIn(w, s0, s1, y0, y1, turn) {
+function slatsIn(w, s0, s1, y0, y1, turn, name) {
   const { set, slat } = FACADES.match,
     { lo, hi, piece: of } = strips(w, s0, s1, y0, y1, turn),
     count = Math.max(1, Math.round((hi - lo) / slat.every)),
@@ -168,7 +168,7 @@ function slatsIn(w, s0, s1, y0, y1, turn) {
     piece(c, 0, c + far, half, [-half, -far]);
     piece(c, slat.deep, c + far, half, [-half, far]); // under it on the way back. Nobody sees the top of that
   }
-  return out;
+  return name === 'deckslat' ? out : out.map((p) => ({ ...p, name }));
 }
 
 /**
@@ -189,18 +189,38 @@ function boardsIn(w, [s0, s1, y0, y1], turn, { wide, gap }, d, { whole = [s0, s1
   return out.map((p) => ({ ...p, name }));
 }
 
+/** The rows of slats when a part of each floor shows between them: [[from, to], …]. What shows is in the middle of each slab, and on the last one at the top when nothing goes on over it. */
+function rowsOf({ floors, low, top, end, show }) {
+  const out = [];
+  let from = low;
+  for (const { y1 } of floors) {
+    const to = y1 === top && end === top ? y1 - show : y1 - (SLAB + show) / 2;
+    if (to - from > 0.3) out.push([from, to]);
+    from = to + show;
+  }
+  return end - from > 0.3 ? [...out, [from, end]] : out;
+}
+
 const MAKE = {
   slats(o) {
-    const { poly, floors, low, top, end, coarse, roof, gate, open, built, put, out, size } = o,
-      { deep, board, back, post, bay } = FACADES.slats,
-      { turn } = SLATS[o.slats];
+    const { poly, low, top, end, coarse, roof, gate, open, built, put, out, size, show } = o,
+      { deep, board, band, back, post, bay } = FACADES.slats,
+      { turn } = SLATS[o.slats],
+      name = SLAT_STUFF[o.of ?? 'wood'].surface,
+      rows = show ? rowsOf(o) : [[low, end]];
     for (const y of basesOf(o)) for (const ring of rimOf(poly, deep, back)) put.box('deckrail', ring, Math.max(low, y), y + BASE);
-    if (coarse) return rimOf(poly, board).forEach((ring) => put.box('deckfin', ring, low, floors[floors.length - 1].y1));
+    if (show) for (const { y1 } of o.floors) for (const ring of rimOf(poly, deep, band)) put.box('deckstone', ring, y1 - SLAB, y1);
+    if (coarse) return rows.forEach(([a, b]) => rimOf(poly, board).forEach((ring) => put.box(name, ring, a, Math.min(b, top))));
     for (const w of walls(poly, bay, bay)) {
       const corner = cornerPost(w, post, back),
         [lo, hi] = [postAt(w, post, back), w.l - postAt(w.after, post, back)],
-        whole = [lo, hi, low, end],
-        fill = (s0, s1, y0, y1) => s1 - s0 > 0.05 && y1 - y0 > 0.05 && out.slats.push(...boardsIn(w, [s0, s1, y0, y1], turn, size, 0, { whole, name: 'deckfin' }));
+        // each row has whole slats of its own
+        fill = (s0, s1, y0, y1) => {
+          for (const [a, b] of rows) {
+            const [p, q] = [Math.max(a, y0), Math.min(b, y1)];
+            if (s1 - s0 > 0.05 && q - p > 0.05) out.slats.push(...boardsIn(w, [s0, s1, p, q], turn, size, 0, { whole: [lo, hi, a, b], name }));
+          }
+        };
       if (corner) put.box('deckrail', corner, low, end);
       for (let i = 1; i < w.count; i++) put.box('deckrail', block(w, i * w.ft - 0.15, i * w.ft + 0.15, board, back), low, end);
       if (hi - lo < 0.05) continue;
@@ -217,8 +237,9 @@ const MAKE = {
 
   match(o) {
     const { poly, floors, low, top, end, roof, coarse, street, gate, open, put, out, style, size } = o,
-      { deep, post, head, back, set, slat } = FACADES.match,
+      { deep, post, head, back, set } = FACADES.match,
       { turn } = SLATS[o.slats],
+      name = SLAT_STUFF[o.of]?.surface ?? 'deckslat',
       sill = STYLES[style].window.sills && !coarse ? FACADES.match.sill : 0,
       list = walls(poly, columnsOf(style).bay, 3.5 * post),
       // the columns go from the ground, or from the wall under them, up to the beam that the floor over them stands on
@@ -240,7 +261,7 @@ const MAKE = {
     }
     for (const { y0, y1 } of floors) {
       const [a, b] = [y0 + BASE, y1 - head];
-      if (coarse) round('deckslat', set, a, b);
+      if (coarse) round(name, set, a, b);
       else
         for (const w of list) for (let i = 0; i < w.count; i++) {
           // up to the columns, and into a corner that goes in, where the slats of both walls meet
@@ -249,7 +270,7 @@ const MAKE = {
             s0 = i ? i * w.ft + post / 2 : lo || -into(w.turn),
             s1 = i < w.count - 1 ? (i + 1) * w.ft - post / 2 : w.l - (hi || -into(w.after.turn)),
             inWay = a < open && blocks(block(w, s0, s1, 0, deep), gate, GATE.jamb);
-          for (const [p, q] of inWay ? spans(w, s0, s1, gate) : [[s0, s1]]) if (q - p > 0.05) out.slats.push(...(size ? boardsIn(w, [p, q, a, b], turn, size, set, { whole: [s0, s1, a, b] }) : slatsIn(w, p, q, a, b, turn)));
+          for (const [p, q] of inWay ? spans(w, s0, s1, gate) : [[s0, s1]]) if (q - p > 0.05) out.slats.push(...(size ? boardsIn(w, [p, q, a, b], turn, size, set, { whole: [s0, s1, a, b], name }) : slatsIn(w, p, q, a, b, turn, name)));
           if (!inWay) continue;
           // the wall goes on over the way in
           const [[, p], [q]] = spans(w, s0, s1, gate);
@@ -453,8 +474,9 @@ export function runsOf(layers) {
  * are [outer, outer, inner, inner] and go up by rise from the outer edge to the inner one, slats are flat pieces, panels are
  * folded sheets from one point to another, and vines are the places for so many leaves. Names are the ones in palette.js, and
  * 'wall' for the wall of the building that it matches. style, slats: of matching parking. size: of its slats, or of a facade of slats.
+ * of: what they are made of. show: how many ft of each floor show between the slats of a facade.
  */
-export function dressing(poly, floors, kind, { street = true, coarse = false, roof = false, gate = null, built = [], style = 'common', slats = SLAT, size = kind === 'slats' ? SLAT_SIZE : undefined } = {}) {
+export function dressing(poly, floors, kind, { street = true, coarse = false, roof = false, gate = null, built = [], style = 'common', slats = SLAT, size = kind === 'slats' ? SLAT_SIZE : undefined, of, show = 0 } = {}) {
   const out = { boxes: [], blades: [], slats: [], panels: [], vines: [] },
     top = floors[floors.length - 1].y1,
     // no height in a drawing goes over the one on the card
@@ -462,7 +484,7 @@ export function dressing(poly, floors, kind, { street = true, coarse = false, ro
     door = street && gate && gateIn(poly, gate) ? gate : null,
     // a wall goes down to the ground, and everything else stands on a curb
     wall = kind === 'match',
-    o = { poly, floors, coarse, street, gate: door, top, built, out, style, slats, size, roof: over, end: top + (over ? BASE : 0), low: floors[0].y0 + (wall ? 0 : !street ? CURB : coarse ? 0 : GROUND), open: door ? floors[0].y1 - SLAB : -1 };
+    o = { poly, floors, coarse, street, gate: door, top, built, out, style, slats, size, of, show, roof: over, end: top + (over ? BASE : 0), low: floors[0].y0 + (wall ? 0 : !street ? CURB : coarse ? 0 : GROUND), open: door ? floors[0].y1 - SLAB : -1 };
   o.put = maker(o);
   if (!street && !wall) for (const ring of rimOf(poly, FACADES[kind].deep)) out.boxes.push({ name: 'deckstone', ring, y0: floors[0].y0, y1: floors[0].y0 + CURB });
   MAKE[kind](o);

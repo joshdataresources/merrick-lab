@@ -2,7 +2,7 @@
 // one from the Blender design, in the square west of the station, in every park that has one.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
-import { minus } from '../layout/clip.js';
+import { common, minus, polyArea } from '../layout/clip.js';
 import { groundOf, inside } from '../layout/edits.js';
 import { onSteps, PARAPET } from '../layout/garage.js';
 import { fits, isPark, pathsIn, placeIn, WALK } from '../layout/garden.js';
@@ -58,7 +58,25 @@ const lawnAt = (c, { own, height }) => (p, wide) => {
 
 /** How high the lawn of a park is: level with the sidewalk, or over the parking under it. A drawn park has more than one height. */
 export const lawnOf = (c) => (c.main ? null : garageNow(c))?.top ?? WALK_Y;
+/** The lawns of a park, each with its height: { foot, y }. One that is raised in part has a lower one too. */
+export function lawnsOf(c) {
+  const g = !c.main && garageNow(c);
+  return g?.cut ? [{ foot: g.high, y: g.top }, { foot: g.low, y: WALK_Y }] : [{ foot: c.foot, y: lawnOf(c) }];
+}
+/** Gives how high the lawn of a park is at a point. */
+export function lawnIn(c) {
+  const g = !c.main && garageNow(c),
+    y = lawnOf(c);
+  return g?.cut ? ([p, q]) => (p * g.cut.n[0] + q * g.cut.n[1] > g.cut.at ? WALK_Y : y) : () => y;
+}
 
+/** The ground along the line where the raised part of a park ends, so many ft in and out from it. */
+function beside({ cut: { n, at } }, into, off) {
+  const on = (d, s) => [n[0] * (at + d) - n[1] * s, n[1] * (at + d) + n[0] * s];
+  return [[on(-into, -5e3), on(off, -5e3), on(off, 5e3), on(-into, 5e3)]];
+}
+const EDGE = 8, // ft. How wide the walk along the wall of a raised park is
+  FREE = 4; // ft in front of the wall where nothing grows
 /** What a fountain has to keep off in a park, and how high the ground is there. */
 function site(c) {
   const [x0, y0, x1, y1] = bounds(c.foot),
@@ -69,12 +87,14 @@ function site(c) {
     stay = app.board.stays.findIndex((s, i) => s.park && !app.gone.has(i) && c.stays.includes(i) && s.ground.some(near)),
     main = app.board.stays.findIndex((s) => s.main),
     own = c.main ? main : stay,
-    lawn = lawnOf(c),
-    steps = !c.main && garageNow(c)?.steps;
+    g = !c.main && garageNow(c),
+    // nothing stands on the steps, and nothing big over the wall between its two parts
+    steps = [...(g?.steps ? [g.steps.poly] : []), ...(g?.cut ? [beside(g, PARAPET.thick + EDGE, FREE)] : [])];
   return {
     own,
-    height: own < 0 ? () => lawn : heights(own),
-    out: [...(steps ? [steps.poly] : []), ...app.P.filter((b) => !b.cell && b.into === undefined && !b.up).flatMap(groundOf), ...app.board.stays.filter((s, i) => !s.park && !app.gone.has(i)).flatMap((s) => s.ground), ...app.houses.filter((h, i) => !app.housesGone.has(i))].filter(near),
+    steps: steps.length,
+    height: own < 0 ? lawnIn(c) : heights(own),
+    out: [...steps, ...app.P.filter((b) => !b.cell && b.into === undefined && !b.up).flatMap(groundOf), ...app.board.stays.filter((s, i) => !s.park && !app.gone.has(i)).flatMap((s) => s.ground), ...app.houses.filter((h, i) => !app.housesGone.has(i))].filter(near),
   };
 }
 
@@ -124,7 +144,9 @@ export function parkGround(at) {
   const g = !c.main && garageNow(c),
     step = g && onSteps(g, at);
   if (step) return step;
-  const { out, height } = site(c);
+  // one can walk where nothing is put, along the wall between its two parts
+  const { out: kept, steps, height } = site(c),
+    out = kept.slice(steps);
   // on a raised one, nobody stands in the wall around it
   if (g && g.foot.some((p) => fromSides(at, [p]) < PARAPET.thick + 0.3) && !atLanding(g, at)) return null;
   return out.some((p) => inside(p, at)) ? null : height(at);
@@ -141,7 +163,6 @@ const atLanding = ({ steps }, [x, y]) => {
 
 /** Whether a park is drawn in the Blender design, with paths of its own. */
 export const hasOwnPaths = (c) => site(c).own >= 0;
-const EDGE = 8; // ft. How wide the walk along the wall of a raised park is
 /** A raised park with a walk along the wall around it, which the steps lead to, and its other paths inside of that: { walk, foot }. */
 function walked({ foot }, out) {
   const inner = foot.flatMap((p) => inset(p, PARAPET.thick + EDGE));
@@ -159,17 +180,49 @@ export function planOf(c) {
     lawn = lawnOf(c),
     key = JSON.stringify([c.id, c.foot, c.kind, c.seed, c.paths, c.benches, c.fountain, c.gazebo, c.bushes, here.own, out, lawn]);
   if (plans.has(key)) return plans.get(key);
+  const g = !c.main && garageNow(c);
+  if (g?.cut) {
+    plans.set(key, inParts(c, g, here));
+    return plans.get(key);
+  }
   const [x0, y0, x1, y1] = bounds(c.foot),
     middle = () => fountainIn(c, true)?.at ?? [(x0 + x1) / 2, (y0 + y1) / 2],
     // a park without a kind has straight paths
     given = here.own >= 0 ? { ways: () => [], hub: c.kind ? undefined : middle() } : c.kind ? {} : { ways: (hub, wide) => pathsIn(c.foot, hub, { r: wide, out }), hub: middle() },
-    { foot, walk } = lawn > WALK_Y && c.paths && c.kind !== 'plaza' ? walked(garageNow(c), out.slice(1)) : { foot: c.foot, walk: [] },
+    { foot, walk } = lawn > WALK_Y && c.paths && c.kind !== 'plaza' ? walked(g, out.slice(1)) : { foot: c.foot, walk: [] },
     made = layOut(foot, { ...c, seed: c.seed ?? c.id + 1 }, { r: app.board.fountain.r, here, fountain: fountainIn(c), ...given }),
     paths = [...walk, ...made.paths],
     bushes = c.bushes ? bushesIn(foot, { kind: c.kind, seed: c.seed ?? c.id + 1 }, { ...made, paved: paths, out, lawn: lawnAt(c, here), edges: here.own >= 0 }) : [],
     plan = { ...made, paths, bushes, gazebo: made.gazebo && { id: c.id, ...made.gazebo }, out };
   plans.set(key, plan);
   return plan;
+}
+/** The plan of a park that is raised in part: each part is laid out on its own, and the fountain and the gazebo are in one of them. */
+function inParts(c, g, here) {
+  const fountain = fountainIn(c),
+    seed = c.seed ?? c.id + 1,
+    blocks = here.out.slice(here.steps),
+    size = (foot) => foot.reduce((a, p) => a + polyArea(p), 0),
+    lay = (foot, high, gazebo) => {
+      const wet = fountain && foot.some((p) => inside(p, fountain.at)) ? fountain : null,
+        [x0, y0, x1, y1] = bounds(foot),
+        // the paving of a plaza goes up to the wall
+        out = c.kind === 'plaza' ? [...here.out.slice(0, g.steps ? 1 : 0), ...blocks] : here.out,
+        { foot: own, walk } = high && c.paths && c.kind !== 'plaza' ? walked(g, blocks) : { foot, walk: [] },
+        given = c.kind ? {} : { ways: (hub, wide) => pathsIn(own, hub, { r: wide, out }), hub: wet ? undefined : [(x0 + x1) / 2, (y0 + y1) / 2] },
+        made = layOut(own, { ...c, seed, gazebo }, { r: app.board.fountain.r, here: { ...here, out }, fountain: wet, ...given }),
+        // from the street straight to the steps
+        way = !high && c.paths && c.kind !== 'plaza' && g.steps ? common(foot, [[[-1, 0], [1, 0], [1, 5e3], [-1, 5e3]].map(([s, d]) => g.steps.at((s * g.steps.wide) / 2, -d))].map((r) => [r])) : [],
+        paths = [...walk, ...way, ...minus(made.paths, way, true)];
+      return { ...made, paths, bushes: c.bushes ? bushesIn(own, { kind: c.kind, seed }, { ...made, paved: paths, out: here.out, lawn: lawnAt(c, here) }) : [] };
+    },
+    list = [[g.high, true], [g.low, false]].sort(([p], [q]) => size(q) - size(p)),
+    first = lay(...list[0], c.gazebo),
+    both = [first, lay(...list[1], c.gazebo && !first.gazebo)],
+    low = both[list[0][1] ? 1 : 0],
+    all = (k) => both.flatMap((p) => p[k]),
+    gazebo = both.map((p) => p.gazebo).find(Boolean);
+  return { fountain, gazebo: gazebo && { id: c.id, ...gazebo }, hub: first.hub, beds: all('beds'), paths: all('paths'), low: new Set(low.paths), benches: all('benches'), rings: all('rings'), bushes: all('bushes'), out: here.out };
 }
 /** Whether a fountain or a gazebo would fit in a park as it is now. */
 export const roomFor = (c, what) => !!planOf({ ...c, [what]: true })[what];
@@ -183,8 +236,11 @@ export function drawPaths(list, id) {
   const made = {},
     G = new THREE.Group();
   for (const c of list) {
-    const y = lawnOf(c);
-    for (const p of pathsOf(c)) pushPrism((made[PARKS[c.kind]?.ground ?? 'paving'] ??= acc()), p.map((r) => r.map(ground)), y - 0.8, y + 0.12, { id });
+    const { paths, low } = planOf(c);
+    for (const p of paths) {
+      const y = low?.has(p) ? WALK_Y : lawnOf(c);
+      pushPrism((made[PARKS[c.kind]?.ground ?? 'paving'] ??= acc()), p.map((r) => r.map(ground)), y - 0.8, y + 0.12, { id });
+    }
   }
   for (const [k, A] of Object.entries(made)) G.add(mesh(A, surface(k)));
   return G;

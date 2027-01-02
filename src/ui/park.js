@@ -6,8 +6,8 @@ import { polyArea } from '../layout/clip.js';
 import { inside } from '../layout/edits.js';
 import { GAZEBO, PARKS } from '../layout/parks.js';
 import { C } from '../scene/materials.js';
-import { around, mark } from '../scene/design.js';
-import { fitsAt, fountainIn, hasOwnPaths, lawnOf, planOf, roomFor } from '../scene/garden.js';
+import { allOf, around, mark } from '../scene/design.js';
+import { fitsAt, fountainIn, hasOwnPaths, lawnsOf, planOf, roomFor } from '../scene/garden.js';
 import { underfoot } from '../view/street.js';
 import { say } from './blocks.js';
 import { help } from './tip.js';
@@ -21,7 +21,7 @@ const kindOf = (c) => PARKS[c.kind] ?? PARKS.park;
 export const called = (c) => kindOf(c).name.toLowerCase();
 
 /** The park outlined, from above. */
-export const marks = (c) => mark('envelope', app.street ? null : around(c.foot, C.lots3d, { px: 2, y: lawnOf(c) + 0.6 }));
+export const marks = (c) => mark('envelope', app.street ? null : allOf(lawnsOf(c).map(({ foot, y }) => around(foot, C.lots3d, { px: 2, y: y + 0.6 }))));
 
 /** Each thing a park can have: its box, its name, and what it is called in a change. */
 const FEATURES = [['parkTrees', 'Trees', 'trees'], ['parkBushes', 'Bushes', 'bushes'], ['parkPaths', 'Paths', 'paths'], ['parkBenches', 'Benches', 'benches'], ['parkFountain', 'Fountain', 'fountain'], ['parkGazebo', 'Gazebo', 'gazebo']];

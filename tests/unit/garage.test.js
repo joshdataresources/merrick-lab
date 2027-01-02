@@ -5,7 +5,7 @@ import known from '../../src/data/streets.json';
 import { show, step } from '../../src/layout/board.js';
 import { minus, overlap } from '../../src/layout/clip.js';
 import { groundOf, inside, parkingArea, spacesIn } from '../../src/layout/edits.js';
-import { COVER, flight, garageOf, onSteps, STEPS } from '../../src/layout/garage.js';
+import { COVER, flight, garageOf, lineIn, lineOf, onSteps, PART, STEPS } from '../../src/layout/garage.js';
 import { gateOf } from '../../src/layout/gate.js';
 import { readStreets } from '../../src/layout/streets.js';
 import { limitsIn, planRules } from '../../src/rules/zones.js';
@@ -157,6 +157,79 @@ describe('the steps up to a raised park', () => {
   it('are left out where the park is too small for them', () => {
     expect(square([['A', 50]], 60, { raised: 4 }).steps).toBe(null);
     expect(square([], 200).steps).toBe(null);
+  });
+});
+
+describe('a park that is raised in part', () => {
+  const to = (d, S = up(1)) => step(S, { do: 'deep', id, to: d }),
+    line = (S, i = id) => lineOf(show(S).P[i], town(S), board),
+    foot = P0[id].foot,
+    { n, back, whole } = line(up(1)),
+    far = (p) => p[0] * n[0] + p[1] * n[1] - back;
+
+  it('is raised from its back to the line, and the rest stays at street level', () => {
+    const g = under(to(100));
+    for (const p of g.high) for (const q of p[0]) expect(far(q)).toBeLessThan(100.2);
+    for (const p of g.low) for (const q of p[0]) expect(far(q)).toBeGreaterThan(99.8);
+    expect(area(g.high) + area(g.low)).toBeCloseTo(area(foot), -2);
+    expect(g.top).toBeCloseTo(level + COVER);
+  });
+
+  it('has its spaces under the raised part only', () => {
+    const [all, part] = [under(up(1, { steps: false })), under(to(100, up(1, { steps: false })))];
+    expect(parkingArea(part)).toBeCloseTo(area(part.high), 0);
+    expect(spacesIn(part, perSpace).n).toBeLessThan(spacesIn(all, perSpace).n);
+  });
+
+  it('has its steps in the wall on the line, up from the part at street level', () => {
+    const g = under(to(100)),
+      { at, deep } = g.steps;
+    expect(far(at(0, 0))).toBeCloseTo(100, 0);
+    expect(far(at(0, deep))).toBeLessThan(100 - deep + 1);
+    expect(g.low.some((p) => inside(p, at(0, -2)))).toBe(true);
+    expect(overlap(g.foot, [g.steps.poly])).toBeLessThan(1);
+    // the last step is right below the lawn
+    expect(g.top - onSteps(g, at(0, deep - 0.1))).toBeLessThan(0.6);
+    expect(under(to(100, up(1, { steps: false }))).steps).toBe(null);
+  });
+
+  it('keeps its opening for cars on a street, never on the line', () => {
+    const S = to(100),
+      g = under(S),
+      gate = gateOf(g, town(S));
+    expect(gate).toBeTruthy();
+    for (const p of gate.line) expect(far(p)).toBeLessThan(99);
+  });
+
+  it('keeps room for two rows of cars, and is all of it again near the street', () => {
+    expect(line(to(PART.least)).deep).toBe(PART.least);
+    for (const d of [PART.least - 1, 0, -5, NaN, '90', Infinity]) expect(to(d)).toEqual(up(1));
+    for (const d of [whole - PART.low + 1, whole + 50]) expect(under(to(d)).cut).toBe(undefined);
+    expect(to(null, to(100))).toEqual(up(1));
+  });
+
+  it('is one line across the park', () => {
+    const [a, b] = lineIn(foot, line(to(100)));
+    for (const p of [a, b]) expect(Math.abs(far(p) - 100)).toBeLessThan(1);
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeGreaterThan(50);
+  });
+
+  it('is gone with the parking, and all of an older board is raised as before', () => {
+    expect(step(park(), { do: 'deep', id, to: 100 })).toEqual(park());
+    expect(show(step(to(100), { do: 'raise', id, n: 0 })).P[id].deep).toBe(undefined);
+    expect(show(step(to(100), { do: 'raise', id, n: 3 })).P[id].deep).toBe(100);
+    expect(under(up(1)).low).toEqual([]);
+    expect(under(up(1)).high).toEqual(foot);
+  });
+
+  it('sets how far the parking goes in under the main park, which stays as it is', () => {
+    const S = step(open(), { do: 'deep', id: main.id, to: 94 }),
+      [all, part] = [under(open(), main.id), under(S, main.id)];
+    expect(line(open(), main.id)).toMatchObject({ deep: line(open(), main.id).whole });
+    expect(part).toMatchObject({ floors: all.floors, top: all.top, door: all.door, drawn: true });
+    expect(area(part.foot)).toBeLessThan(area(all.foot) * 0.4);
+    expect(part.cut).toBe(undefined);
+    expect(show(S).P[main.id].foot).toEqual(main.foot);
   });
 });
 

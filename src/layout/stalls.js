@@ -47,10 +47,11 @@ const touch = (a, b) =>
 const known = new WeakMap();
 /**
  * The parking spaces on one level: { at: its middle, along: the way across it, nose: the way a car points }. The rows run along
- * the longest side. ramp: its opening, [x0, y0, x1, y1]. built: the ground of what stands on the roof.
+ * the longest side. ramp: from rampFor(), with the ground it keeps
+ * clear, or only its opening, [x0, y0, x1, y1]. built: the ground of what stands on the roof.
  */
 export function stallsOf(poly, { ramp, built = [] } = {}) {
-  const key = JSON.stringify([ramp, built]);
+  const key = JSON.stringify([ramp?.clear ?? ramp, built]);
   if (known.get(poly)?.key === key) return known.get(poly).list;
   // straight streets first: the level is turned so its longest side runs along them
   const lean = turned(poly),
@@ -59,7 +60,7 @@ export function stallsOf(poly, { ramp, built = [] } = {}) {
     [a0, a1, c0, c1] = long ? [x0, x1, y0, y1] : [y0, y1, x0, x1],
     back = (p) => turn([[[p]]], lean)[0][0][0],
     way = (a, c) => back(long ? [a, c] : [c, a]),
-    away = [...(ramp ? [[[ramp[0] - CLEAR, ramp[1] - CLEAR], [ramp[2] + CLEAR, ramp[1] - CLEAR], [ramp[2] + CLEAR, ramp[3] + CLEAR], [ramp[0] - CLEAR, ramp[3] + CLEAR]]] : []), ...built.map((p) => p[0])],
+    away = [...(ramp ? [ramp.clear ?? [[ramp[0] - CLEAR, ramp[1] - CLEAR], [ramp[2] + CLEAR, ramp[1] - CLEAR], [ramp[2] + CLEAR, ramp[3] + CLEAR], [ramp[0] - CLEAR, ramp[3] + CLEAR]]] : []), ...built.map((p) => p[0])],
     { wide, deep } = SPACE,
     list = [];
   for (const [mid, nose, wall] of rowsIn(c1 - c0 - 2 * EDGE)) {

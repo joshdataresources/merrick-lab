@@ -36,9 +36,9 @@ function halfHidden({ at: [x, y, dx, dy], h }, roofs, { to, climb }) {
 
 /**
  * Cars on the open levels of the parking: in about half of the spaces that are painted there. Each is { at: [x, y, dx, dy], h, kind, c }.
- * view: { to, climb }, the usual view, so none is cut in half by a roof there. more: other spaces, as { at, nose, h }.
+ * view: { to, climb }, the usual view, so none is cut in half by a roof there. rampOf: gives the ramp of a deck. more: other spaces, as { at, nose, h }.
  */
-export function parkedCars(P, view = null, more = []) {
+export function parkedCars(P, view = null, more = [], rampOf = (b) => b.ramp) {
   const spots = [],
     here = P.filter((b) => !b.cell && b.into === undefined),
     roofs = view ? here.filter((b) => !b.lot).flatMap((b) => b.layers.map((l) => ({ id: b.id, top: (b.up || 0) + l.y1, box: bounds(l.polys), polys: l.polys }))) : [];
@@ -50,7 +50,7 @@ export function parkedCars(P, view = null, more = []) {
       r = dice(b.id * 13 + 5),
       park = (polys, y, built, others) => {
         for (const poly of polys)
-          for (const { at, nose } of stallsOf(poly, { ramp: b.ramp, built })) {
+          for (const { at, nose } of stallsOf(poly, { ramp: rampOf(b), built })) {
             if (r() < 0.45 || spots.length >= MOST) continue;
             // most drive in nose first, and some back in
             const s = r() < 0.8 ? 1 : -1,

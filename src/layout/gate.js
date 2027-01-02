@@ -1,5 +1,5 @@
-// Pure: the one opening where cars drive in and out of a parking deck, or of a building with parking on the ground floor. It is
-// on the quietest street the block touches, or where the user dragged it to. Where the ramp goes inside is not drawn. In ft.
+// Pure: the one opening where cars drive in and out of a parking deck, or of a building with parking on the ground floor. One with
+// parking higher up, such as over shops, has it when the user asks for it. It is on the quietest street the block touches, or where the user dragged it to. Where the ramp goes inside is not drawn. In ft.
 import { useOf, wallsAround } from '../look/facade.js';
 import { groundOf, inside } from './edits.js';
 import { floorsOf } from './form.js';
@@ -23,8 +23,10 @@ const STEP = 6, // ft. How often a wall is checked for a street in front of it
 const PLAIN = { bay: 1e4, window: { w: 3, frame: 0 } };
 const mains = NAMED.map(([name]) => name);
 
-/** Whether cars go into it on the ground: parking on the ground floor, and not on a roof. */
-export const hasGate = (b) => !!b && !b.cell && !b.lot && !b.open && !b.up && b.layers.length > 0 && (!!b.deck || useOf(b, floorsOf(b)[0]) === 'parking');
+/** Whether it can have an opening for cars in the ground floor for the parking higher up: a building that is not on a roof. */
+export const canDrive = (b) => !!b && !b.cell && !b.lot && !b.deck && !b.open && !b.up && !b.home && b.layers.length > 0 && floorsOf(b).every((l, i) => i || useOf(b, l) !== 'parking') && floorsOf(b).some((l) => useOf(b, l) === 'parking');
+/** Whether cars go into it on the ground: parking on the ground floor, and not on a roof, or an opening that was asked for. */
+export const hasGate = (b) => !!b && !b.cell && !b.lot && !b.open && !b.up && b.layers.length > 0 && (!!b.deck || useOf(b, floorsOf(b)[0]) === 'parking' || (!!b.drive && canDrive(b)));
 
 const off = ([x, y], [ax, ay], [bx, by]) => {
   const [dx, dy] = [bx - ax, by - ay],
@@ -45,6 +47,8 @@ function streetAt(p, n, { own, others, blocks, streets }) {
   return on && { name: on.s[2], wide: on.s[3] };
 }
 
+/** Whether a wall is on the line where the raised part of a park ends. No street is there. */
+export const onCut = ({ cut }, w) => !!cut && [w.at(0, 0), w.at(w.l, 0)].every((p) => Math.abs(p[0] * cut.n[0] + p[1] * cut.n[1] - cut.at) < 0.3);
 const near = (box, by) => ([x0, y0, x1, y1]) => x0 < box[2] + by && x1 > box[0] - by && y0 < box[3] + by && y1 > box[1] - by;
 /** The parts of its walls on the ground that look at a street: { w: the wall, lo, hi, street: { name, wide } }. */
 function streetWalls(b, { P, blocks, streets }, grid) {
@@ -62,7 +66,7 @@ function streetWalls(b, { P, blocks, streets }, grid) {
     wallsAround(ringArea(r) > 0 ? r : [...r].reverse(), grid ?? PLAIN).flatMap((w) => {
       const out = [],
         k = Math.max(1, Math.ceil((w.l - 2) / STEP));
-      if (w.l < GATE.lane[0]) return out;
+      if (w.l < GATE.lane[0] || onCut(b, w)) return out;
       for (let i = 0; i <= k; i++) {
         const s = 1 + (i * (w.l - 2)) / k,
           [a, c] = [w.at(s, 0), w.at(s, -1)],

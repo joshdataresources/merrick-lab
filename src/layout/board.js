@@ -11,7 +11,7 @@
  * Every lot and mass has one number: first the masses in the Blender model, then the lots in the plan, then whatever is
  * made, in order. into is undefined for what is on the board, null for what is gone, and a number for a part of another one.
  */
-import { DECK_FACADES, PARKING_FRONTS, SLAT_GAPS, SLAT_WIDTHS, SLATS, STYLES, withFront, withSlats } from '../look/facade.js';
+import { DECK_FACADES, PARKING_FRONTS, SLAT_GAPS, SLAT_LOOKS, SLAT_SHOWS, SLAT_STUFF, SLAT_WIDTHS, SLATS, STYLES, withFront, withSlats } from '../look/facade.js';
 import { ROOFS } from '../look/roofs.js';
 import { changeRule, limitsIn, newIn, planRules, ruleIn, ZONES } from '../rules/zones.js';
 import { common, join, meets, minus, overlap, polyArea, sweep } from './clip.js';
@@ -19,7 +19,9 @@ import { addFloor, combine, floorsFor, groundOf, inside, landing, LEAST, match, 
 import { fits, nudge } from './fit.js';
 import { dress, floorsOf, moveWall, strip, wallAt } from './form.js';
 import { isPark } from './garden.js';
-import { hasGate } from './gate.js';
+import { canDrive, hasGate } from './gate.js';
+import { PART } from './garage.js';
+import { RAMPS } from './ramps.js';
 import { HOME, homeFloors, homeOn, HOME_LOOKS } from './homes.js';
 import { PARKS, startsWith } from './parks.js';
 import { between, bounds, boxIn, cutBy, linesOf, turned } from './shape.js';
@@ -87,7 +89,7 @@ export const opening = (board) => step(start(board), { do: 'fill' });
 /** A mass where it was moved to. Its own shape is kept as drawn, so a later change still fits it. */
 const inPlace = once((b) =>
   b.at && (b.at[0] || b.at[1])
-    ? { ...b, ...(b.gate && { gate: b.gate.map((v, i) => v + b.at[i]) }), foot: b.foot && shift(b.foot, b.at), ramp: b.ramp && b.ramp.map((v, i) => (i < 4 ? v + b.at[i % 2] : v)), layers: b.layers.map((l) => ({ ...l, polys: shift(l.polys, b.at) })) }
+    ? { ...b, ...(b.gate && { gate: b.gate.map((v, i) => v + b.at[i]) }), ...(b.rampAt && { rampAt: b.rampAt.map((v, i) => v + b.at[i]) }), foot: b.foot && shift(b.foot, b.at), ramp: b.ramp && b.ramp.map((v, i) => (i < 4 ? v + b.at[i % 2] : v)), layers: b.layers.map((l) => ({ ...l, polys: shift(l.polys, b.at) })) }
     : b,
 );
 const massesIn = once((things) => {
@@ -514,7 +516,7 @@ function joinTwo(S, a, b) {
     strips = near ? minus(a.up ? between(groundOf(A), groundOf(B)) : gaps(S, [groundOf(A), groundOf(B)]), others, true) : bridge(S, A, B),
     c = { ...combine(A, B, strips, S.board.usual), id: a.id, part: undefined, box: undefined, min: undefined };
   // the look of its parking comes along with it
-  if (b.slats && !b.deck && !stackOf(a)?.parking && stackOf(b)?.parking) Object.assign(c, { front: b.front, slats: b.slats, ...(b.slatWide && { slatWide: b.slatWide }), ...(b.slatGap && { slatGap: b.slatGap }) });
+  if (b.slats && !b.deck && !stackOf(a)?.parking && stackOf(b)?.parking) Object.assign(c, { front: b.front, ...Object.fromEntries(SLAT_LOOKS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])) });
   return next(S, b.cell ? [c] : [c, { ...b, into: a.id }]);
 }
 
@@ -759,8 +761,9 @@ function changed(S, o) {
   }
   if (o.do === 'garden') return garden(S, b, o);
   if (o.do === 'raise') return raise(S, b, o);
+  if (o.do === 'deep') return deepen(S, b, o);
   // what is around the parking under a park, and where the cars go in, as for a deck below
-  if (b.cell && b.raised && ['facade', 'slats', 'slatSize', 'gate'].includes(o.do)) return dressUnder(S, b, o);
+  if (b.cell && b.raised && ['facade', 'slats', 'slatSize', 'slatLook', 'gate'].includes(o.do)) return dressUnder(S, b, o);
   if (o.do === 'line') return b.cell && isLine(o.wall) && Number.isFinite(o.by) ? line(S, b, o) : S;
   if (b.cell) return S;
   const byHand = b.made && { auto: false },
@@ -787,11 +790,16 @@ function changed(S, o) {
     // a change from before there were slats has none, so an old board looks the way it did
     slats = Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined,
     parks = (c) => stackOf(c)?.parking || 0;
-  if (o.do === 'facade') return b.deck && DECK_FACADES.includes(o.to) ? looks({ facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: b.slats ?? (SLATTED.includes(o.to) ? slats : undefined) }) : S;
-  if (o.do === 'front') return parks(b) && PARKING_FRONTS.includes(o.to) && (o.at === undefined || (Number.isInteger(o.at) && o.at >= 0 && o.at < parks(b))) ? looks(withFront(b, o.to, o.at, slats)) : S;
+  if (o.do === 'facade') return b.deck && DECK_FACADES.includes(o.to) ? looks({ facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: b.slats ?? (SLATTED.includes(o.to) ? slats : undefined), slatShow: showing(b, o) }) : S;
+  if (o.do === 'front') return parks(b) && PARKING_FRONTS.includes(o.to) && (o.at === undefined || (Number.isInteger(o.at) && o.at >= 0 && o.at < parks(b))) ? looks({ ...withFront(b, o.to, o.at, slats), slatShow: showing(b, o) }) : S;
   if (o.do === 'slats') return b.slats && (b.deck || parks(b)) && Object.hasOwn(SLATS, `${o.to}`) ? looks({ slats: o.to }) : S;
   if (o.do === 'slatSize') return b.slats && (b.deck || parks(b)) && isSize(o) ? looks(sized(b, o)) : S;
+  if (o.do === 'slatLook') return b.slats && (b.deck || parks(b)) && isSlat(o) ? looks(slatPick(b, o)) : S;
+  // a way in through the ground floor for the parking over it
+  if (o.do === 'drive') return !o.on || canDrive(find(S, b.id)) ? looks({ drive: o.on ? true : undefined }) : S;
   if (o.do === 'gate') return o.at === null || (isPoint(o.at) && hasGate(find(S, b.id))) ? looks({ gate: o.at?.map((v, i) => Math.round((v - (b.at?.[i] || 0)) * 10) / 10) }) : S;
+  // where the ramp of a deck is. at: a point on the wall it is along
+  if (o.do === 'ramp') return b.deck && Object.hasOwn(RAMPS, `${o.to}`) && (o.at === undefined || isPoint(o.at)) ? looks({ rampOn: o.to, ...(o.at && { rampAt: o.at.map((v, i) => Math.round((v - (b.at?.[i] || 0)) * 10) / 10) }) }) : S;
   if (o.do === 'roof') return !isParking(b) && !b.open && !b.home && Object.hasOwn(ROOFS, `${o.to}`) ? looks({ roofing: o.to }) : S;
   if (o.do === 'erase') return next(S, [{ ...b, into: null }]);
   if (o.do === 'more') return to(b.floors + 1) > b.floors ? keep(addFloor(b, usual), byHand) : S;
@@ -815,8 +823,10 @@ function changed(S, o) {
   if (o.do === 'face') return floors && (o.style == null || Object.hasOwn(STYLES, o.style)) ? keep(((c) => (c !== b && o.keep ? withLooks(c, ownUses(b)) : c))(dress(b, o.from, o.to, { face: o.style ?? undefined }))) : S;
   if (o.do === 'balcony') return floors && (o.n == null || [0, 1, 2].includes(o.n)) ? keep(dress(b, o.from, o.to, { balcony: o.n ?? undefined })) : S;
   // what the floors are for: some of them, or shops and parking from the ground up. New parking that matches has slats
-  const slatted = (c) => (slats && !b.slats && parks(c) > parks(b) ? withLooks(c, withSlats(c, slats)) : c);
-  if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(slatted(useOn(b, o.from, o.to, o.use ?? undefined, usual))) : S;
+  const slatted = (c) => (slats && !b.slats && parks(c) > parks(b) ? withLooks(c, withSlats(c, slats)) : c),
+    // and a way in, when the change says so
+    opened = (c) => (o.drive === true && !b.drive && parks(c) > parks(b) ? withLooks(c, { drive: true }) : c);
+  if (o.do === 'use') return floors && (o.use == null || Object.hasOwn(USES, o.use)) ? keep(opened(slatted(useOn(b, o.from, o.to, o.use ?? undefined, usual)))) : S;
   if (o.do === 'main') {
     if (isParking(b) || b.open || !MAINS.includes(o.to) || mainNow(b) === o.to) return S;
     const set = { ...ownUses(b), main: o.to },
@@ -826,7 +836,7 @@ function changed(S, o) {
   }
   // one store on the whole ground floor, or the usual row of shops
   if (o.do === 'single') return stackOf(b)?.shops ? looks({ single: o.on ? true : undefined }) : S;
-  if (o.do === 'stack') return stackFits(b, o) ? keep(slatted(stacked(b, o, usual))) : S;
+  if (o.do === 'stack') return stackFits(b, o) ? keep(opened(slatted(stacked(b, o, usual)))) : S;
   return S;
 }
 
@@ -844,16 +854,22 @@ const SLATTED = ['neighbors', 'slats'];
 const isSize = ({ wide, gap }) => (wide === null && gap === null) || ((wide !== undefined || gap !== undefined) && (wide === undefined || SLAT_WIDTHS.includes(wide)) && (gap === undefined || SLAT_GAPS.includes(gap)));
 const sized = (b, { wide, gap }) => ({ slatWide: wide === undefined ? b.slatWide : (wide ?? undefined), slatGap: gap === undefined ? b.slatGap : (gap ?? undefined) });
 
+/** What slats can be made of, or null for the usual ones, and how many ft of each floor can show between them. */
+const isSlat = ({ of, show }) => (of !== undefined || show !== undefined) && (of == null || Object.hasOwn(SLAT_STUFF, `${of}`)) && (show === undefined || SLAT_SHOWS.includes(show));
+const slatPick = (b, { of, show }) => ({ slatOf: of === undefined ? b.slatOf : (of ?? undefined), slatShow: show ?? b.slatShow });
+/** A new facade of slats shows a part of each floor when the change says so. One from before there was a choice does not, and neither does one that already has a pick. */
+const showing = (b, { to, show }) => b.slatShow ?? (to === 'slats' && SLAT_SHOWS.includes(show) ? show : undefined);
+
 /** The same for some looks at once. */
 const withLooks = (b, set) => Object.entries(set).reduce((c, [k, v]) => withLook(c, k, v), b);
 /** The looks of a block, and what it says about its uses, which stay when it is drawn again. */
-const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', 'slats', 'slatWide', 'slatGap', 'gate', 'roofing', 'single'].filter((k) => b?.[k] !== undefined).map((k) => [k, b[k]]));
+const looksOf = (b) => Object.fromEntries(['style', 'main', 'ground', 'facade', ...SLAT_LOOKS, 'gate', 'drive', 'rampOn', 'rampAt', 'roofing', 'single'].filter((k) => b?.[k] !== undefined).map((k) => [k, b[k]]));
 
 const isKind = (kind) => Object.hasOwn(PARKS, `${kind}`);
 /** What a park can have, or not. */
 const HAS = ['trees', 'bushes', 'paths', 'benches', 'fountain', 'gazebo', 'kind', 'seed'];
-/** What one with parking under it has, whatever its type is: how many levels, its steps, and what a deck has. */
-const UNDER = ['raised', 'steps', 'facade', 'slats', 'slatWide', 'slatGap', 'gate'];
+/** What one with parking under it has, whatever its type is: how many levels, its steps, how far that goes in, and what a deck has. */
+const UNDER = ['raised', 'steps', 'deep', 'facade', ...SLAT_LOOKS, 'gate'];
 /** What a park of some kind starts with. seed: which arrangement, so lots side by side do not look alike. */
 const laid = (c, kind, seed = c.id + 1) => ({ ...Object.fromEntries(HAS.map((k) => [k, undefined])), kind, seed, ...startsWith(kind, c.foot, seed) });
 
@@ -912,10 +928,17 @@ function raise(S, c, { n = c.raised ?? 0, steps = c.steps !== false }) {
   return { ...(c.raised ? T : clearOff(T, c.foot)), made: [c.id] };
 }
 
+/** How far the parking under a park goes in from its back, in ft, or null for all of it. In any park but the main one, only that part is raised. */
+function deepen(S, c, { to }) {
+  const deep = to === null ? undefined : Math.round(to);
+  if (!c.cell || !(c.raised || (c.main && !S.parkGone)) || (deep !== undefined && !(Number.isFinite(to) && deep >= PART.least)) || deep === c.deep) return S;
+  return next(S, [{ ...lacking(c, ['deep']), ...(deep !== undefined && { deep }) }]);
+}
 /** A look of the parking under a park. The usual one leaves nothing behind. */
 function dressUnder(S, c, o) {
   const to = { ...c };
-  if (o.do === 'facade' && DECK_FACADES.includes(o.to)) Object.assign(to, { facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: c.slats ?? (SLATTED.includes(o.to) && Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined) });
+  if (o.do === 'facade' && DECK_FACADES.includes(o.to)) Object.assign(to, { facade: o.to === DECK_FACADES[0] ? undefined : o.to, slats: c.slats ?? (SLATTED.includes(o.to) && Object.hasOwn(SLATS, `${o.slats}`) ? o.slats : undefined), slatShow: showing(c, o) });
+  if (o.do === 'slatLook' && c.slats && isSlat(o)) Object.assign(to, slatPick(c, o));
   if (o.do === 'slats' && c.slats && Object.hasOwn(SLATS, `${o.to}`)) to.slats = o.to;
   if (o.do === 'slatSize' && c.slats && isSize(o)) Object.assign(to, sized(c, o));
   if (o.do === 'gate' && (o.at === null || isPoint(o.at))) to.gate = o.at?.map((v) => Math.round(v * 10) / 10);

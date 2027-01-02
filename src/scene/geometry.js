@@ -107,6 +107,28 @@ export function pushFace(A, pts, up, id = -1) {
   }
 }
 
+/** A solid with four corners below and the same four above, each [x, y, z] as drawn in the model, z up. Its top and its bottom can slope. */
+export function pushBlock(A, low, high, id = -1) {
+  const at = ([x, y, z]) => [x, z, -y],
+    [l, h] = [low.map(at), high.map(at)],
+    mid = (list) => [0, 1, 2].map((k) => list.reduce((s, p) => s + p[k], 0) / list.length),
+    c = mid([...l, ...h]);
+  for (const q of [l, h, ...l.map((p, i) => [p, l[(i + 1) % 4], h[(i + 1) % 4], h[i]])]) {
+    const [u, v] = [[q[0], q[2]], [q[1], q[3]]].map(([a, b]) => [0, 1, 2].map((k) => b[k] - a[k])),
+      n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+      long = Math.hypot(...n);
+    // a side can have no height at one end, or at all
+    if (long < 1e-3) continue;
+    const m = mid(q),
+      out = n.reduce((s, x, k) => s + x * (m[k] - c[k]), 0) >= 0 ? 1 : -1,
+      b = q.map((p) => vertex(A, ...p, n.map((x) => (x / long) * out), 0.5, 0.5));
+    for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
+      A.ix.push(...(out > 0 ? [b[i], b[j], b[k]] : [b[i], b[k], b[j]]));
+      A.own.push(id);
+    }
+  }
+}
+
 /** A flat line on the ground, w ft wide. */
 export function pushRibbon(A, pts, w, y) {
   for (let i = 0; i < pts.length - 1; i++) {

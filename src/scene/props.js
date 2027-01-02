@@ -7,14 +7,15 @@ import { app } from '../app.js';
 import { ringArea } from '../layout/clip.js';
 import { groundOf, inside } from '../layout/edits.js';
 import { bounds, inset } from '../layout/shape.js';
-import { balconiesOf, frontKind, shopStyle, styleOf, wallsWith } from '../look/facade.js';
+import { balconiesOf, frontKind, shopStyle, stretchOf, styleOf, wallsWith } from '../look/facade.js';
 import { TOWN } from '../look/palette.js';
 import { flatRoofs, panelsIn, planted, SOLAR } from '../look/roofs.js';
 import { DEALT, roomOf, signOf, SIGNS } from '../look/stores.js';
 import { mirrors, skin } from '../look/skins.js';
 import { lamplit } from '../look/lamplit.js';
 import { glow, night, NIGHT } from '../look/night.js';
-import { garagesNow } from './decks.js';
+import { GATE } from '../layout/gate.js';
+import { garagesNow, gateNow } from './decks.js';
 import { acc, ground, mesh, pushFace, pushFlat, pushPrism } from './geometry.js';
 import { bushes } from './bushes.js';
 import { textured } from './grain.js';
@@ -144,8 +145,8 @@ const holds = (poly, [x, y]) => {
 /** Whether a point is on a street or a sidewalk, and not on a lot. */
 const onStreet = (p) => !app.board.blocks.some((b) => holds(b, p));
 
-/** Collects what one building has: { balconies: [[x, y, z, angle, wide, deep]], quads: signs and awnings, units: machines, green: outlines, panels: [[x, y, height, the way it looks down]], bushes: as in bushes.js }. */
-function plan(b, near) {
+/** Collects what one building has: { balconies: [[x, y, z, angle, wide, deep]], quads: signs and awnings, units: machines, green: outlines, panels: [[x, y, height, the way it looks down]], bushes: as in bushes.js }. gate: where cars drive in, where no sign and no awning is. */
+function plan(b, near, gate) {
   const out = { balconies: [], quads: [], units: [], green: [], panels: [], bushes: [] },
     up = b.up || 0,
     r = dice(b.id * 7 + 3),
@@ -176,11 +177,17 @@ function plan(b, near) {
           if (shops && w.count > 1) {
             const { every: some, head } = style.shop,
               count = b.single ? 1 : Math.max(1, Math.round(w.count / some)),
-              top = l.y1 - head;
+              top = l.y1 - head,
+              way = gate && stretchOf(w, gate.line.map(ground), GATE.jamb + 1);
             for (let k = 0; k < count; k++) {
-              const from = (k * w.l) / count,
-                to = ((k + 1) * w.l) / count,
-                mid = (from + to) / 2,
+              let [from, to] = [(k * w.l) / count, ((k + 1) * w.l) / count];
+              if (way && way[0] < to && way[1] > from) {
+                // the larger part that the opening leaves of a shop
+                if (way[0] - from > to - way[1]) to = way[0];
+                else from = way[1];
+                if (to - from < 9) continue;
+              }
+              const mid = (from + to) / 2,
                 at = w.at(mid, 0);
               if (!onStreet([at[0] + n[0] * 7, -(at[1] + n[1] * 7)])) continue;
               const sign = signOf(roomOf(b, h, w.sides[0], k), ((n) => (b.single ? b.id % DEALT : n))(Math.floor(r() * DEALT))),
@@ -266,10 +273,11 @@ export const everything = () => [...app.P.filter((b) => b.into === undefined && 
 function planOf(b, near) {
   const box = bounds(b.layers.flatMap((l) => l.polys)),
     by = near.filter(([m, c]) => m.id !== b.id && c[0] < box[2] + 8 && c[2] > box[0] - 8 && c[1] < box[3] + 8 && c[3] > box[1] - 8).map(([m]) => m),
-    key = `${b.style} ${b.single} ${b.zone} ${b.up || 0} ${b.at || ''} ${b.roofing} ${by.map((m) => `${m.id}:${m.H}:${m.at || ''}`)}`,
+    gate = b.drive ? gateNow(b) : null,
+    key = `${gate ? gate.line : ''} ${b.style} ${b.single} ${b.zone} ${b.up || 0} ${b.at || ''} ${b.roofing} ${by.map((m) => `${m.id}:${m.H}:${m.at || ''}`)}`,
     k = known.get(b.layers);
   if (k && k.key === key && !k.by.some((x, i) => x !== by[i].layers)) return k.plan;
-  const made = plan(b, by);
+  const made = plan(b, by, gate);
   known.set(b.layers, { key, by: by.map((m) => m.layers), plan: made });
   return made;
 }

@@ -34,8 +34,8 @@
   border-radius: 16px;
   color: var(--ink);
 }
-/* only the town, and the way back */
-.alone :is(.blocks, #around, .left > .mod, .rail, .right, .legend) {
+/* only the town, the compass and the way back */
+.alone :is(.blocks, .left > .mod, .rail, .right, .legend) {
   visibility: hidden;
 }
 /* the key after the name of a button. There are none on a touch screen, or where the buttons are narrow */

@@ -20,7 +20,7 @@ function upright(A, a, b, y0, y1, at) {
 const FLAT = Array(4).fill([0.5, 0.5, 0, 0]);
 
 /** The walls, stone, glass and door steps of one outline, each as triangles of their own. */
-function cut(poly, y0, y1, style, walk, doors, b) {
+function cut(poly, y0, y1, style, walk, doors, b, gap) {
   const { seat, deep, cap, lip, head, lintel } = style.shop,
     [wall, stone, glass, step] = [acc(), acc(), acc(), acc()],
     fh = y1 - y0,
@@ -28,7 +28,7 @@ function cut(poly, y0, y1, style, walk, doors, b) {
     ledge = walk + seat;
   poly.forEach((ring, h) => {
     const r = ringArea(ring) > 0 === (h === 0) ? ring : [...ring].reverse();
-    for (const { l, ft, at, side: first, openings } of shopsOf(r, style, doors, b.single)) {
+    for (const { l, ft, at, side: first, openings, cut: way } of shopsOf(r, style, doors, b.single, gap)) {
       // counted in windows along the wall, so the pattern of the wall goes on from the floor above. Less than 0: no windows here
       const face = (s0, s1, d, a, b) => upright(wall, at(s0, d), at(s1, d), a, b, (end, y) => [ft ? (end ? s1 : s0) / ft : 0, (y - y0) / fh, -ft, fh]),
         // the sides of an opening are counted in windows too, from s0 to s1 along the wall, so they go on with its pattern
@@ -39,9 +39,14 @@ function cut(poly, y0, y1, style, walk, doors, b) {
           quad(A, up > 0 ? c : c.reverse(), [0, up, 0], FLAT);
         };
       let done = 0;
-      for (const { from, to, door, shop } of openings) {
+      for (const { from, to, door, shop } of way ? [...openings, { from: way[0], to: way[1] }].sort((p, q) => p.from - q.from) : openings) {
         face(done, from, 0, y0, y1);
         done = to;
+        // cars drive in here. The frame and what is behind it are drawn with it
+        if (way && from === way[0]) {
+          face(from, to, 0, gap.y, y1);
+          continue;
+        }
         // over it: the stone beam and the rest of the wall
         beam(from, to, top, top + lintel);
         face(from, to, 0, top + lintel, y1);
@@ -79,13 +84,15 @@ const made = new WeakMap(); // by outline. A change to one block leaves the outl
 /**
  * The shops of one outline, from y0 to y1. poly is in the design's axes. to: gives the triangles of a material by its name. wall
  * and glass: the names of its materials. walk: the height of the sidewalk, which doors and ledges are measured from, or of the
- * floor. doors: false above the ground. under: it can be seen from below. single: one store on the whole floor.
+ * floor. doors: false above the ground. under: it can be seen from below. single: one store on the whole floor. gap: where cars
+ * drive in, from pushWayIn().
  */
-export function pushShops(to, poly, y0, y1, { id, style, wall, glass, walk, roof, doors = true, under = false, single = false }) {
+export function pushShops(to, poly, y0, y1, { id, style, wall, glass, walk, roof, doors = true, under = false, single = false, gap = null }) {
   const scene = () => poly.map((r) => r.map(ground)),
     // the floors of a straight building share one outline
     all = made.get(poly) || [],
-    m = all.find((x) => x.y0 === y0 && x.y1 === y1 && x.style === style && x.doors === doors && x.id === id && x.single === single) || { y0, y1, style, doors, id, single, parts: cut(scene(), y0, y1, style, walk, doors, { id, single }) };
+    key = gap && gap.line.join(),
+    m = all.find((x) => x.y0 === y0 && x.y1 === y1 && x.style === style && x.doors === doors && x.id === id && x.single === single && x.key === key) || { y0, y1, style, doors, id, single, key, parts: cut(scene(), y0, y1, style, walk, doors, { id, single }, gap) };
   made.set(poly, [m, ...all.filter((x) => x !== m && x.y0 !== y0)]);
   for (const [name, part] of [[wall, 'wall'], ['stone', 'stone'], [glass, 'glass'], ['paving', 'step']]) add(to(name), m.parts[part], id); // prettier-ignore
   to(wall).windows = to(glass).windows = true;

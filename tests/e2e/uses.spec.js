@@ -26,7 +26,7 @@ const SHOPS = '#useShops',
   F1 = '#usePark1',
   F2 = '#usePark2';
 /** Shops, Parking F1 and Parking F2. */
-const ticked = (page) => page.locator('#info .boxes input:not(#useSingle)').evaluateAll((l) => l.map((x) => x.checked));
+const ticked = (page) => page.locator('#info .boxes input:not(#useSingle, #drive)').evaluateAll((l) => l.map((x) => x.checked));
 const none = (n) => Array(n).fill(null);
 const up = 'Modify building design details';
 

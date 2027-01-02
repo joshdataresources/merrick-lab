@@ -7,7 +7,7 @@ import { acc, clearGroup, ground, lines, mesh, pushPrism } from './geometry.js';
 import { C, surface } from './materials.js';
 import { buildContext } from './context.js';
 import { buildDesignContext, buildDesignScene, designOutline, tint } from './design.js';
-import { lawnOf } from './garden.js';
+import { lawnsOf } from './garden.js';
 import { textures } from './grain.js';
 import { buildSuburb } from './outskirts.js';
 import { renderer, scene } from './renderer.js';
@@ -56,7 +56,7 @@ export function drawSelection() {
   // a building that is shaped has its floors marked instead
   if (app.sel == null || !onBoard() || app.detail) return;
   app.selG = designOutline(app.P[app.sel], { under: !app.joining && app.held == null });
-  if (app.P[app.sel].cell && !app.joining) app.selG.add(...tint(app.P[app.sel].foot, C.lots3d, 0.16, lawnOf(app.P[app.sel]) + 0.55).children);
+  if (app.P[app.sel].cell && !app.joining) for (const { foot, y } of lawnsOf(app.P[app.sel])) app.selG.add(...tint(foot, C.lots3d, 0.16, y + 0.55).children);
   // buildings merge with buildings, and lots with lots
   if (app.joining) for (const i of neighbors(app.state, app.sel)) if (!!app.P[i].cell === !!app.P[app.sel].cell) app.selG.add(...designOutline(app.P[i], { color: C.join, px: 4 }).children);
   scene.add(app.selG);

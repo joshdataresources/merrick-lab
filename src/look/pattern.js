@@ -52,7 +52,7 @@ export const KIND = {
   ...of('shingle', 'roof roof-b civic-shingle civic-brownroof'),
   ...of('siding', 'house house-b house-c house-d civic-boards'),
   ...of('courses', 'deckbrick civic-brown civic-red civic-orange civic-tan'),
-  ...of('concrete', 'deck side now rail3d deckstone deckbase deckpanel deckpanel-b civic-plaster civic-stone civic-pale civic-panel civic-trim civic-copper civic-unit civic-dark civic-reddoor paint-white paint-yellow'),
+  ...of('concrete', 'deck side now rail3d deckstone deckbase deckpanel deckpanel-b deckslat-light deckslat-dark civic-plaster civic-stone civic-pale civic-panel civic-trim civic-copper civic-unit civic-dark civic-reddoor paint-white paint-yellow'),
   ...of('wood', 'deckslat deckfin deckfin-b deckplanter'),
   ...of('seams', 'civic-metal'),
   ...of('flat', 'civic-whiteroof civic-flat'),

@@ -57,7 +57,7 @@ export function roofOf(b) {
   return !top.length || equal(top, b.foot) ? groundOf(b) : top;
 }
 /** The ground that every level of a deck covers. */
-const shared = (b) => b.layers.reduce((p, l) => (equal(l.polys, p) ? p : common(p, l.polys)), b.foot);
+export const shared = (b) => b.layers.reduce((p, l) => (equal(l.polys, p) ? p : common(p, l.polys)), b.foot);
 /** How far some polygons reach from west to east and from south to north, in ft. */
 export const spread = (polys) =>
   [0, 1].map((k) => {

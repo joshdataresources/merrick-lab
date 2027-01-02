@@ -1,5 +1,5 @@
 // What is around parking, picked on the card, the opening where cars drive in, and the lines of the spaces.
-import { block, button, DECK, drag, expect, look, places, pull, reload, roof, spot, tab, tap, tapId, test, way } from './helpers.js';
+import { block, button, DECK, drag, expect, HOUSE, look, places, pull, reload, roof, spot, tab, tap, tapId, test, turnInto, way } from './helpers.js';
 
 const trim = (page, id) => page.evaluate((i) => window.__merrick.trim(i), id);
 const LEAVES = [0, 1, 2].map((i) => `deckleaf${i}`),
@@ -98,14 +98,19 @@ test('parking in a building goes on with its walls until another style is picked
     menu = info.getByRole('combobox', { name: 'Parking style' }),
     slats = info.getByRole('combobox', { name: 'Slats' }),
     was = await block(page, id),
-    facts = await info.locator('dl').innerText();
+    facts = (await info.locator('dl').innerText()).replace(/Cars drive in from\n.*\n/, '');
   await expect(menu).toHaveValue('match');
   await expect(menu.locator('option')).toHaveText(FRONTS);
   await expect(slats).toHaveValue('horizontal');
   await expect(slats.locator('option')).toHaveText(['Horizontal', 'Vertical', 'Angled']);
   // wide openings let in enough air
   await expect(info.locator('.note', { hasText: 'fans' })).toHaveCount(0);
-  // the shops are on the ground, so there is no opening for cars
+  // cars drive in through a piece of the shops, until that is turned off
+  const open = page.getByRole('checkbox', { name: 'Car opening' });
+  await expect(open).toBeChecked();
+  expect(await gate(page, id)).not.toBe(null);
+  await expect(info.locator('dl')).toContainText('Cars drive in');
+  await open.uncheck();
   expect(await gate(page, id)).toBe(null);
   await expect(info.locator('dl')).not.toContainText('Cars drive in');
   for (const style of ['townhouses', 'office', 'apartments', 'common']) {
@@ -176,7 +181,10 @@ test('a board from before there were slats looks the same until a style is picke
   await page.evaluate(() => {
     const key = 'merrick-lab-one-board-3',
       saved = JSON.parse(localStorage.getItem(key));
-    for (const o of saved.changes) delete o.slats;
+    for (const o of saved.changes) {
+      delete o.slats;
+      delete o.drive;
+    }
     localStorage.setItem(key, JSON.stringify(saved));
   });
   await reload(page);
@@ -200,7 +208,7 @@ test('a deck can take the walls of the closest building on its block, with slats
     menu = page.locator('#facade');
   await expect(page.locator('#slats')).toHaveCount(0);
   await menu.selectOption('neighbors');
-  expect(plain(await trim(page, id))).toEqual(['deckslat', 'deckstone', 'inside', 'paint-white', 'park common']);
+  expect(plain(await trim(page, id))).toEqual(['deck', 'deckslat', 'deckstone', 'inside', 'paint-white', 'park common']); // the ramp is plain
   await expect(page.locator('#info .note', { hasText: 'fans' })).toHaveCount(0);
   await page.locator('#slats').selectOption('vertical');
   await reload(page);
@@ -258,6 +266,113 @@ test('the opening for cars can be dragged along the wall and to another street, 
   // plain massing shows no opening, so there is nothing to drag
   await look(page, 'White mass');
   await expect(handle).toBeHidden();
+});
+
+test('a building with shops below its parking has an opening for cars that can be dragged, and one from before has none', async ({ page }) => {
+  const id = await parkIn(page, true),
+    open = page.getByRole('checkbox', { name: 'Car opening' }),
+    handle = button(page, 'Move the opening for cars'),
+    was = await block(page, id),
+    first = await gate(page, id);
+  await expect(handle).toBeVisible();
+  const box = await handle.boundingBox(),
+    m = mid(first),
+    to = await spot(page, m[0] - first.n[1] * 50, m[1] + first.n[0] * 50),
+    back = await spot(page, m[0] + first.n[1] * 50, m[1] - first.n[0] * 50),
+    far = () => gate(page, id).then((g) => Math.hypot(mid(g)[0] - m[0], mid(g)[1] - m[1]));
+  for (const p of [to, back]) {
+    if ((await far()) > 10) break;
+    const b = await handle.boundingBox();
+    await drag(page, { x: b.x + box.width / 2, y: b.y + box.height / 2 }, p);
+    await page.mouse.up();
+  }
+  expect(await far()).toBeGreaterThan(10);
+  // the building and its floor areas stay as they were
+  expect(await block(page, id)).toEqual(was);
+  const second = await gate(page, id);
+  await reload(page);
+  await tapId(page, id);
+  await expect(open).toBeChecked();
+  expect(await gate(page, id)).toEqual(second);
+  // the same changes, the way they were saved before there were openings
+  await page.evaluate(() => {
+    const key = 'merrick-lab-one-board-3',
+      saved = JSON.parse(localStorage.getItem(key));
+    saved.changes = saved.changes.filter((o) => o.do !== 'gate');
+    for (const o of saved.changes) delete o.drive;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await reload(page);
+  await tapId(page, id);
+  await expect(open).not.toBeChecked();
+  await expect(handle).toBeHidden();
+  expect(await gate(page, id)).toBe(null);
+});
+
+const ramp = (page, id) => page.evaluate((i) => window.__merrick.ramp(i), id);
+test('a deck has a ramp up to the top, inside or on a side where it can be dragged, or none', async ({ page }) => {
+  const id = await tap(page, DECK),
+    menu = page.locator('#info').getByRole('combobox', { name: 'Ramp' }),
+    handle = button(page, 'Move the ramp'),
+    was = await block(page, id),
+    facts = await page.locator('#info dl').innerText(),
+    same = async () => {
+      expect(await block(page, id)).toEqual(was);
+      // the street that cars come from is another one once that opening is moved
+      const but = (t) => t.replace(/Cars drive in from\n.*\n/, '');
+      expect(but(await page.locator('#info dl').innerText())).toBe(but(facts));
+    };
+  await expect(menu.locator('option')).toHaveText(['Inside', 'On a side', 'None']);
+  await expect(menu).toHaveValue('inside');
+  expect((await ramp(page, id)).on).toBe('inside');
+  await expect(handle).toBeHidden();
+  const inside = await page.evaluate(() => window.__merrick.info().triangles);
+  await menu.selectOption('none');
+  expect(await ramp(page, id)).toBe(null);
+  expect(await page.evaluate(() => window.__merrick.info().triangles)).not.toBe(inside);
+  await same();
+  await menu.selectOption('side');
+  await expect(menu).toHaveValue('side');
+  expect((await ramp(page, id)).on).toBe('side');
+  await expect(handle).toBeVisible();
+  await same();
+  // to the wall across, once cars no longer drive in through the middle of that
+  await button(page, 'Move the opening for cars').focus();
+  await page.keyboard.press('ArrowUp');
+  const first = await ramp(page, id),
+    m = [0, 1].map((k) => (first.line[0][k] + first.line[1][k]) / 2),
+    other = (r) => [0, 1].map((k) => (r.line[0][k] + r.line[1][k]) / 2);
+  await handle.focus();
+  await page.keyboard.press('ArrowUp');
+  const second = await ramp(page, id);
+  expect(Math.hypot(other(second)[0] - m[0], other(second)[1] - m[1])).toBeGreaterThan(50);
+  await expect(handle).toBeFocused();
+  // and back to the first one by hand
+  const box = await handle.boundingBox();
+  await drag(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, await spot(page, m[0], m[1]));
+  await expect(page.locator('#size')).toContainText('29 by 192 ft');
+  await page.mouse.up();
+  const third = await ramp(page, id);
+  expect(Math.hypot(other(third)[0] - m[0], other(third)[1] - m[1])).toBeLessThan(25);
+  await same();
+  expect(third.line[0]).not.toEqual(second.line[0]);
+  await reload(page);
+  await tapId(page, id);
+  await expect(menu).toHaveValue('side');
+  expect(await ramp(page, id)).toEqual(third);
+  await button(page, 'Undo').click();
+  expect(await ramp(page, id)).toEqual(second);
+});
+
+test('a deck that is too short says that it has no room for a ramp', async ({ page }) => {
+  await tap(page, HOUSE);
+  await turnInto(page, 'Parking');
+  await page.locator('#count').fill('3');
+  await page.locator('#count').press('Enter');
+  const menu = page.locator('#info').getByRole('combobox', { name: 'Ramp' });
+  await expect(menu).toHaveValue('none');
+  for (const k of ['inside', 'side']) await expect(menu.locator(`option[value=${k}]`)).toBeDisabled();
+  await expect(page.locator('#info .note', { hasText: 'ramp' })).toHaveText('A straight ramp is 192 ft long, and there is no room for one here.');
 });
 
 test('a building with parking on the ground says from which street cars drive in', async ({ page }) => {

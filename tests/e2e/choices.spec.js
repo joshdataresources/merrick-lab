@@ -46,6 +46,26 @@ test('a deck and the parking in a building can have slats, with their direction,
   await menu(page, 'Spacing').selectOption({ label: '8 in' });
   expect(await at(page, id, 'facade', 'slats', 'slatWide', 'slatGap')).toEqual(['slats', 'vertical', 12, 8]);
   expect(await block(page, id)).toEqual(facts);
+  // what they are made of, and how much of each floor shows between them
+  const has = () => page.evaluate((i) => window.__merrick.trim(i), id);
+  await expect(menu(page, 'Material')).toHaveValue('wood');
+  await expect(menu(page, 'Material').locator('option')).toHaveText(['Wood', 'Light metal', 'Dark metal']);
+  for (const [name, mesh] of [['Light metal', 'deckslat-light'], ['Dark metal', 'deckslat-dark'], ['Wood', 'deckfin']]) {
+    await menu(page, 'Material').selectOption({ label: name });
+    expect((await has()).filter((n) => /slat|fin/.test(n)), name).toEqual([mesh]);
+  }
+  const show = menu(page, 'Show floors');
+  await expect(show).toHaveValue('f2');
+  expect(await has()).toContain('deckstone');
+  const pieces = () => page.evaluate(() => window.__merrick.info().triangles),
+    rows = await pieces();
+  await show.selectOption({ label: 'None' });
+  expect(await pieces()).toBeLessThan(rows);
+  await show.selectOption({ label: '4 ft' });
+  await reload(page);
+  await tapId(page, id);
+  await expect(show).toHaveValue('f4');
+  expect(await block(page, id)).toEqual(facts);
   await page.keyboard.press('Escape');
   const other = await tap(page, LARGE);
   await page.locator('#info').getByText('Parking F1', { exact: true }).click();
@@ -155,14 +175,18 @@ test('a layout is saved under a name and opened again, and Undo brings back the 
   await expect(rows).toHaveCount(1);
 });
 
-test('one button hides every panel and stays where it is, and brings them back', async ({ page }) => {
+test('one button hides every panel but the compass and stays where it is, and brings them back', async ({ page }) => {
   await tap(page, HOUSE);
   const hide = page.locator('#hide'),
     was = await hide.boundingBox(),
-    parts = ['#blocks', '#rail', '#panel', '#info', '#time', '#around'];
-  for (const p of parts) await expect(page.locator(p)).toBeVisible();
+    parts = ['#blocks', '#rail', '#panel', '#info', '#time'],
+    compass = page.locator('#compass');
+  for (const p of [...parts, '#compass']) await expect(page.locator(p)).toBeVisible();
+  const north = await compass.boundingBox();
   await button(page, 'Hide panels').click();
   for (const p of parts) await expect(page.locator(p)).toBeHidden();
+  await expect(compass).toBeVisible();
+  expect(await compass.boundingBox()).toEqual(north);
   expect(await hide.boundingBox()).toEqual(was);
   await expect(hide).toHaveText('Show (H)');
   await button(page, 'Show panels').click();

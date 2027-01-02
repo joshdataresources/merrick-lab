@@ -4,7 +4,7 @@ import START from '../../src/data/start.json';
 import { opening, show, step } from '../../src/layout/board.js';
 import { GATE } from '../../src/layout/gate.js';
 import { dressing } from '../../src/look/decks.js';
-import { airOf, SLAT_GAPS, SLAT_SIZE, SLAT_WIDTHS, slatSize, STYLES } from '../../src/look/facade.js';
+import { airOf, SLAT_GAPS, SLAT_SHOW, SLAT_SHOWS, SLAT_SIZE, SLAT_STUFF, SLAT_WIDTHS, slatSize, STYLES } from '../../src/look/facade.js';
 import { lookOf } from '../../src/look/match.js';
 import { board, on, written } from './helpers.js';
 
@@ -54,6 +54,25 @@ describe('slats', () => {
     for (const [[a]] of high) expect(a).toBeGreaterThan(59.9);
   });
 
+  it('leave a part of each floor open between them, or none, and never go past a floor', () => {
+    const deep = (show) => {
+      const list = dressing(box, floors, 'slats', { slats: 'vertical', size: SLAT_SIZE, roof: true, show });
+      // a row that goes on up around the roof is one row
+      return [...new Set(faces(list.slats).map((f) => f[1].map((v) => v.toFixed(2)).join()))]
+        .map((t) => t.split(',').map(Number))
+        .sort((a, b) => a[0] - b[0])
+        .reduce((all, [a, b]) => (all.length && Math.abs(a - all.at(-1)[1]) < 0.02 ? [...all.slice(0, -1), [all.at(-1)[0], b]] : [...all, [a, b]]), []);
+    };
+    for (const show of SLAT_SHOWS.filter((n) => n)) {
+      const rows = deep(show);
+      expect(rows.length, `${show} ft`).toBeGreaterThan(1);
+      for (let i = 1; i < rows.length; i++) expect(rows[i][0] - rows[i - 1][1], `${show} ft`).toBeCloseTo(show, 1);
+    }
+    // as one piece, from the bottom to the top, as it was before one could pick that
+    expect(deep(0)).toEqual(deep(undefined));
+    expect(deep(0)).toHaveLength(1);
+  });
+
   it('let in as much air as there is between them, and the card can say when that is too little', () => {
     const air = (wide, gap) => airOf('slats', 11.4, STYLES.common, { wide, gap });
     expect(air(6, 6)).toBeGreaterThan(0.2);
@@ -91,6 +110,24 @@ describe('picking slats', () => {
     expect(look(wide, flat)).toMatchObject({ kind: 'match', size: { wide: 8, gap: 6 } });
     // back to the usual ones
     expect(look(step(wide, size(flat, { wide: null, gap: null })), flat).size).toBeUndefined();
+  });
+
+  it('have a material and show a part of each floor as picked, and a board from before keeps one piece of wood', () => {
+    const old = after(slats(deck)),
+      now = after({ ...slats(deck), show: SLAT_SHOW });
+    expect(look(old, deck).show ?? 0).toBe(0);
+    expect(look(old, deck).of).toBeUndefined();
+    expect(look(now, deck).show).toBe(SLAT_SHOW);
+    for (const of of Object.keys(SLAT_STUFF)) expect(look(step(now, { do: 'slatLook', id: deck, of }), deck)).toMatchObject({ of, show: SLAT_SHOW });
+    for (const show of SLAT_SHOWS) expect(look(step(now, { do: 'slatLook', id: deck, show }), deck).show ?? 0).toBe(show);
+    for (const bad of [{ of: 'gold' }, { show: 5 }, { show: '2' }, {}]) expect(step(now, { do: 'slatLook', id: deck, ...bad }), JSON.stringify(bad)).toBe(now);
+    expect(step(start, { do: 'slatLook', id: deck, of: 'dark' })).toBe(start);
+    const S = step(step(now, { do: 'slatLook', id: deck, of: 'dark' }), { do: 'slatLook', id: deck, show: 4 });
+    expect(written(show(S).P)).toEqual(written(P));
+    // matching slats can be of metal too, and go back to the usual ones
+    const park = after({ do: 'stack', id: flat, shops: false, parking: 2, slats: 'horizontal' }, { do: 'slatLook', id: flat, of: 'light' });
+    expect(look(park, flat)).toMatchObject({ kind: 'match', of: 'light' });
+    expect(look(step(park, { do: 'slatLook', id: flat, of: null }), flat).of).toBeUndefined();
   });
 
   it('takes only the sizes of the menus', () => {

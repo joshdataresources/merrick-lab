@@ -11,8 +11,8 @@ import { BENCH, beside } from '../layout/parks.js';
 import { NAMED } from '../layout/streets.js';
 import { FROM } from '../scene/cameras.js';
 import { fromMap, onMap, placed, rampAt, ROAD_Y, WALK_Y } from '../scene/design.js';
-import { allParks, hasOwnPaths, lawnOf, parkGround, planOf } from '../scene/garden.js';
-import { garagesNow, gateNow } from '../scene/decks.js';
+import { allParks, hasOwnPaths, lawnIn, parkGround, planOf } from '../scene/garden.js';
+import { garagesNow, gateNow, rampNow } from '../scene/decks.js';
 import { scene } from '../scene/renderer.js';
 import { dice } from '../scene/dice.js';
 import { glowing, setLamps } from '../look/lamps.js';
@@ -169,7 +169,7 @@ function park() {
   const flat = Math.hypot(FROM.x, FROM.z);
   const library = libraryParking(app.design.parking, app.P).spaces.map((s) => ({ ...s, h: s.lot ? 0.6 : 0.4 })),
     under = garagesNow();
-  return parkedCars([...app.P, ...under.filter((b) => !b.drawn)], { to: fromMap([FROM.x / flat, FROM.z / flat]), climb: FROM.y / flat }, [...library, ...under.filter((b) => b.drawn).flatMap(insideOf)]);
+  return parkedCars([...app.P, ...under.filter((b) => !b.drawn)], { to: fromMap([FROM.x / flat, FROM.z / flat]), climb: FROM.y / flat }, [...library, ...under.filter((b) => b.drawn).flatMap(insideOf)], rampNow);
 }
 /** The spaces that show through the way into the parking under the main park. */
 function insideOf(b) {
@@ -233,14 +233,14 @@ function resting() {
   // on the paths of the parks that were laid out here. Each park has dice of its own, so nobody else moves when one changes
   for (const c of allParks().filter((b) => b.kind && !hasOwnPaths(b))) {
     const { paths, benches } = planOf(c),
-      y = lawnOf(c),
+      high = lawnIn(c),
       d = dice(77 + c.id),
       [x0, y0, x1, y1] = bounds(c.foot),
       there = (p) => paths.some((q) => inside(q, p)) && parkGround(p) !== null && !benches.some((b) => Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) < 2.4);
     // some have just got up from a bench, or come to it
     for (const { at, way } of benches) {
       const p = [at[0] + way[0] * 3.4, at[1] + way[1] * 3.4];
-      if (d() < 0.35 && there(p)) out.push({ at: [...p, ...(d() < 0.5 ? way : way.map((v) => -v))], h: y + 0.12 });
+      if (d() < 0.35 && there(p)) out.push({ at: [...p, ...(d() < 0.5 ? way : way.map((v) => -v))], h: high(p) + 0.12 });
     }
     for (let n = 0, k = 0; paths.length && k < 500 && n < Math.min(12, 2 + paths.length + (x1 - x0 + y1 - y0) / 120); k++) {
       const p = [x0 + d() * (x1 - x0), y0 + d() * (y1 - y0)],
@@ -248,9 +248,9 @@ function resting() {
         [u, v] = [Math.cos(a), Math.sin(a)];
       if (!there(p)) continue;
       n++;
-      out.push({ at: [...p, u, v], h: y + 0.12 });
+      out.push({ at: [...p, u, v], h: high(p) + 0.12 });
       const q = [p[0] + u * 2.8, p[1] + v * 2.8];
-      if (d() < 0.5 && there(q)) out.push({ at: [...q, -u, -v], h: y + 0.12 });
+      if (d() < 0.5 && there(q)) out.push({ at: [...q, -u, -v], h: high(q) + 0.12 });
     }
   }
   return out;

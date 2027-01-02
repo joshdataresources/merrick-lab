@@ -32,11 +32,12 @@ const nth = (b, l) => new Set(b.layers.filter((m) => m.use === 'parking' && m.y0
 /**
  * What is around the parking of a deck, or on one parking floor of a building: { kind } for one of the facades with materials of
  * its own, or { kind: 'match', style, seed, slats }: the walls of a building in that style, in the colors of the building of that
- * number. kind is 'windows' in place of 'match' for the earlier look, which has no slats.
+ * number. of: what its slats are made of, when that was picked. show: how many ft of each floor show between them. kind is 'windows' in place of 'match' for the earlier look, which has no slats.
  */
 export function lookOf(b, l, town) {
-  const like = (kind, style, seed) => ({ kind, style, seed, ...(kind === 'match' && { slats: b.slats ?? SLAT, size: slatSize(b) }) }),
-    plain = (kind) => ({ kind, ...(kind === 'slats' && { slats: b.slats ?? SLAT, size: slatSize(b, true) }) });
+  const of = b.slatOf && { of: b.slatOf },
+    like = (kind, style, seed) => ({ kind, style, seed, ...(kind === 'match' && { slats: b.slats ?? SLAT, size: slatSize(b), ...of }) }),
+    plain = (kind) => ({ kind, ...(kind === 'slats' && { slats: b.slats ?? SLAT, size: slatSize(b, true), ...of, ...(b.slatShow && { show: b.slatShow }) }) });
   if (!b.deck) {
     const kind = frontsOf(b)[nth(b, l)];
     return kind === 'match' || kind === 'windows' ? like(kind, styleOf(b, l), b.id) : plain(kind);

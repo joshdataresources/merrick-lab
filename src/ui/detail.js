@@ -344,7 +344,7 @@ function changed(e) {
   // when there is no other shape for it, the mark goes back
   if (e.target.name === 'cover') change({ do: 'shape', id, fit: e.target.id === 'shapeBox' ? 'box' : 'lot' }) || draw();
   if (e.target.closest('.boxes')) change(boxed(e.target.id, e.target.checked, now())) || draw();
-  if (e.target.id === 'use') change({ do: 'use', id, from, to, use: v || null, ...(v === 'parking' && { slats: SLAT }) });
+  if (e.target.id === 'use') change({ do: 'use', id, from, to, use: v || null, ...(v === 'parking' && { slats: SLAT, drive: true }) });
   if (e.target.id === 'face') change({ do: 'face', id, from, to, style: v || null, keep: true });
   if (e.target.id === 'balconies') change({ do: 'balcony', id, from, to, n: v === '' ? null : +v });
 }

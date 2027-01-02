@@ -1,9 +1,9 @@
 // Read-only views for the automated tests. Changes nothing.
-import { garageNow, gateNow } from './scene/decks.js';
+import { garageNow, gateNow, lineNow, rampNow } from './scene/decks.js';
 import THREE from './three-global.js';
 import { app } from './app.js';
 import { onMap } from './scene/design.js';
-import { lawnOf, planOf } from './scene/garden.js';
+import { lawnIn, planOf } from './scene/garden.js';
 import { minus, polyArea } from './layout/clip.js';
 import { groundOf, inside } from './layout/edits.js';
 import { renderer, scene, sun } from './scene/renderer.js';
@@ -90,10 +90,11 @@ export function init() {
     },
     /** The opening of a building or a deck where cars drive in, or nothing. */
     gate: (id) => gateNow(garageNow(app.P[id]) ?? app.P[id]),
+    ramp: (id) => ((r) => r && { on: r.on, line: r.line })(rampNow(app.P[id])),
     /** The parking under a park: { floors, top: how high the lawn is, steps: { from, to, wide, street } or nothing }, or nothing. */
     garage(id) {
       const g = garageNow(app.P[id]);
-      return g && { floors: g.floors, top: g.top, steps: g.steps && { from: g.steps.at(0, -2), to: g.steps.at(0, g.steps.deep + 2), wide: g.steps.wide, street: g.steps.street } };
+      return g && { floors: g.floors, top: g.top, deep: lineNow(app.P[id])?.deep, whole: lineNow(app.P[id])?.whole, steps: g.steps && { from: g.steps.at(0, -2), to: g.steps.at(0, g.steps.deep + 2), wide: g.steps.wide, street: g.steps.street } };
     },
     /** The trees on the board: [x, y, ground height, crown radius, height]. */
     get trees() {
@@ -115,10 +116,11 @@ export function init() {
     /** Screen point on the roof of a block, or on the open ground of a lot. */
     roof(id) {
       const b = app.P[id],
-        l = b.cell ? { polys: b.free.length ? b.free : b.foot, y1: Math.max(1, lawnOf(b)) } : b.lot ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
+        l = b.cell ? { polys: b.free.length ? b.free : b.foot, lawn: lawnIn(b) } : b.lot ? { polys: b.foot, y1: 1 } : b.layers.filter((s) => s.roof).pop(),
         r = l.polys[0][0],
-        [x, z] = onMap([0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length));
-      return onScreen(x, l.y1 + (b.up || 0), z);
+        mid = [0, 1].map((k) => r.reduce((a, p) => a + p[k], 0) / r.length),
+        [x, z] = onMap(mid);
+      return onScreen(x, l.lawn ? Math.max(1, l.lawn(mid)) : l.y1 + (b.up || 0), z);
     },
   };
 }
