@@ -17,12 +17,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Screen width the two columns cover, the card of what is picked on the left and the panel on the right, so the view centers between them. */
 export const covered = () => (app.VW > 1100 ? [344, 344] : app.VW > 760 ? [312, 312] : [0, 0]);
 
-/** Screen height that is covered: by the tools at the top and the colors' key at the bottom, or on a phone the other way around. */
+/** Screen height that is covered: by Hide UI and the compass at the top and the colors' key at the bottom, or on a phone by the key at the top and the tools. */
 function bars() {
   const bar = document.getElementById('blocks').getBoundingClientRect(),
     v = stage.getBoundingClientRect(),
-    key = document.getElementById('legend').getBoundingClientRect();
-  if (app.VW > 760) return [bar.height && bar.bottom - v.top, key.height && v.bottom - key.top];
+    [card, key] = ['around', 'legend'].map((id) => document.getElementById(id).getBoundingClientRect());
+  // the tools are in the column on the left. Without them there is one building to shape, or the street
+  if (app.VW > 760) return [bar.height && card.bottom - v.top, key.height && v.bottom - key.top];
   if (!bar.height) return [0, 0];
   return [key.bottom - v.top, v.bottom - bar.top];
 }

@@ -1,44 +1,28 @@
-/* The compass, on a card of its own beside the tools, as high as they are. */
+/* Hide UI and the compass, on one card as high as the tools, in the middle at the top. It does not move when the rest is hidden. */
 .around {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 68px;
-  height: 68px;
+  --hide: 68px; /* with the key after its name */
+  --wide: calc(var(--hide) + 68px);
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+  left: calc(50% - var(--wide) / 2);
+  display: flex;
+  width: var(--wide);
+  padding: 6px 8px;
   pointer-events: auto;
 }
-/* the compass and the button beside it, or under it where the panel is too close */
-.corner {
-  flex: none;
-  display: flex;
-  gap: var(--edge);
-}
-@media (max-width: 1180px) and (min-width: 896px) {
-  .corner {
-    flex-direction: column;
-    margin-bottom: calc(-68px - var(--edge)); /* it hangs over the map, so what is picked stays where it is */
-  }
-}
-@media (max-width: 895px) {
-  .corner {
-    flex-direction: column;
-  }
-}
-@media (max-width: 760px) {
-  .corner {
-    display: contents;
-  }
-}
 #hide {
-  display: flex;
-  border-radius: 16px;
+  width: var(--hide);
   color: var(--ink);
 }
-/* only the town, the compass and the way back */
-.alone :is(.blocks, .left > .mod, .rail, .right, .legend) {
+#hide[aria-pressed='true'] {
+  color: #fff;
+}
+/* only the town, this card, and the way up from the street */
+.alone :is(.blocks, .left > .mod, .rail:not(.one), .right, .legend) {
   visibility: hidden;
 }
-/* the key after the name of a button. There are none on a touch screen, or where the buttons are narrow */
+/* the key after the name of a button. There are none on a touch screen, or in a small window */
 .k {
   font-style: normal;
   opacity: 0.62;
@@ -46,6 +30,9 @@
 @media (hover: none), (max-width: 1000px) {
   .k {
     display: none;
+  }
+  .around {
+    --hide: 56px;
   }
 }
 /* while Space is held a press is for the view, also one on a handle or a name */
@@ -92,20 +79,26 @@
   stroke-width: 1.25;
 }
 
-/* phone: over the model, under what the colors mean */
+/* phone: over the model at the right, one over the other, under what the colors mean */
 @media (max-width: 760px) {
+  .app {
+    --under: 50px;
+  }
+  .app:has(#legend[hidden]) {
+    --under: 12px;
+  }
   .around {
-    position: absolute;
-    z-index: 6;
-    top: 50px;
+    top: var(--under);
+    left: auto;
     right: 12px;
+    flex-direction: column;
+    align-items: center;
     width: 52px;
-    height: 52px;
+    padding: 2px;
     border-radius: 12px;
   }
   #hide {
-    top: 110px;
-    border-radius: 12px;
+    width: 48px;
   }
   /* the town gets the whole screen */
   .app.alone {

@@ -2,6 +2,7 @@
 // that paints over the massing, so heights and footprints have to stay exactly where they are.
 import THREE from '../three-global.js';
 import { app } from '../app.js';
+import { day, download, minute } from '../file.js';
 import { finish, lightNow, setLook } from '../look/render.js';
 import { pass } from '../look/pass.js';
 import { night } from '../look/night.js';
@@ -239,15 +240,9 @@ export async function exportView() {
     showSuburb(false); // the lines and the depth are of the board
     app.treeG.visible = app.designTrees.visible = app.S.trees;
     const { drawing, depth, ends } = linesAndDepth(w, h),
-      two = (n) => String(n).padStart(2, '0'),
-      day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
-      text = cameraText({ ...cam, made: `${day} ${two(now.getHours())}:${two(now.getMinutes())}`, size: [w, h], depth: ends, light: { ...light, time: clock(app.S.hour) } }),
-      files = { 'render.png': await bytes(render), 'lines.png': await bytes(drawing), 'depth.png': await bytes(depth), 'camera.txt': new TextEncoder().encode(text) },
-      a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([zip(files, now)], { type: 'application/zip' }));
-    a.download = `merrick-view-${day}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}.zip`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      text = cameraText({ ...cam, made: `${day(now)} ${minute(now)}`, size: [w, h], depth: ends, light: { ...light, time: clock(app.S.hour) } }),
+      files = { 'render.png': await bytes(render), 'lines.png': await bytes(drawing), 'depth.png': await bytes(depth), 'camera.txt': new TextEncoder().encode(text) };
+    download(zip(files, now), 'application/zip', 'merrick-view', 'zip', now);
     say('Saved. The zip file has the render, the lines, the depth and the camera.');
   } catch (e) {
     say('The pictures could not be made in this browser.');

@@ -7,7 +7,7 @@ import { limitsIn, planRules, startIn } from '../../src/rules/zones.js';
 import { area, board, data, ground, lotAt, lots, on, open } from './helpers.js';
 
 const HOUSE = [-690, 700], // a T3 lot, with a plain block and a house today
-  BIG = [400, 600], // T5 and commercial
+  BIG = [400, 600], // T6
   SINGLE = [-1150, 600], // a T2 lot
   P0 = show(open()).P,
   id = lotAt(P0, HOUSE).id,

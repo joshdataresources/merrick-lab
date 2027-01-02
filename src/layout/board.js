@@ -696,6 +696,7 @@ function changed(S, o) {
   // the whole board
   if (o.do === 'fill') return fill(S);
   if (o.do === 'empty') return { ...S, things: S.things.map((x) => (x.cell || !here(x) ? x : { ...x, into: null })), empty: true, filled: false, loaded: false, made: [] };
+  // the buildings of the Blender file. There is no button for it since 2027-01-02, and a board that was saved before then can have it
   if (o.do === 'blender') {
     // it is there, and nothing was changed since
     if (S.loaded && S.asLoaded === S.things) return S;

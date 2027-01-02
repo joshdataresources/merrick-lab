@@ -53,8 +53,14 @@
   opacity: 0.35;
   cursor: default;
 }
-/* to go up from the street */
+/* the way up from the street, at the top. It stays there when the rest is hidden */
 .rail.one {
+  order: -1;
   align-self: flex-start;
-  grid-template-columns: 64px;
+  grid-template-columns: 56px;
+  margin-top: 0;
+  padding: 6px 8px;
+}
+.rail.one .ri {
+  color: var(--ink);
 }

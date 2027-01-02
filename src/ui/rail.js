@@ -1,4 +1,5 @@
-// The view, at the bottom left: Move and Orbit, closer and further, how it looks at the board, and where from.
+// The view, at the bottom left: Move and Orbit, closer and further, how it looks at the board, and where from. On the street
+// there is only the way up, and that is at the top.
 import { app } from '../app.js';
 import { press, toggle, tool } from './blocks.js';
 import { free, named, plain, pressed, VIEW } from './keys.js';

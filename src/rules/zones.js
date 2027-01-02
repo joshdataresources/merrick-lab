@@ -4,14 +4,15 @@
  * drawn: how many floors the building drawing for the zone shows in the same deck. A new building starts with that many.
  * A zone without floors has no height in the plan. The user can give it one, and can change all of them.
  * build: lots in this zone are open to build on. The others are once they are given a height or another zone.
- * The order is the one in the plan's legend. mix is the block striped in both colors in the plan of 2026-12-19.
+ * The order is the one in the plan's legend, with T6 over T5. T6 is the block that the plan of 2026-12-19 stripes in the colors of
+ * T5 and commercial. It is called so since 2027-01-02 (the user) and is the same zone as before: saved boards know it as mix.
  * fixed: from 2026-12-21 until 2027-01-02, lots in this zone stayed in it and no other lot was put in it. Changes from then still
  * do that, so a board that was saved looks the same. Since then the user wants its lots to work like all others. A house on one
  * stays until something is built over it. The plan has no number of floors here, so nothing fills these lots by itself.
  */
 export const ZONES = {
+  mix: { name: 'T6', short: 'T6', floors: [6, 8], drawn: 6, build: true },
   T5: { name: 'T5, station core', short: 'T5', floors: [6, 8], drawn: 6, build: true },
-  mix: { name: 'T5 and commercial', short: 'T5 and commercial', tag: 'T5 + com.', floors: [6, 8], drawn: 6, build: true },
   T4: { name: 'T4, downtown', short: 'T4', floors: [4, 6], drawn: 4, build: true },
   T3: { name: 'T3, residential edge', short: 'T3', floors: [2, 3], drawn: 3, build: true },
   T2: { name: 'T2, single family', short: 'T2', fixed: true },
@@ -25,7 +26,7 @@ export const ZONES = {
 export const T1 = { name: 'T1, natural', short: 'T1' };
 
 /** The zones that hold buildings, so they can have a number of floors. */
-export const BUILT = ['T5', 'mix', 'T4', 'T3', 'T2', 'commercial'];
+export const BUILT = ['mix', 'T5', 'T4', 'T3', 'T2', 'commercial'];
 
 /** The plan calls for two-story parking decks. */
 export const DECK_LEVELS = 2;

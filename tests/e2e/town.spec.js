@@ -197,9 +197,9 @@ test('Escape leaves the shaping, and a part of a wall can be moved alone', async
 
 test('explanations show on hover, with the keyboard and with a tap, and not in the panel itself', async ({ page }) => {
   const tip = page.locator('#tip');
-  await expect(page.locator('#panel')).not.toContainText('Puts a plain block on every lot');
-  await button(page, 'Override changes, apply core zone rules').hover({ force: true });
-  await expect(tip).toContainText('Puts a plain block on every lot');
+  await expect(page.locator('#panel')).not.toContainText('Takes every building');
+  await button(page, 'Clear board').hover();
+  await expect(tip).toContainText('Takes every building and parking off the board');
   await page.mouse.move(700, 500);
   await expect(tip).toBeHidden();
   await tool(page, 'Merge').hover();

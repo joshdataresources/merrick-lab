@@ -12,12 +12,13 @@ test('what is picked shows on the left under the tools, and the panel on the rig
   const [tools, objects] = await Promise.all([0, 1].map((k) => page.locator('#blocks .tools').nth(k).boundingBox())),
     panel = await box(page, '#panel'),
     rail = await box(page, '#rail');
-  expect(objects.x).toBeGreaterThan(tools.x + tools.width);
+  // one under the other, and the card under both
+  expect([objects.x, objects.y]).toEqual([tools.x, tools.y + tools.height + 12]);
   await tap(page, HOUSE);
   const card = await box(page, '#info');
   expect(card.x).toBeCloseTo(tools.x, 0);
   expect(card.width).toBeCloseTo(tools.width, 0);
-  expect(card.y).toBeGreaterThan(tools.y + tools.height);
+  expect(card.y).toBeGreaterThan(objects.y + objects.height);
   expect(card.x + card.width).toBeLessThan(panel.x);
   expect(await box(page, '#panel')).toEqual(panel);
   expect(await box(page, '#rail')).toEqual(rail);
@@ -33,8 +34,8 @@ test('every card is where the user drew it', async ({ page }) => {
   const at = async (s) => Object.values(await box(page, s)).map((v) => Math.round(v));
   for (const [s, want] of [
     ['#blocks .tools:first-child', [12, 12, 320, 68]],
-    ['#blocks .tools:last-child', [344, 12, 320, 68]],
-    ['#around', [676, 12, 68, 68]],
+    ['#blocks .tools:last-child', [12, 92, 320, 68]],
+    ['#around', [612, 12, 136, 68]],
     ['#rail', [12, 760, 320, 128]],
     ['#panel', [1028, 12, 320, 734]],
     ['#time', [1028, 758, 320, 130]],
@@ -49,11 +50,11 @@ test('the options of a tool open under it, as they are drawn, and what is picked
   const at = async (s) => Object.values(await box(page, s)).map((v) => Math.round(v)),
     [modify, objects] = ['#blocks .tools:first-child', '#blocks .tools:last-child'];
   await tapId(page, await blockAt(page, DECK));
-  expect((await at('#info'))[1]).toBe(92);
+  expect((await at('#info'))[1]).toBe(172);
   await tool(page, 'Cut').click();
   expect(await at(modify)).toEqual([12, 12, 320, 121]);
-  expect(await at(objects)).toEqual([344, 12, 320, 68]);
-  expect((await at('#info'))[1]).toBe(145);
+  expect(await at(objects)).toEqual([12, 145, 320, 68]);
+  expect((await at('#info'))[1]).toBe(225);
   await expect(hint(page)).toBeHidden(); // nothing in the middle of the view
   await expect(opts(page)).toContainText('Tap a building to cut it');
   const ways = opts(page).getByRole('group', { name: 'Way to cut' }).getByRole('button');
@@ -63,12 +64,12 @@ test('the options of a tool open under it, as they are drawn, and what is picked
     await expect(ways.nth(i)).toHaveAttribute('aria-pressed', `${on}`);
     expect(Object.values(await ways.nth(i).boundingBox()).map((v) => Math.round(v))).toEqual([196 + i * 44, 89, 40, 36]);
   }
-  // the card with the objects opens over the map, so what is picked stays where it is
+  // the card with the objects opens in the same way
   for (const [name, says, list] of [['Park', 'Tap a lot to make it a park', []], ['Building', 'Tap a lot for the building', ['Fill lot', 'Straight box']], ['Parking', 'Tap a lot for the parking', ['Fill lot', 'Straight box']], ['Label', 'Tap a place to name it', []]]) {
     await tool(page, name).click();
-    expect(await at(objects), name).toEqual([344, 12, 320, 121]);
+    expect(await at(objects), name).toEqual([12, 92, 320, 121]);
     expect(await at(modify), name).toEqual([12, 12, 320, 68]);
-    expect((await at('#info'))[1], name).toBe(92);
+    expect((await at('#info'))[1], name).toBe(225);
     await expect(opts(page)).toContainText(says);
     for (const b of list) await expect(opts(page).getByRole('button', { name: b, exact: true })).toBeVisible();
   }
@@ -197,9 +198,15 @@ test('the headers are as clear as the rest, and nothing scrolls behind them', as
   }
   // a change on the card draws it again, and it stays where it was scrolled to
   const top = () => page.locator('#info .body').evaluate((e) => e.scrollTop);
-  await page.locator('#info .body').evaluate((e) => (e.scrollTop = 40));
-  await page.locator('#more').click({ force: true });
-  expect(await top()).toBe(40);
+  const less = page.locator('#less'),
+    id = await page.evaluate(() => window.__merrick.sel),
+    floors = (await block(page, id)).floors;
+  await less.scrollIntoViewIfNeeded();
+  const was = await top();
+  expect(was).toBeGreaterThan(0);
+  await less.click();
+  expect((await block(page, id)).floors).toBe(floors - 1);
+  expect(await top()).toBe(was);
 });
 
 test('the panel says on every tab where the streets and addresses are from', async ({ page }) => {

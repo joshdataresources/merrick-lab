@@ -37,9 +37,9 @@ test('an export has the haze, the light and the colors that are on the screen', 
   for (const time of ['golden', 'night']) {
     await pick(page, time);
     await still(page);
-    // between the panels, from the sky down to the ground
+    // between the panels and under the hint, from the sky down to the ground
     const { width, height } = page.viewportSize(),
-      places = [0.12, 0.3, 0.45, 0.6, 0.75].flatMap((y) => [0.32, 0.42, 0.52, 0.62].map((x) => ({ x: x * width, y: y * height }))),
+      places = [0.2, 0.3, 0.45, 0.6, 0.75].flatMap((y) => [0.32, 0.42, 0.52, 0.62].map((x) => ({ x: x * width, y: y * height }))),
       seen = await colors(page, await page.screenshot(), places),
       [d] = await Promise.all([page.waitForEvent('download'), button(page, 'Export view').click()]),
       dir = mkdtempSync(join(tmpdir(), 'merrick-'));

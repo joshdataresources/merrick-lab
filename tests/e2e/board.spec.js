@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { BIG, block, blockAt, button, center, covers, DECK, drag, expect, HOUSE, is, layer, look, lotAt, masses, more, opts, overEdge, PARK, PINK, places, ready, reload, roof, SINGLE, SLANTED, spot, tab, tap, tapId, test, tool, turnInto, flat } from './helpers.js';
 
-const FILL = 'Override changes, apply core zone rules';
+const FILL = 'Apply zoning rules';
 
 test('opens on plain blocks, one on every lot with a rule', async ({ page }) => {
   await expect(page.locator('#load')).toBeHidden();
@@ -9,6 +10,7 @@ test('opens on plain blocks, one on every lot with a rule', async ({ page }) => 
   await expect(page.locator('#park')).toContainText('1,600, your count');
   await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /3 parking decks and 0 parking lots/);
   await expect(page.locator('#green')).toContainText(/^\d+ parks?, about [\d,]+ sq ft\.$/);
+  await tab(page, 'Zones');
   await expect(button(page, FILL)).toBeDisabled();
   await expect(button(page, 'Undo')).toBeDisabled();
   await expect(tool(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
@@ -33,7 +35,7 @@ test('the tabs change the panel and nothing on the board', async ({ page }) => {
   // the count of triangles is the one of the last picture, so wait for the picture with the outline of the block
   await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   const was = [await places(page), await look()];
-  for (const [name, has] of [['Zones', 'Select and define a zone'], ['Display', 'Styles for buildings'], ['Build', FILL]]) {
+  for (const [name, has] of [['Zones', 'Select and define a zone'], ['Display', 'Styles for buildings'], ['Build', 'Clear board']]) {
     await tab(page, name);
     await expect(page.locator('#panel')).toContainText(has);
     await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -92,7 +94,9 @@ test('fills the board again and clears it, and keeps zones, rules and cut lots',
   await expect(page.locator('#park')).toContainText('About 295 spaces'); // what is under the main park stays with it
   await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /0 parking decks and 0 parking lots, parking under 1 park\./);
   await expect(button(page, 'Clear board')).toBeDisabled();
+  await tab(page, 'Zones');
   await button(page, FILL).click();
+  await tab(page, 'Build');
   await expect(sum).toHaveText('146 buildings.');
   expect((await block(page, await blockAt(page, HOUSE))).floors).toBe(4);
   // still there after a reload
@@ -104,19 +108,25 @@ test('fills the board again and clears it, and keeps zones, rules and cut lots',
   expect((await block(page, await blockAt(page, HOUSE))).floors).toBe(3);
 });
 
-test('the Blender design loads only when asked, and Back to the plan and Fill bring the plain blocks back', async ({ page }) => {
+test('a saved board with the Blender design still opens, and Apply zoning rules brings the plain blocks back', async ({ page }) => {
   const has = () => page.evaluate(() => window.__merrick.P.some((b) => b.name === 'Grocery building' && b.into === undefined)),
     was = await places(page);
   expect(await has()).toBe(false);
   await more(page);
-  await button(page, 'Load Blender design').click();
+  await expect(page.locator('#panel')).not.toContainText('Blender');
+  await button(page, 'Clear board').click();
+  await page.evaluate(() => {
+    const key = 'merrick-lab-one-board-3';
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), changes: [{ do: 'blender' }] }));
+  });
+  await reload(page);
   expect(await has()).toBe(true);
-  await expect(button(page, 'Load Blender design')).toBeDisabled();
   await expect(page.locator('#sum')).toContainText('97 buildings.');
   await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /3 parking decks and 7 parking lots/);
-  await expect(page.locator('#hint')).toContainText('cut back');
+  await tab(page, 'Zones');
   await button(page, FILL).click();
   expect(await has()).toBe(false);
+  await tab(page, 'Build');
   await expect(page.locator('#sum')).toContainText('146 buildings.');
   await button(page, 'Undo').click();
   await button(page, 'Undo').click();
@@ -235,18 +245,18 @@ test('a building keeps the style picked on its card, undo takes it back, and par
   await expect(style).toHaveCount(0);
 });
 
-test('Copy board puts the changes on the clipboard, as the text the browser keeps them in', async ({ page }) => {
-  await page.evaluate(() => (navigator.clipboard.writeText = async (t) => void (window.copied = t)));
-  const copy = button(page, 'Copy board');
+test('Download board saves the changes as a file, with the text the browser keeps them in', async ({ page }) => {
+  const save = button(page, 'Download board');
   await more(page);
-  await expect(copy).toBeDisabled();
+  await expect(save).toBeDisabled();
   const id = await blockAt(page, [60, -60]);
   await tapId(page, id);
   await page.locator('#style').selectOption('townhouses');
-  await copy.click();
-  await expect(page.locator('#hint')).toContainText('Your board is copied');
-  // the same text a reload opens the board from, so pasted under that key in another browser it opens the same board
-  const text = await page.evaluate(() => window.copied);
+  const [file] = await Promise.all([page.waitForEvent('download'), save.click()]);
+  await expect(page.locator('#hint')).toContainText('Your board is saved as a file');
+  expect(file.suggestedFilename()).toMatch(/^merrick-board-\d{4}-\d\d-\d\d-\d{6}\.json$/);
+  // the same text a reload opens the board from
+  const text = readFileSync(await file.path(), 'utf8');
   expect(JSON.parse(text).changes).toEqual([{ do: 'style', id, to: 'townhouses', keep: true, t2: true }]);
   expect(text).toBe(await page.evaluate(() => localStorage.getItem('merrick-lab-one-board-3')));
 });
@@ -257,10 +267,10 @@ test('opens with the layout the user laid out, the school with its fields, and ?
   await expect(page.locator('#sum')).toHaveText(/148 buildings\.\s8 open lots with a rule to fill\./);
   await expect(page.locator('#parkTip')).toHaveAttribute('data-tip', /8 parking decks and 3 parking lots, parking under 1 park, and parking floors in 7 buildings\./);
   await expect(page.locator('#green')).toHaveText('5 parks, about 300,000 sq ft.');
-  // the layout is where the board starts, so there is nothing to undo or copy
+  // the layout is where the board starts, so there is nothing to undo or download
   await expect(button(page, 'Undo')).toBeDisabled();
   await expect(button(page, 'Reset board')).toBeDisabled();
-  await expect(page.locator('#copy')).toBeDisabled();
+  await expect(page.locator('#download')).toBeDisabled();
   // the name of the school stands in the middle of its yard
   await page.locator('#look').click();
   await look(page, 'Zone color');
@@ -621,7 +631,7 @@ test('paints a zone onto lots through the blocks on them, and changes it on the 
   await tap(page, SINGLE);
   await expect(page.locator('#zone')).toHaveValue('T2');
   await tab(page, 'Zones');
-  expect(await page.locator('#panel .sw').allTextContents()).toEqual(['T5', 'T5 and commercial', 'T4', 'T3', 'T2', 'Commercial', 'Parking decks', 'Public', 'Parks', 'Churches']);
+  expect(await page.locator('#panel .sw').allTextContents()).toEqual(['T6', 'T5', 'T4', 'T3', 'T2', 'Commercial', 'Parking decks', 'Public', 'Parks', 'Churches']);
   await page.keyboard.press('Escape');
   await page.locator('#panel .sw', { hasText: 'T4' }).click();
   await page.mouse.click(...Object.values(await page.evaluate((q) => window.__merrick.at(q), SINGLE)));

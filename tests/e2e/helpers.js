@@ -28,7 +28,7 @@ export const HOUSE = [-690, 700], // a T3 lot
   SLANTED = [-506, 1050], // a T3 lot on the slanted street
   PINK = [-232, 1134], // the parking lot west of Merrick Ave, with a building that stays
   SINGLE = [-1150, 600], // a T2 lot
-  BIG = [400, 600], // the lot that is T5 and commercial
+  BIG = [400, 600], // the lot that is T6
   DECK = [-250, 160], // the deck lot with room for a ramp
   PARK = [415, -90]; // the main park
 

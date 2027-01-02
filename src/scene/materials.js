@@ -28,7 +28,7 @@ function readColors() {
       probe.style.color = `var(--${n})`;
       set[n] = new THREE.Color(getComputedStyle(probe).color);
     }
-    // the block that is commercial and T5 at once: between the two, with stripes on the lot
+    // T6, which the plan stripes in the colors of T5 and commercial: between the two, with stripes on the lot
     set.zmix = set.zcommercial.clone().lerp(set.zT5, 0.5);
     set.infield = set.paving.clone(); // the bare ground of the ball fields
     // the facades of parking and the buildings that stay are as bright as the fronts of the buildings, by day and at night

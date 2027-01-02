@@ -175,25 +175,24 @@ test('a layout is saved under a name and opened again, and Undo brings back the 
   await expect(rows).toHaveCount(1);
 });
 
-test('one button hides every panel but the compass and stays where it is, and brings them back', async ({ page }) => {
+test('Hide UI hides every panel but the compass and stays where it is, and brings them back', async ({ page }) => {
   await tap(page, HOUSE);
-  const hide = page.locator('#hide'),
-    was = await hide.boundingBox(),
+  const hide = button(page, 'Hide UI'),
     parts = ['#blocks', '#rail', '#panel', '#info', '#time'],
-    compass = page.locator('#compass');
-  for (const p of [...parts, '#compass']) await expect(page.locator(p)).toBeVisible();
-  const north = await compass.boundingBox();
-  await button(page, 'Hide panels').click();
+    compass = page.locator('#compass'),
+    both = () => Promise.all([hide.boundingBox(), compass.boundingBox()]),
+    was = await both();
+  for (const p of parts) await expect(page.locator(p)).toBeVisible();
+  await expect(hide).toHaveAttribute('aria-pressed', 'false');
+  await hide.click();
   for (const p of parts) await expect(page.locator(p)).toBeHidden();
-  await expect(compass).toBeVisible();
-  expect(await compass.boundingBox()).toEqual(north);
-  expect(await hide.boundingBox()).toEqual(was);
-  await expect(hide).toHaveText('Show (H)');
-  await button(page, 'Show panels').click();
+  await expect(hide).toHaveAttribute('aria-pressed', 'true');
+  expect(await both()).toEqual(was);
+  await hide.click();
   for (const p of parts) await expect(page.locator(p)).toBeVisible();
   await page.keyboard.press('h');
   await expect(page.locator('#panel')).toBeHidden();
-  // also while one stands on the street
+  // also while one stands on the street, where the way up stays
   await page.keyboard.press('h');
   await page.keyboard.press('Escape');
   await button(page, 'Street').click();
@@ -201,7 +200,9 @@ test('one button hides every panel but the compass and stays where it is, and br
   await page.mouse.click(p.x, p.y);
   await expect(button(page, 'Go up')).toBeVisible();
   await page.keyboard.press('h');
-  await expect(page.locator('#rail')).toBeHidden();
+  await expect(page.locator('#panel')).toBeHidden();
+  await expect(button(page, 'Go up')).toBeVisible();
+  await expect(compass).toBeVisible();
   await page.keyboard.press('h');
   await page.keyboard.press('s');
   await expect(button(page, 'Street')).toBeVisible();

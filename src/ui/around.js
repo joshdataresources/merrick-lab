@@ -1,5 +1,5 @@
-// The compass, at the top left beside the tools, on the map and on the street. Beside it the button that hides everything but
-// the two of them for a clean view of the town, and brings it back from the same place. And the keys of the tools.
+// One card at the top in the middle, on the map and on the street: the button that hides everything but this card for a clean
+// view of the town, and brings it back from the same place, and the compass. And the keys of the tools.
 import { app } from '../app.js';
 import { lightNow } from '../look/render.js';
 import { heading, turnTo } from '../scene/cameras.js';
@@ -14,15 +14,13 @@ const COMPASS = `<button class="ri" id="compass"><svg viewBox="0 0 48 48" aria-h
   <g class="turns"><path class="to" d="M24 12.500l3.400 11.500h-6.800z"/><path class="fro" d="M24 35.500l3.400-11.500h-6.800z"/><text class="n" x="24" y="5">N</text></g>
   <circle class="sun" cx="24" cy="9.500" r="3"/></svg></button>`;
 
-const EYE = '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
-  SHUT = `${EYE}<path d="M4 20L20 4"/>`;
-/** Hides the tools, the cards and the panel, or brings them back. */
+const HIDE = `<button class="ri" id="hide" aria-keyshortcuts="${VIEW.hide}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/><path d="M4 20L20 4"/></svg><span>${named('Hide UI', VIEW.hide)}</span></button>`;
+/** Hides the tools, the cards and the panel, or brings them back. The button is blue while they are hidden. */
 function hideAll(on) {
   const b = document.getElementById('hide');
   document.querySelector('.app').classList.toggle('alone', on);
-  b.setAttribute('aria-label', on ? 'Show panels' : 'Hide panels');
-  b.dataset.tip = on ? 'Brings the tools and panels back' : 'Hides the tools and panels, for a clean view of the town. The compass and this button stay';
-  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? EYE : SHUT}</svg><span>${named(on ? 'Show' : 'Hide', VIEW.hide)}</span>`;
+  b.setAttribute('aria-pressed', on);
+  b.dataset.tip = on ? 'Brings the tools and panels back' : 'Hides the tools and panels, for a clean view of the town';
 }
 
 let shown = '';
@@ -49,7 +47,7 @@ function point() {
 
 export function init() {
   const el = document.getElementById('around');
-  el.innerHTML = COMPASS;
+  el.innerHTML = HIDE + COMPASS;
   hideAll(false);
   document.getElementById('hide').addEventListener('click', () => hideAll(!document.querySelector('.app').classList.contains('alone')));
   setTool('select');

@@ -7,6 +7,7 @@ import { MOST_FLOORS, parkingArea, spacesIn } from '../layout/edits.js';
 import { isPark } from '../layout/garden.js';
 import { usesIn } from '../layout/uses.js';
 import { BUILT, T1, TODAY_SPACES, USUAL, ZONES } from '../rules/zones.js';
+import { download } from '../file.js';
 import { asText, dropLayout, earlier, freeName, layouts, OPENING, saveLayout } from '../saved.js';
 import { setLook } from '../look/render.js';
 import { garagesNow } from '../scene/decks.js';
@@ -32,23 +33,10 @@ import { TOWN } from '../look/palette.js';
 
 const $ = (id) => document.getElementById(id);
 
-/** Puts the changes on the clipboard. Where the browser has no clipboard to write to, a field that is picked is copied. */
-async function copyBoard() {
-  const text = asText(app.design, app.changes, app.opening);
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const f = document.createElement('textarea');
-    f.value = text;
-    f.readOnly = true;
-    f.style.cssText = 'position:fixed;opacity:0';
-    document.body.append(f);
-    f.select();
-    const done = document.execCommand('copy');
-    f.remove();
-    if (!done) return blocks.say('Your browser did not let the board be copied.');
-  }
-  blocks.say('Your board is copied. Paste it in a message.');
+/** Saves the changes as a file. It has the text that this browser keeps them in, so it says everything about the board. */
+function downloadBoard() {
+  download(asText(app.design, app.changes, app.opening), 'application/json', 'merrick-board', 'json');
+  blocks.say('Your board is saved as a file.');
 }
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const total = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -87,8 +75,8 @@ const build = () =>
   section(`${fact('sum', 'Buildings')}${fact('park', 'Parking')}${fact('green', 'Parks')}`) +
   section(`<h3>Floor uses${help('What the floors of all buildings are for. A building starts with shops on the ground floor and homes above. Change it on the card of a building. Whole parking decks are not in it.', 'floor uses')}</h3><dl id="uses"></dl>
     ${row('homeSize', 'Average home in sq ft', 'Your number. The floor area for homes is divided by it to count them, and that area has the halls and stairs in it too. While it is blank, homes are not counted.', '<input type="number" inputmode="numeric" id="homeSize" min="1" step="1" />')}`) +
-  section(`<div class="btns">${btn('fill', 'Override changes, apply core zone rules', "Puts a plain block on every lot, in the lot's own shape and at the floors its zone starts with. It keeps your zones, rules and cut lots.")}${btn('empty', 'Clear board', 'Takes every building and parking off the board. It keeps your zones, rules and cut lots.')}${btn('reset', 'Reset board', 'Goes back to the board as it opens. Undo brings yours back.')}</div>
-    <details id="extra" ${app.extra ? 'open' : ''}><summary>More</summary><div class="btns">${btn('replan', 'Back to the plan', 'Brings back the zones, lots, rules and main park as they were drawn.')}${btn('blender', 'Load Blender design', 'Puts your modeled buildings on the board in place of these.')}${btn('copy', 'Copy board', 'Puts your changes on the clipboard as text, to paste in a message.')}</div></details>${older()}`);
+  section(`<div class="btns">${btn('empty', 'Clear board', 'Takes every building and parking off the board. It keeps your zones, rules and cut lots.')}${btn('reset', 'Reset board', 'Goes back to the board as it opens. Undo brings yours back.')}</div>
+    <details id="extra" ${app.extra ? 'open' : ''}><summary>More</summary><div class="btns">${btn('replan', 'Back to the plan', 'Brings back the zones, lots, rules and main park as they were drawn.')}${btn('download', 'Download board', 'Saves your board as a file.')}</div></details>${older()}`);
 
 const picked = () => (app.sel == null || !onBoard() ? null : app.P[app.sel]);
 const isParking = (b) => !!(b && (b.deck || b.lot));
@@ -135,7 +123,7 @@ const zones = () =>
     <table class="rules"><thead><tr><th>Floors</th><th>Least</th><th>Most</th><th>New</th></tr></thead><tbody>
     ${BUILT.map((z) => `<tr><th><span>${swatch(z)}<span>${ZONES[z].short}</span></span></th>${cell(z, 'least', `Least floors in ${ZONES[z].name}`)}${cell(z, 'most', `Most floors in ${ZONES[z].name}`)}${cell(z, 'start', `Floors of a new building in ${ZONES[z].name}`)}</tr>`).join('')}
     <tr><th><span>${swatch('deck')}Parking levels</span></th>${cell('deck', 'least', 'Least levels of parking')}${cell('deck', 'most', 'Most levels of parking')}${cell('deck', 'start', 'Levels of a new parking deck')}</tr></tbody></table>
-    <p class="note" id="ruleText"></p><div class="btns">${btn('ruleUpdate', 'Update buildings')}</div>`) +
+    <p class="note" id="ruleText"></p><div class="btns">${btn('ruleUpdate', 'Set zoning rules', 'Gives the number for New to the buildings that stand in the zone you picked, also to those you set by hand.')}${btn('fill', 'Apply zoning rules', "Replaces every building with a plain block, in the lot's own shape and at the floors its zone starts with. It keeps your zones, rules and cut lots. Undo brings your buildings back.")}</div>`) +
   section(row('hold', 'Hold buildings to the rules', 'Keeps floors within the numbers of the zone. Off, any number can be set.', `<input type="checkbox" id="hold" ${app.hold ? 'checked' : ''} />`));
 
 // ---- Display, and today
@@ -175,7 +163,7 @@ export function draw() {
 }
 
 const key = (c, l) => `<span><i style="background:var(--${c})"></i>${l}</span>`;
-const TRANSECT = ['T5', 'mix', 'T4', 'T3', 'T2'];
+const TRANSECT = ['mix', 'T5', 'T4', 'T3', 'T2'];
 /** What the colors on the model mean. */
 function legend() {
   const S = app.S;
@@ -224,7 +212,6 @@ function update() {
     many = total(list.length, deck ? 'deck' : 'building'),
     so = n && (deck ? total(n, 'level') : total(n, 'floor'));
   $('ruleUpdate').disabled = !can;
-  $('ruleUpdate').textContent = can ? `Update ${many}` : 'Update buildings';
   $('ruleText').textContent = !ruled ? 'Pick a row to give its number for New to the buildings that are there.' : !n ? `${ZONES[ruled].short} has no number for New.` : can ? `${many} ${deck ? '' : `in ${ZONES[ruled].short} `}${list.length > 1 ? 'do' : 'does'} not have ${so}, the number for New.` : `${deck ? 'All parking decks' : `All buildings in ${ZONES[ruled].short}`} have ${so}.`;
 }
 
@@ -258,16 +245,15 @@ function readouts() {
     if (document.activeElement !== $('homeSize')) $('homeSize').value = app.homeSize ?? '';
     $('green').textContent = parks.length ? `${total(parks.length, 'park')}, about ${fmt(Math.round(parks.reduce((a, c) => a + c.foot.reduce((s, p) => s + polyArea(p), 0), 0) / 1000) * 1000)} sq ft.` : 'No parks on the board.';
     $('greenTip').dataset.tip = 'Every lot in the Parks zone, the main park too. The school fields are not in it.';
-    $('fill').disabled = !would({ do: 'fill' });
     $('empty').disabled = !all.length;
     $('reset').disabled = !would({ do: 'reset', to: OPENING });
     $('replan').disabled = !would({ do: 'plan' });
-    $('blender').disabled = !would({ do: 'blender' });
-    $('copy').disabled = !app.changes.length;
+    $('download').disabled = !app.changes.length;
     saved();
   }
   if (S.tab === 'zones') {
     $('hold').checked = app.hold;
+    $('fill').disabled = !would({ do: 'fill' });
     update();
     // a rule can move the numbers beside it. The one being typed in is left alone
     for (const i of document.querySelectorAll('#panel [data-rule]')) if (i !== document.activeElement) i.value = app.rules[i.dataset.rule][i.dataset.n] ?? '';
@@ -405,7 +391,7 @@ export function init() {
       readouts();
     }
   });
-  const DO = { fill: 'fill', empty: 'empty', reset: 'reset', replan: 'plan', blender: 'blender' };
+  const DO = { fill: 'fill', empty: 'empty', reset: 'reset', replan: 'plan' };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -432,7 +418,6 @@ export function init() {
       blocks.setTool('select');
       if (b.id !== 'replan') select(null);
       change(b.id === 'reset' ? { do: 'reset', to: OPENING } : { do: DO[b.id] });
-      if (b.id === 'blender' && !app.parkGone) blocks.say('Parts of the Blender design that stood on the main park are cut back. Clear the main park first to load them whole.');
     }
     const { open, drop } = b.dataset,
       pickedLayout = layouts(app.design)[open ?? drop];
@@ -451,7 +436,7 @@ export function init() {
     if (b.id === 'ruleUpdate') change({ do: 'applyRule', zone: ruled });
     if (b.id === 'undo') undo();
     if (b.id === 'redo') redo();
-    if (b.id === 'copy') copyBoard();
+    if (b.id === 'download') downloadBoard();
     if (b.id === 'export') exportView();
   });
   el.addEventListener('input', (e) => e.target.id === 'layoutName' && saved());

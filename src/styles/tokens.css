@@ -14,8 +14,8 @@
   --ink: light-dark(#0f172a, #f5f5f5);
   --mute: light-dark(#475569, #a3a3a3);
   --tert: light-dark(#64748b, #737373);
-  --hair: light-dark(#e2e8f0, rgba(255, 255, 255, 0.08));
-  --hair2: light-dark(#cbd5e1, rgba(255, 255, 255, 0.12));
+  --hair: light-dark(#b7cce759, rgba(255, 255, 255, 0.08)); /* lines around and between things. Light: the user's, in Figma on 2027-01-02 */
+  --hair2: light-dark(#cbd5e1, rgba(255, 255, 255, 0.12)); /* around fields and buttons */
   --soft: light-dark(rgba(15, 23, 42, 0.03), rgba(255, 255, 255, 0.04));
   --brand: #437efc;
   --wave-a: light-dark(#edf2fd, #12161f);

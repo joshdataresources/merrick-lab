@@ -20,19 +20,14 @@
         <p class="hint glass" id="hint" aria-live="polite" hidden></p>
         <div class="chip" id="chip" aria-hidden="true" hidden></div>
       </section>
-      <!-- the tools and the compass, what is picked under them, and the view at the bottom -->
+      <!-- the tools, what is picked under them, and the view at the bottom -->
       <div class="left">
-        <div class="top">
-          <div class="blocks" id="blocks" role="toolbar" aria-label="Build on the board"></div>
-          <div class="corner">
-            <nav class="around glass" id="around" aria-label="Compass"></nav>
-            <!-- hides everything else, and stays where it is -->
-            <button class="ri around glass" id="hide" aria-keyshortcuts="H"></button>
-          </div>
-        </div>
+        <div class="blocks" id="blocks" role="toolbar" aria-label="Build on the board"></div>
         <section class="mod glass" id="info" tabindex="-1" aria-live="polite" hidden></section>
         <nav class="rail glass" id="rail" aria-label="View"></nav>
       </div>
+      <!-- the button that hides everything else, and the compass, at the top in the middle -->
+      <nav class="around glass" id="around" aria-label="Hide UI and compass"></nav>
       <!-- what the colors mean, at the bottom middle -->
       <div class="legend" id="legend"></div>
       <!-- the panel, and the time under it -->

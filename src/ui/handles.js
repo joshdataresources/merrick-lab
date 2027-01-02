@@ -87,8 +87,8 @@ function roofOf(b) {
   return [[0, 1].map((k) => (Math.min(...pts.map((c) => c[k])) + Math.max(...pts.map((c) => c[k]))) / 2), (b.up || 0) + b.H];
 }
 
-/** How far up the handle on the roof goes, so the count over it stays under the tools, or on a phone under the colors' key. */
-const highest = () => document.getElementById(app.VW > 760 ? 'blocks' : 'legend').getBoundingClientRect().bottom + 24 + COUNT[0];
+/** How far up the handle on the roof goes, so the count over it stays under Hide UI and the compass, or on a phone under the colors' key. */
+const highest = () => document.getElementById(app.VW > 760 ? 'around' : 'legend').getBoundingClientRect().bottom + 24 + COUNT[0];
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const unit = (b) => (b.deck || b.lot ? 'level' : 'floor');
 const units = (b) => `${unit(b)}${b.floors === 1 ? '' : 's'}`;

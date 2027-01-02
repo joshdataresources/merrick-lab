@@ -47,16 +47,18 @@ test('the map opens with true north up, and Sunrise Hwy goes up to the east', as
   expect(await tilt(page)).toBeCloseTo(slant, 0);
 });
 
-test('the compass has a card of its own beside the tools, covers nothing, and points to true north', async ({ page }) => {
+test('the compass is on one card with Hide UI, covers nothing, and points to true north', async ({ page }) => {
   for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 700], [1024, 768], [900, 640], [800, 600], [390, 844], [360, 740]]) {
     await page.setViewportSize({ width, height });
     await expect(async () => {
       const at = (s) => page.locator(s).boundingBox(),
-        [card, b, art, first] = await Promise.all(['#around', '#compass', '#compass svg', '#blocks .tools:first-child'].map(at));
-      expect(b.x >= card.x && b.x + b.width <= card.x + card.width + 0.5 && b.y >= card.y && b.y + b.height <= card.y + card.height + 0.5, `${width}`).toBe(true);
+        [card, b, art, hide, first] = await Promise.all(['#around', '#compass', '#compass svg', '#hide', '#blocks .tools:first-child'].map(at));
+      for (const o of [b, hide]) expect(o.x >= card.x && o.x + o.width <= card.x + card.width + 0.5 && o.y >= card.y && o.y + o.height <= card.y + card.height + 0.5, `${width}`).toBe(true);
+      expect(hide.x + hide.width <= b.x + 0.5 || hide.y + hide.height <= b.y + 0.5, `${width}`).toBe(true); // Hide UI comes first
       expect(art.width, `${width}`).toBeLessThanOrEqual(48);
       expect(Math.min(b.width, b.height), `${width}`).toBeGreaterThanOrEqual(44);
-      if (width > 760) expect([card.y, card.height, card.width].map(Math.round), `${width}`).toEqual([first.y, first.height, 68].map(Math.round));
+      // in the middle at the top, as high as the tools
+      if (width > 760) expect([card.y, card.height, card.x + card.width / 2].map(Math.round), `${width}`).toEqual([first.y, first.height, width / 2].map(Math.round));
       expect(card.x >= 0 && card.x + card.width <= width, `${width}`).toBe(true);
       for (const s of ['#blocks .tools:first-child', '#blocks .tools:last-child', '#rail', '#legend', '#panel', '#time']) {
         const o = await at(s);
@@ -124,7 +126,7 @@ test('a dot on the ring shows where the sun is, and hides at night', async ({ pa
   await expect(sun).toBeVisible();
 });
 
-test('on the street, the compass stays where it is, and a tap turns one to face north', async ({ page }) => {
+test('on the street, Go up is at the top left, the compass at the top in the middle, and a tap on it turns one to face north', async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 900, height: 640 });
   await button(page, 'Top').click();
@@ -134,6 +136,11 @@ test('on the street, the compass stays where it is, and a tap turns one to face 
   await expect(button(page, 'Go up')).toBeVisible();
   await expect(page.locator('#rail #compass')).toHaveCount(0);
   await expect(page.locator('#around #compass')).toBeVisible();
+  const [up, card, says] = await Promise.all(['#rail', '#around', '#hint'].map((s) => page.locator(s).boundingBox()));
+  expect([up.x, up.y, up.height].map(Math.round)).toEqual([12, 12, 68]);
+  expect([card.y, card.height].map(Math.round)).toEqual([12, 68]);
+  expect(Math.abs(card.x + card.width / 2 - 450)).toBeLessThan(1);
+  expect(says.y).toBeGreaterThanOrEqual(card.y + card.height); // the hint is under it
   await page.keyboard.press('ArrowRight');
   for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowRight');
   expect(near(await heading(page), 50, 1)).toBe(true);

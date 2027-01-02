@@ -30,7 +30,7 @@ const slid = ({ x, y, turned }, dx, dy) => {
 test('Select is with the tools, Move and Orbit are with the view, and one of all of them is on', async ({ page }) => {
   await expect(page.locator('#blocks').getByRole('button')).toHaveText(['Select (V)', 'Cut (C)', 'Merge (G)', 'Erase (E)', 'Building (B)', 'Parking (P)', 'Park (K)', 'Label (L)']);
   await expect(page.locator('#rail').getByRole('button')).toHaveText(['Move (M)', 'Orbit (O)', 'In (+)', 'Out (−)', 'Street (S)', 'Persp (I)', 'Top (T)', 'All (A)']);
-  await expect(page.locator('#around').getByRole('button')).toHaveText(['N']);
+  await expect(page.locator('#around').getByRole('button')).toHaveText(['Hide UI (H)', 'N']);
   expect(await on(page)).toEqual(['Select']);
   for (const [name, key, says] of [['Move', 'M', 'slides the view'], ['Orbit', 'O', 'turns the view'], ['Select', 'V', 'Tap a building to pick it']]) {
     const b = button(page, name);
@@ -61,7 +61,7 @@ test('Select is with the tools, Move and Orbit are with the view, and one of all
   await expect(button(page, 'Go up')).toBeVisible();
   await expect(page.locator('#rail').getByRole('button')).toHaveText(['Go up (S)']);
   await expect(page.locator('#blocks')).toBeHidden();
-  await expect(page.locator('#around').getByRole('button')).toHaveText(['N']);
+  await expect(page.locator('#around').getByRole('button')).toHaveText(['Hide UI (H)', 'N']);
   await button(page, 'Go up').click();
   expect(await on(page)).toEqual(['Select']);
 });

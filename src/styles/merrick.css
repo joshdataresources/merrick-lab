@@ -79,7 +79,6 @@ input:focus-visible {
 .app {
   --edge: 12px; /* the same on all four sides, and between the cards */
   --side: 320px; /* the width of both columns */
-  --tools: var(--side); /* the width of a card with tools */
   --foot: var(--edge); /* room under both columns */
 }
 .left {
@@ -93,11 +92,6 @@ input:focus-visible {
   align-items: flex-start;
   gap: var(--edge);
   pointer-events: none;
-}
-.top {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--edge);
 }
 .left > .mod,
 .left > .rail:not(.one) {
@@ -140,7 +134,7 @@ input:focus-visible {
 .mod > .foot {
   flex: none;
   padding: 12px 16px;
-  border-top: 1px solid var(--hair2);
+  border-top: 1px solid var(--hair);
 }
 /* what scrolls fades out over the buttons, so it shows that there is more. At its end the last line is above the fade */
 .mod > .body:has(+ .foot) {
@@ -179,7 +173,7 @@ input:focus-visible {
   padding: 12px 16px 16px;
 }
 .mod section {
-  border-top: 1px solid var(--hair2);
+  border-top: 1px solid var(--hair);
 }
 .mod .body > section:first-child {
   border-top: 0;
@@ -723,7 +717,7 @@ input[aria-invalid='true'] {
   justify-content: center;
   gap: 4px 14px;
   padding: 10px 16px;
-  border: 1px solid var(--hair2);
+  border: 1px solid var(--hair);
   border-radius: 16px;
   background: var(--surface);
   font:
@@ -749,16 +743,16 @@ input[aria-invalid='true'] {
   border-radius: 0;
   vertical-align: 3px;
 }
-/* The two cards with tools. Under the tools a row opens with the options of the one that is on, and the card grows down */
+/* The two cards with tools, one under the other. Under the tools a row opens with the options of the one that is on, and the card
+   grows down */
 .blocks {
-  --opts: 53px;
   flex: none;
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   gap: var(--edge);
 }
 .tools {
-  width: var(--tools);
+  width: var(--side);
   pointer-events: auto;
 }
 .keys {
@@ -769,9 +763,9 @@ input[aria-invalid='true'] {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: var(--opts);
+  height: 53px;
   padding: 0 8px 0 12px;
-  border-top: 1px solid var(--hair2);
+  border-top: 1px solid var(--hair);
   font-size: 12px;
   line-height: 17px;
 }
@@ -788,10 +782,6 @@ input[aria-invalid='true'] {
 .opts .step {
   flex: none;
   margin-left: auto;
-}
-/* only the card over it moves what is picked down */
-.tools:last-child:has(.opts:not([hidden])) {
-  margin-bottom: calc(-1 * var(--opts));
 }
 /* with no line around them, as they are drawn */
 .tools,
@@ -919,14 +909,6 @@ input[aria-invalid='true'] {
 }
 .hint[hidden] {
   display: none;
-}
-/* under the row of the second card */
-.app:has(.tools:last-child .opts:not([hidden])) .hint {
-  top: calc(145px + env(safe-area-inset-top, 0px));
-}
-/* with no tools in the way */
-.bare .hint {
-  top: calc(var(--edge) + env(safe-area-inset-top, 0px));
 }
 .chip {
   position: fixed;
@@ -1170,22 +1152,16 @@ input[aria-invalid='true'] {
   .mod select {
     width: 136px;
   }
+  /* so they stay side by side */
+  #ruleUpdate,
   #fill {
-    height: auto;
-    min-height: 34px;
-    padding: 6px 14px;
+    padding: 0 6px;
   }
 }
 /* a low window: lower buttons, so there is room for the card */
 @media (max-height: 740px) and (min-width: 761px) {
   .rail:not(.one) .ri {
     min-height: 44px;
-  }
-}
-/* narrower buttons, so both cards and the compass still fit beside the panel */
-@media (max-width: 1000px) and (min-width: 761px) {
-  .app {
-    --tools: 240px;
   }
 }
 /* no room for the colors between the columns: over the whole width, under both of them */
@@ -1202,15 +1178,6 @@ input[aria-invalid='true'] {
     transform: none;
     width: auto;
     max-width: none;
-  }
-}
-/* and one card over the other */
-@media (max-width: 895px) and (min-width: 761px) {
-  .blocks {
-    flex-direction: column;
-  }
-  .tools:last-child:has(.opts:not([hidden])) {
-    margin-bottom: 0;
   }
 }
 /* Phone: the model on top with the tools and the view over its lower end, and the card and the panel below */
@@ -1231,12 +1198,10 @@ input[aria-invalid='true'] {
     flex: none;
     height: var(--high);
   }
-  .left,
-  .top {
+  .left {
     display: contents;
   }
-  .rail:not(.one),
-  .rail.one,
+  .rail,
   .blocks {
     position: absolute;
     z-index: 6;
@@ -1247,11 +1212,17 @@ input[aria-invalid='true'] {
   .blocks {
     right: 8px;
   }
-  .rail:not(.one),
-  .rail.one {
+  .rail {
     top: calc(var(--high) - 8px);
     margin: 0;
     padding: 4px;
+  }
+  .rail.one {
+    top: var(--under);
+    left: 12px;
+    transform: none;
+    padding: 2px;
+    border-radius: 12px;
   }
   .left > .rail:not(.one),
   .left > .mod {
@@ -1266,6 +1237,8 @@ input[aria-invalid='true'] {
   }
   .blocks {
     top: calc(var(--high) - 72px);
+    flex-direction: row;
+    align-items: flex-start;
     gap: 8px;
   }
   .tools {
@@ -1289,9 +1262,6 @@ input[aria-invalid='true'] {
     left: auto;
     right: 0;
   }
-  .tools:last-child:has(.opts:not([hidden])) {
-    margin-bottom: 0;
-  }
   .keys button {
     padding: 5px 0;
     font-size: 10px;
@@ -1309,6 +1279,9 @@ input[aria-invalid='true'] {
   }
   .bare .hint {
     bottom: 80px;
+  }
+  .bare:has(.rail.one) .hint {
+    bottom: 12px;
   }
   .right {
     display: contents;
@@ -1488,7 +1461,7 @@ input[aria-invalid='true'] {
 .shaping #info section + section {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--hair2);
+  border-top: 1px solid var(--hair);
 }
 .shaping #info :is(h3, legend) {
   margin: 0;
