@@ -106,6 +106,8 @@ export function init() {
     },
     /** How a park is laid out: { fountain, gazebo, hub, beds, paths, benches }. */
     plan: (id) => planOf(app.P[id]),
+    /** The trees on a lot, as [x, y, height of the ground]. */
+    treesAt: (id) => app.treesNow.filter(([x, y]) => app.P[id].foot.some((p) => inside(p, [x, y]))).map((t) => t.slice(0, 3)),
     /** How many trees stand on a lot. */
     treesOn: (id) => app.treesNow.filter(([x, y]) => app.P[id].foot.some((p) => inside(p, [x, y]))).length,
     get lot() {

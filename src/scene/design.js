@@ -155,7 +155,9 @@ function plant() {
     out = cleared(app.fountains),
     // the ground of the parks that are gone, the main one and the ones that were erased
     bare = [...(app.parkGone ? mainPark() : []), ...app.P.filter((c) => c.cell && c.into === undefined && c.cleared).flatMap((c) => c.foot)],
-    t = treesLeft([...trees, ...more], app.P, app.plan, !app.loaded, bare.length ? bare : null).filter((x) => !out(x)),
+    left = (list, plan) => treesLeft(list, app.P, plan, !app.loaded, bare.length ? bare : null),
+    // a raised park has its trees on its own lawn, so they stay when the deck that was drawn there is gone
+    t = [...left(trees, app.plan), ...left(more, [])].filter((x) => !out(x)),
     key = `${t.length} ${more.length} ${more[0]?.[0]} ${app.P.filter((c) => c.trees === false).map((c) => c.id)} ${app.fountains.map((f) => f.at)} ${JSON.stringify([app.paths, app.gazebos, app.benches, more])}`;
   app.treesNow = t;
   if (stays(app.designTrees, key)) return;

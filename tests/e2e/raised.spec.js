@@ -140,6 +140,24 @@ test('the line of the main park sets how deep its parking goes, and the park sta
   expect(await ground(page, [300, -40])).toBe(grass);
 });
 
+test('a raised park keeps its trees where the Blender design had a parking deck', async ({ page }) => {
+  const at = [-263, 165], // a deck with trees on its roof in that design
+    id = await lotAt(page, at),
+    // where they stand, and that they stand on the lawn
+    trees = () => page.evaluate((i) => window.__merrick.treesAt(i), id);
+  await tap(page, at);
+  await turnInto(page, 'Park');
+  const flat = await trees();
+  expect(flat.length).toBeGreaterThan(8);
+  await button(page, 'Add a level').click();
+  await button(page, 'Add a level').click();
+  const up = await trees(),
+    { top } = await garage(page, id);
+  // the steps and the wall around it take a few
+  expect(up.length).toBeGreaterThan(flat.length * 0.6);
+  for (const [, , y] of up) expect(y).toBeCloseTo(top, 0);
+});
+
 test('the opening for cars of a raised park moves like the one of a deck', async ({ page }) => {
   const id = await park(page, 'Plaza'),
     handle = button(page, 'Move the opening for cars');
